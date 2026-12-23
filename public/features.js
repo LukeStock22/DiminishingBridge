@@ -1,0 +1,78 @@
+import { rank, suit } from './rules.js'
+
+// Features are invariant under hand order and permutations of the three plain suits.
+export function features(hand, count) {
+  const len = [0, 0, 0, 0],
+    mask = [0, 0, 0, 0]
+  let high = 0,
+    low = 0,
+    honors = 0,
+    control = 0
+  for (const c of hand) {
+    const s = suit(c),
+      r = rank(c)
+    len[s]++
+    mask[s] |= 1 << r
+    if (s === 3) {
+      control += (r - 2) / 12
+      if (r > 11) honors++
+    } else {
+      high += Math.max(0, r - 10)
+      if (r <= 5) low++
+    }
+  }
+  let aces = 0,
+    kings = 0,
+    runs = 0,
+    short = 0,
+    long = 0,
+    protectedKings = 0
+  for (let s = 0; s < 3; s++) {
+    if (mask[s] & 16384) aces++
+    if (mask[s] & 8192) {
+      kings++
+      if (len[s] > 1) protectedKings++
+    }
+    if ((mask[s] & 24576) === 24576) runs++
+    if (len[s] <= 1) short++
+    long = Math.max(long, len[s])
+  }
+  return [
+    1,
+    count / 5,
+    hand.length / 10,
+    (hand.length * count) / 52,
+    hand.length / count / 5,
+    len[3] / 4,
+    control / 3,
+    honors / 2,
+    high / 10,
+    low / 5,
+    aces,
+    kings,
+    runs,
+    short,
+    long / 5,
+    protectedKings,
+    Number(!!(mask[3] & 16384)),
+    Number(!!(mask[3] & 8192)),
+    Number(hand.length === 1),
+  ]
+}
+export const width = 16
+export function evaluate(weights, x, hidden) {
+  const offset = width * x.length
+  let result = weights[offset + width]
+  for (let i = 0; i < width; i++) {
+    let a = 0
+    for (let j = 0; j < x.length; j++) a += weights[i * x.length + j] * x[j]
+    hidden[i] = Math.tanh(a)
+    result += hidden[i] * weights[offset + i]
+  }
+  return result
+}
+
+export function candidate(base, call, estimate) {
+  const d = call - estimate
+  return [...base, call / 5, d / 3, Math.abs(d) / 3, Number(call === 0), Number(call === 1)]
+}

@@ -34,20 +34,36 @@ The switch hides or shows analysis. Use the call stepper or hover a legal card t
 
 ### How the model works
 
-1. Draw possible unseen deals. When a player fails to follow suit, exclude that suit from their remaining hand. Weight feasible suit counts by the number of ways to complete the constrained hands. Randomly fill unconstrained hands, leaving all additional cards out of play.
-2. Compare each legal action on paired samples. Finish each trick and round with a policy that considers the lead, trumps, suit length, rank and outstanding calls. Easy players sometimes play randomly. Medium uses this policy directly. Hard chooses the highest simulated round score with a smaller rollout budget than the browser.
-3. Simulate later deals independently and reuse their scores across the candidate actions. Report the frequency of an exact call, expected round points and the chance of finishing first. Split projected ties equally as an approximation to fresh playoffs. The game itself plays every playoff.
-4. Rank decisions separately by expected round points and game win probability. Review compares the action taken with the highest estimate for each objective. A gap in pp means percentage points.
+1. **Infer possible hands.** Exclude visible cards and respect failures to follow suit. Sample feasible suit allocations in proportion to their number of completions. Set leftover cards aside. Once calls are public, reconstruct each sampled starting hand and give more weight to deals consistent with those bids. The likelihood is a heuristic, with wider tolerances for uncertain bidders. A surprising bid cannot rule out a deal entirely.
+2. **Model each seat's target.** A player on target tries to lose. A player over target or unable to reach it seeks extra tricks. The policy considers public voids, promoted cards, trump length, shedding a singleton and whether someone needs every remaining trick. The goals shown under **Compare** describe tendencies. A player can choose another line to win the overall game.
+3. **Compare legal choices.** The coach and Hard evaluate each candidate on the same deals, including future rounds. They track each player's exact-call probability, expected points for the acting seat and each player's chance of finishing first. A play that denies someone else ten points can be preferred for the game while another earns more this round. The actual game plays out tiebreakers. The simulator divides projected ties equally.
+4. **Solve short endings.** For a visible or deducible layout with at most five cards in the acting hand and a bound of 20,000 terminal lines, enumerate all legal replies. Backward induction assumes each player maximizes their own round points, then minimizes the top rival's cumulative score. Remaining ties use ascending card ID. “Forced round result” requires every reply to give identical round totals, or a provably unbeatable final trick. “Endgame search” depends on the reply assumptions. Later deals remain uncertain.
+5. **Refine while you think.** The browser worker starts at 48 trials and doubles toward 100,000 per choice, reusing independent future deals across decisions in a round. Waiting for another player uses up to 2,048 trials. Changing position or switching off stops the old job. A solved final trick needs only one evaluation.
 
-These are experimental Monte Carlo estimates, not solved probabilities. The model assumes plausible continuations for humans and approximates Hard with Medium during rollouts. Opponents' revealed calls influence future play but do not yet reweight hidden deals. Outcomes of different actions can be very close. The worker previews 48 simulations and refines to 240–1,200 depending on deal size. Sampling error and imperfect strategy can change the rankings, even with every card visible.
+The selected call or card determines the percentages and histogram. Recommendations are ranked separately for game win and round score. **Compare** reports approximate 95% sampling margins and the gap between the top two choices using matched deals. “Close” indicates the paired margin includes zero. Weighted deals reduce effective sample size. Results are exploratory and can change with more samples. The margins do not account for model assumptions, multiple comparisons or continuously checking results. A gap in pp means percentage points.
 
-To increase confidence, first verify short endgames against exhaustive deal enumeration under fixed policies. Then measure calibration and decision quality against held-out games and compare policies in paired self-play tournaments. A learned policy can be evaluated against this baseline before being used for recommendations.
+### CPU levels
+
+- Easy perturbs the formula call by −1, 0 or +1 within bounds. When multiple moves are legal, it chooses uniformly at random 35% of the time and follows Medium otherwise. The random branch can pick the strategic card too.
+- Medium uses the hand-strength formula and the target-aware card policy.
+- Hard ranks choices by game win probability with round score as a tiebreaker. It uses 384 simulations per action for deals above 16 cards, 1,024 for 9–16 and 2,048 otherwise. A separate Node worker keeps search off the WebSocket event loop. Every CPU gets a private view.
+
+### Training and evidence
+
+The included model was trained locally on **2,000,000 seeded games** with 2–10 players (21,534,064 regular rounds and 128,234 playoff rounds). No user data was used. One random round per game supplies a randomized bid within three of the heuristic. The small network learns the expected difference between round points and the bid, divided by ten. Its 16 hidden units use hand features such as trump strength, high cards, supported kings, suit lengths, player count, deal size and proposed call. Inference compares only bids in that training range.
+
+The network estimates bids for simulated human and Hard players and helps weight hidden deals after calls. The coach and Hard still search all legal actions. Card play in simulated continuations uses the fast strategic policy with Easy randomization. It does not recursively invoke Hard. Unmodeled play styles and bluffing can bias the results.
+
+Run `npm run validate:model` for reproducible tests with separate seeds. In 10,000 fresh four-player deals the learned bidder earned 7.7406 points on average versus 6.8699 with the formula. In 10,000 pairs of complete four-player games, the focal seat won 43.64% using learned bids versus 24.86% using formula bids. The same three Medium opponents, deals and card policy were used in both runs. These comparisons isolate the bidding change. They do not measure Hard against humans or establish calibration on expert games.
+
+To reproduce training, run `npm run train`. This uses up to six CPU workers and replaces `public/weights.js`. Avoid retraining during a watched game. For future validation, compare game probabilities against completed games from experienced players, stratified by seat count, score gap and round.
 
 ## Development
 
 - `npm run dev` watches the Node server. Refresh the page for client edits.
-- `npm test` runs rule, simulation and complete-game tests, including a ten-client WebSocket game on an ephemeral loopback port. Allow about 25 seconds.
+- `npm test` runs rule, simulation and complete-game tests, including independent two-trick enumeration and a ten-client WebSocket game on an ephemeral loopback port. Allow about 25 seconds.
 - `game.js` owns authoritative game state and decision snapshots. `server.js` owns rooms, CPU timing, broadcasts and reconnects.
+- `public/strategy.js` implements the play policy, `public/endgame.js` searches small endings and `public/bidding.js` loads the trained bidder. `bot-worker.js` handles live Hard decisions. Training and evaluation live in `scripts/`.
 - `public/rules.js` and `public/model.js` are shared by browsers and Node. `public/worker.js` runs analysis off the page thread. `public/app.js`, `public/coach.js`, `public/icons.js`, `public/index.html` and `public/style.css` implement the table and review.
 
 ## Assets

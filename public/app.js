@@ -1,6 +1,6 @@
 import { icon } from './icons.js'
 import { file, label, legal, suit, winner } from './rules.js'
-import { coachPanel, comparison, toggleCoach, changeView } from './coach.js'
+import { coachPanel, stopCoach, comparison, toggleCoach, changeView } from './coach.js'
 
 const $ = (selector) => document.querySelector(selector)
 const root = $('#root'),
@@ -299,12 +299,21 @@ function refreshCoach() {
   const levels = view.active.map((_, i) => player(i).level)
   const choice = review >= 0 ? data.history[review].action : view.phase === 'call' ? bid : preview
   $('#coach').innerHTML = coachPanel({ view, levels, choice, review: review >= 0 }, refreshCoach)
+  const details = $('#comparison')
+  if (modal.open && details) {
+    const html = comparison(view.active.map((_, i) => selfName(i)))
+    if (html) details.innerHTML = html
+    else modal.close()
+  }
 }
 
 function render() {
   if (!data) return
   view = review >= 0 ? data.history[review].before : data.view
-  if (!view) return lobby()
+  if (!view) {
+    stopCoach()
+    return lobby()
+  }
   const finished = ['round', 'over'].includes(view.phase)
   const away = data.players.findIndex((p) => !p.level && !p.online)
   const practice = data.players.filter((p) => !p.level).length === 1
@@ -495,7 +504,10 @@ document.addEventListener('click', async (event) => {
       changeView()
       return refreshCoach()
     case 'details':
-      return dialog('Decision analysis', comparison(view.active.map((_, i) => selfName(i))))
+      return dialog(
+        'Decision analysis',
+        '<div id="comparison">' + comparison(view.active.map((_, i) => selfName(i))) + '</div>',
+      )
     case 'scores':
       return showScores()
     case 'history':

@@ -1,59 +1,9 @@
-import { beats, deal, deck, leader, legal, points, rank, shuffle, suit, winner } from './rules.js'
+import { deal, deck, leader, legal, points, shuffle, suit } from './rules.js'
+import { chooseCard, estimateCall, finish, observations, observe, seeded } from './strategy.js'
+import { learnedCall } from './bidding.js'
+import { solveEndgame } from './endgame.js'
 
-// Opponent policy used for simulated continuations and the medium bot.
-export function estimateCall(hand, count) {
-  if (hand.length === 1) {
-    // With one card, a high spade almost always wins. Non-spades need the lead.
-    const c = hand[0]
-    const stronger = 14 - rank(c) + (suit(c) === 3 ? 0 : 13)
-    return Number((1 - stronger / 51) ** (count - 1) > 0.5)
-  }
-  const length = [0, 0, 0, 0]
-  for (const card of hand) length[suit(card)]++
-  const density = Math.min(1, ((count - 1) * hand.length) / 36)
-  let total = 0
-  for (const card of hand) {
-    const s = suit(card)
-    const top = (1 - density) ** (14 - rank(card))
-    const high = (rank(card) - 2) / 12
-    if (s === 3) total += 0.26 + 0.49 * high + 0.25 * top
-    else total += (0.65 * top + 0.35 * high ** (count - 1)) * (1 - 0.55 / count)
-  }
-  if (length[3]) total += length.slice(0, 3).filter((n) => n === 0).length * 0.15
-  return Math.min(hand.length, Math.round(total))
-}
-
-export function chooseCard(hand, trick, needed, count, random = Math.random, easy = false) {
-  const choices = legal(hand, trick)
-  if (choices.length === 1) return choices[0]
-  if (easy && random() < 0.65) return choices[Math.floor(random() * choices.length)]
-  const best = trick.length ? winner(trick).card : null
-  const last = trick.length === count - 1
-  const lengths = [0, 0, 0, 0]
-  for (const c of hand) lengths[suit(c)]++
-  let pick,
-    max = -Infinity
-  for (const c of choices) {
-    const trump = suit(c) === 3
-    const strength = rank(c) + (trump ? 14 : 0)
-    const takes = best === null || beats(c, best)
-    let value
-    if (!trick.length) {
-      value = needed > 0 ? rank(c) - (trump && needed < hand.length ? 2 : 0) : -strength
-    } else if (needed > 0) {
-      value = takes ? 40 + (last ? -strength : rank(c) - (trump ? 5 : 0)) : -strength
-    } else {
-      value = takes ? (last ? strength : -strength) : 40 + strength
-    }
-    if (!takes && !trump && lengths[suit(c)] === 1 && lengths[3] && needed > 0) value += 4
-    value += random() * 2
-    if (value > max) {
-      max = value
-      pick = c
-    }
-  }
-  return pick
-}
+export { chooseCard, estimateCall, seeded } from './strategy.js'
 
 // Infer voids from failures to follow suit. Completed tricks are stored in lead order.
 export function voids(view) {
@@ -134,35 +84,34 @@ export function sampler(view) {
   }
 }
 
-function finish(hands, calls, won, turn, trick, random, levels) {
-  const count = hands.length
-  while (trick.length || hands[turn].length) {
-    if (trick.length === count) {
-      turn = winner(trick).seat
-      won[turn]++
-      trick = []
-      continue
-    }
-    const hand = hands[turn]
-    const card = chooseCard(hand, trick, calls[turn] - won[turn], count, random, levels[turn] === 'Easy')
-    hand.splice(hand.indexOf(card), 1)
-    trick.push({ seat: turn, card })
-    turn = (turn + 1) % count
-  }
-  return won
+function expectedCall(hand, level, count) {
+  return level === 'Easy' || level === 'Medium' ? estimateCall(hand, count) : learnedCall(hand, count)
 }
 
-function predictCalls(hands, levels, random) {
+function predictCalls(hands, levels, random, me = -1) {
   return hands.map((hand, i) => {
-    const call = estimateCall(hand, hands.length)
+    if (i === me) return null
+    const call = expectedCall(hand, levels[i], hands.length)
     return levels[i] === 'Easy'
       ? Math.min(hand.length, Math.max(0, call + Math.floor(random() * 3) - 1))
       : call
   })
 }
 
-// Future rounds are independent of this deal. Reuse paired samples across
-// candidate actions and across moves in the same round.
+// Calls are soft evidence about the original hand. Keep support for off-model
+// bids and avoid collapsing the effective sample size at large tables.
+export function bidWeight(hands, playedBy, calls, levels, me) {
+  let penalty = 0
+  for (let i = 0; i < hands.length; i++) {
+    if (i === me || calls[i] === null) continue
+    const hand = hands[i].concat(playedBy[i])
+    const predicted = expectedCall(hand, levels[i], hands.length)
+    const noise = levels[i] === 'Medium' ? 0.7 : levels[i] === 'Easy' ? 1.15 : 1.5
+    penalty += Math.log1p(((calls[i] - predicted) / noise) ** 2)
+  }
+  return Math.exp(-penalty / Math.max(1, (hands.length - 1) / 4))
+}
+
 export function futureScores(size, levels, random) {
   const scores = levels.map(() => 0)
   for (let n = size - 1; n > 0; n--) {
@@ -184,14 +133,9 @@ export function futureScores(size, levels, random) {
   return scores
 }
 
-export function seeded(seed) {
-  return () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
-
-export function analyze(view, levels, trials, random = Math.random, futures = null) {
+// Incremental, paired Monte Carlo. Candidates share deals, sampled future
+// scores, and random seeds. Never show a simulated actor the other hands.
+export function createSearch(view, levels, random = Math.random) {
   const { me, size, trick, phase, turn } = view
   const calling = phase === 'call'
   const actions = calling
@@ -199,67 +143,181 @@ export function analyze(view, levels, trials, random = Math.random, futures = nu
     : turn === me
       ? legal(view.hand, trick)
       : [null]
-  const rows = actions.map((action) => ({
+  const sum = actions.map((action) => ({
     action,
-    exact: 0,
-    win: 0,
     score: 0,
+    scoreSq: 0,
     equity: levels.map(() => 0),
+    hits: levels.map(() => 0),
     distribution: Array(size + 1).fill(0),
   }))
-  const sample = sampler(view)
-  for (let t = 0; t < trials; t++) {
-    const hands = sample(random)
-    const calls = calling ? predictCalls(hands, levels, random) : [...view.calls]
-    const base = view.scores.map((score, i) => score + (futures ? futures[t][i] : 0))
+  // Differences on the same deals are usually much less noisy than two
+  // independently estimated percentages. Use squared weights for variance.
+  const pairs = actions.map((_, i) =>
+    Array.from({ length: i }, () => ({ win: 0, winSq: 0, score: 0, scoreSq: 0 })),
+  )
+  const solved = solveEndgame(view)
+  const sample = solved ? null : sampler(view)
+  const history = [...view.played, ...view.trick]
+  const playedBy = levels.map(() => [])
+  for (const { seat, card } of history) playedBy[seat].push(card)
+  const observed = observations(levels.length, history)
+  let trials = 0,
+    total = 0,
+    squared = 0,
+    hasFuture = false
+
+  function add(future) {
+    if (future) hasFuture = true
+    const hands = sample?.(random)
+    const calls = calling ? predictCalls(hands, levels, random, me) : view.calls
+    const weight = solved || calling || view.known ? 1 : bidWeight(hands, playedBy, calls, levels, me)
+    total += weight
+    squared += weight * weight
+    trials++
+    const base = view.scores.map((s, i) => s + (future?.[i] ?? 0))
     const seed = Math.floor(random() * 4294967296)
-    for (const row of rows) {
-      const rng = seeded(seed)
-      const copy = hands.map((h) => [...h])
-      let first = turn
-      const pile = [...trick]
-      if (calling) {
-        calls[me] = row.action
-        first = leader(calls, rng)
-      } else if (row.action !== null) {
-        pile.push({ seat: me, card: row.action })
-        copy[me].splice(copy[me].indexOf(row.action), 1)
-        first = (me + 1) % hands.length
+    for (let index = 0; index < sum.length; index++) {
+      const row = sum[index]
+      let won = solved?.actions.get(row.action).won
+      if (!won) {
+        const rng = seeded(seed)
+        const copy = hands.map((h) => [...h])
+        const pile = [...trick]
+        const info = {
+          seen: observed.seen.slice(),
+          voids: observed.voids.slice(),
+          led: observed.led.slice(),
+        }
+        let first = turn
+        if (calling) {
+          calls[me] = row.action
+          first = leader(calls, rng)
+        } else if (row.action !== null) {
+          observe(info, me, row.action, trick[0]?.card ?? row.action, !trick.length)
+          pile.push({ seat: me, card: row.action })
+          copy[me].splice(copy[me].indexOf(row.action), 1)
+          first = (me + 1) % levels.length
+        }
+        won = finish(copy, calls, [...view.won], first, pile, rng, levels, info)
       }
-      const won = finish(copy, calls, [...view.won], first, pile, rng, levels)
       const scores = won.map((w, i) => base[i] + points(calls[i], w))
-      row.distribution[won[me]]++
-      row.score += points(calls[me], won[me])
-      if (won[me] === calls[me]) row.exact++
-      // Equally skilled tied leaders have equal equity in a fresh playoff.
+      const earned = points(calls[me], won[me])
+      row.score += weight * earned
+      row.scoreSq += weight * earned * earned
+      row.distribution[won[me]] += weight
       const high = Math.max(...scores)
-      const share = 1 / scores.filter((s) => s === high).length
-      scores.forEach((s, i) => {
-        if (s === high) row.equity[i] += share
-      })
+      const share = weight / scores.filter((s) => s === high).length
+      row.lastWin = scores[me] === high ? share / weight : 0
+      row.lastScore = earned
+      for (let j = 0; j < index; j++) {
+        const pair = pairs[index][j]
+        const winDiff = row.lastWin - sum[j].lastWin
+        const scoreDiff = earned - sum[j].lastScore
+        pair.win += weight * weight * winDiff
+        pair.winSq += weight * weight * winDiff * winDiff
+        pair.score += weight * weight * scoreDiff
+        pair.scoreSq += weight * weight * scoreDiff * scoreDiff
+      }
+      for (let i = 0; i < levels.length; i++) {
+        if (won[i] === calls[i]) row.hits[i] += weight
+        if (scores[i] === high) row.equity[i] += share
+      }
     }
   }
-  for (const row of rows) {
-    row.exact /= trials
-    row.score /= trials
-    row.equity = row.equity.map((x) => x / trials)
-    row.win = row.equity[me]
-    row.distribution = row.distribution.map((x) => x / trials)
+
+  function results() {
+    const effective = total ** 2 / squared
+    const average = (arr) => arr.map((x) => x / total)
+    const rows = sum.map((r) => {
+      const equity = average(r.equity)
+      const hits = average(r.hits)
+      const score = r.score / total
+      const win = equity[me]
+      const exact = hits[me]
+      const line = solved?.actions.get(r.action)
+      // Approximate pointwise Monte Carlo errors, not strategy uncertainty.
+      const radius = (p) =>
+        (1.96 * Math.sqrt((p * (1 - p)) / effective + 0.96 / effective ** 2)) / (1 + 3.84 / effective)
+      return {
+        action: r.action,
+        score,
+        win,
+        exact,
+        equity,
+        hits,
+        distribution: average(r.distribution),
+        method: line ? (line.forced ? 'forced' : 'search') : 'sample',
+        winError: solved && size === 1 ? 0 : radius(win),
+        exactError: solved ? 0 : radius(exact),
+        scoreError: solved
+          ? 0
+          : 1.96 * Math.sqrt(Math.max(0, r.scoreSq / total - score * score) / effective),
+      }
+    })
+    rows.sort((a, b) => (hasFuture && b.win - a.win) || b.score - a.score || b.exact - a.exact)
+    function compare(key) {
+      if (rows.length < 2) return null
+      const [a, b] = [...rows].sort((a, b) => b[key] - a[key])
+      const i = actions.indexOf(a.action),
+        j = actions.indexOf(b.action)
+      const pair = pairs[Math.max(i, j)][Math.min(i, j)]
+      const gap = a[key] - b[key]
+      const signed = i > j ? gap : -gap
+      const residual = pair[key + 'Sq'] - 2 * signed * pair[key] + signed * signed * squared
+      const margin =
+        (1.96 * Math.sqrt((Math.max(0, residual) * trials) / Math.max(1, trials - 1))) / total
+      return { first: a.action, second: b.action, gap, margin }
+    }
+    return {
+      rows,
+      trials,
+      effective,
+      leaves: solved?.leaves,
+      winGap: compare('win'),
+      scoreGap: compare('score'),
+    }
   }
-  return rows.sort((a, b) => (futures && b.win - a.win) || b.score - a.score || b.exact - a.exact)
+  return { add, results, finished: !!solved && size === 1 }
 }
 
-export function botMove(view, levels) {
-  const { me, hand, calls, trick, won, size } = view
-  const difficulty = levels[me]
-  if (difficulty === 'Hard') {
-    return analyze(view, levels, Math.max(12, Math.floor(420 / size)))[0].action
+export function analyze(view, levels, trials, random = Math.random, futures = null) {
+  const search = createSearch(view, levels, random)
+  for (let t = 0; t < trials; t++) {
+    search.add(futures?.[t])
+    if (search.finished) break
   }
+  return search.results().rows
+}
+
+export function hardDecision(view, levels, random = Math.random, budget, futures = []) {
+  const options = view.phase === 'play' ? legal(view.hand, view.trick) : null
+  if (options?.length === 1) return options[0]
+  const search = createSearch(view, levels, random)
+  const trials = budget ?? (view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048)
+  for (let t = 0; t < trials; t++) {
+    futures[t] ??= futureScores(view.size, levels, random)
+    search.add(futures[t])
+    if (search.finished) break
+  }
+  return search.results().rows[0].action
+}
+
+export function botMove(view, levels, random = Math.random) {
+  const { me, hand, calls, trick, won } = view
+  const level = levels[me]
+  if (level === 'Hard') return hardDecision(view, levels, random)
   if (view.phase === 'call') {
     const prediction = estimateCall(hand, levels.length)
-    return difficulty === 'Easy'
-      ? Math.max(0, Math.min(size, prediction + Math.floor(Math.random() * 3) - 1))
+    return level === 'Easy'
+      ? Math.max(0, Math.min(view.size, prediction + Math.floor(random() * 3) - 1))
       : prediction
   }
-  return chooseCard(hand, trick, calls[me] - won[me], levels.length, Math.random, difficulty === 'Easy')
+  const info = observations(levels.length, [...view.played, ...trick])
+  return chooseCard(hand, trick, calls[me] - won[me], levels.length, random, level === 'Easy', {
+    seat: me,
+    info,
+    calls,
+    won,
+  })
 }

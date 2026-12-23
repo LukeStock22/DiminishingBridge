@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { randomBytes, randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
+import { Worker } from 'node:worker_threads'
 import { Game } from './game.js'
 import { botMove } from './public/model.js'
 
@@ -65,6 +66,23 @@ function add(room, name, ws, level) {
   return player
 }
 
+// Keep search off the socket thread, and discard replies to obsolete positions.
+const jobs = new Map()
+let nextJob = 0
+const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url))
+botWorker.on('message', ({ id, value, error }) => {
+  const job = jobs.get(id)
+  jobs.delete(id)
+  if (!job || job.room.version !== job.version) return
+  if (error) {
+    console.warn('CPU search failed, using the strategic policy')
+    const fallback = job.levels.map(() => 'Medium')
+    value = botMove(job.view, fallback)
+  }
+  job.apply(value)
+  update(job.room)
+})
+
 function update(room) {
   const { players, game, code, open } = room
   room.updated = Date.now()
@@ -92,24 +110,31 @@ function update(room) {
   if (!game || !players.some((p) => p.ws)) return
   const active = game.active.map((i) => players[i])
   const bots = active.map((p) => p.level)
-  let action, delay
   if (game.phase === 'trick') {
-    action = () => game.collect()
-    delay = 1500
-  } else if (game.phase === 'call') {
-    const seat = active.findIndex((p, i) => p.level && game.calls[i] === null)
-    if (seat < 0) return
-    action = () => game.call(seat, botMove(game.view(seat), bots))
-    delay = 380
-  } else if (game.phase === 'play' && bots[game.turn]) {
-    action = () => game.play(game.turn, botMove(game.view(game.turn), bots))
-    delay = 800
-  }
-  if (action)
     room.timer = setTimeout(() => {
-      action()
+      game.collect()
       update(room)
-    }, delay)
+    }, 1500)
+    return
+  }
+  const calling = game.phase === 'call'
+  const seat = calling ? bots.findIndex((level, i) => level && game.calls[i] === null) : game.turn
+  if (seat === null || !bots[seat]) return
+  const apply = (value) => (calling ? game.call(seat, value) : game.play(seat, value))
+  room.timer = setTimeout(
+    () => {
+      const view = game.view(seat)
+      if (bots[seat] === 'Hard') {
+        const id = ++nextJob
+        jobs.set(id, { room, version: room.version, view, levels: bots, apply })
+        botWorker.postMessage({ id, view, levels: bots })
+      } else {
+        apply(botMove(view, bots))
+        update(room)
+      }
+    },
+    calling ? 380 : 800,
+  )
 }
 
 function leave(room, player, ws) {

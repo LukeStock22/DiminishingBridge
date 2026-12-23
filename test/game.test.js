@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../game.js'
-import { legal, points, winner, leader, suit } from '../public/rules.js'
-import { analyze, botMove, sampler, seeded, voids } from '../public/model.js'
+import { deck, legal, points, winner, leader, suit } from '../public/rules.js'
+import { analyze, bidWeight, botMove, sampler, seeded, voids } from '../public/model.js'
 
 test('follow suit, trump, aces high, off-suit discards, random ties', () => {
   const trick = (cards) => cards.map((card, seat) => ({ seat, card }))
@@ -195,9 +195,22 @@ test('all-hands estimates use actual cards while personal estimates sample unsee
   assert.equal(open.exact, 0)
   const personal = { ...v }
   delete personal.known
-  const estimate = analyze(personal, [null, null], 2000, seeded(3))[0]
-  // Only the twelve larger spades beat a led two of spades.
-  assert.ok(Math.abs(estimate.win - 39 / 51) < 0.04)
+  const draw = sampler(personal)
+  const random = seeded(3)
+  const wins = Array.from({ length: 5000 }, () => draw(random)[1][0] < 39).filter(Boolean)
+  // Without conditioning on bids, only the twelve larger spades beat a led two.
+  assert.ok(Math.abs(wins.length / 5000 - 39 / 51) < 0.02)
+  let total = 0,
+    winning = 0
+  for (const c of deck) {
+    if (c === 39) continue
+    const weight = bidWeight([[39], [c]], [[], []], personal.calls, [null, null], 0)
+    if (c < 39) winning += weight
+    total += weight
+  }
+  const estimate = analyze(personal, [null, null], 10000, seeded(3))[0]
+  assert.ok(winning / total < 39 / 51)
+  assert.ok(Math.abs(estimate.win - winning / total) < 0.02)
   assert.equal(estimate.win, estimate.exact)
   assert.deepEqual(v.known, [[39], [51]])
 })
