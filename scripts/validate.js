@@ -2,7 +2,14 @@ import { learnedCall } from '../public/bidding.js'
 import { estimateCall, finish, seeded } from '../public/strategy.js'
 import { deal, leader, points } from '../public/rules.js'
 
-const rng = seeded(917273)
+import prior from './baseline.js'
+import live from '../public/weights.js'
+const challenge = process.argv.includes('--candidate')
+const previous = process.argv.includes('--previous')
+const model = challenge ? (await import('./candidate.js')).default : live
+const rng = seeded(challenge || previous ? 8181991 : 917273)
+const priorCall =
+  challenge || previous ? (h, n) => learnedCall(h, n, previous ? prior : live) : estimateCall
 const countPerSize = Number(process.argv[2] ?? 10000)
 for (let count = 2; count <= 10; count++) {
   const levels = Array(count).fill('Medium')
@@ -31,8 +38,8 @@ for (let count = 2; count <= 10; count++) {
       )
       return points(bid, w[0])
     }
-    const a = calls[0],
-      b = learnedCall(hands[0], count)
+    const a = priorCall(hands[0], count),
+      b = learnedCall(hands[0], count, model)
     const p = run(a),
       q = run(b)
     old += p

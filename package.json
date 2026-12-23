@@ -10,7 +10,10 @@
     "dev": "node --watch server.js",
     "test": "node --test",
     "train": "node scripts/train.js",
-    "validate:model": "node scripts/validate.js && node scripts/compare.js"
+    "validate:model": "node scripts/validate.js && node scripts/compare.js",
+    "validate:upgrade": "node scripts/validate.js 25000 --previous && node scripts/compare.js 20000 --previous",
+    "validate:candidate": "node scripts/validate.js 25000 --candidate && node scripts/compare.js 20000 --candidate",
+    "validate:endgames": "node scripts/check-endgames.js"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",

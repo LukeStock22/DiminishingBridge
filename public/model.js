@@ -5,6 +5,34 @@ import { solveEndgame } from './endgame.js'
 
 export { chooseCard, estimateCall, seeded } from './strategy.js'
 
+function choose(n, k) {
+  let ways = 1
+  for (let i = 1; i <= k; i++) ways = (ways * (n - i + 1)) / i
+  return ways
+}
+
+// Count positions for all unseen cards in one suit. Each opponent contributes
+// a block of hand slots. Leftover slots are dead cards with no minimum.
+export function suitCoverage(view) {
+  const opponents = view.calls.length - 1
+  const blind = 52 - view.size * view.calls.length
+  function chance(s, minimum) {
+    const count = (h) => h.filter((c) => suit(c) === s).length
+    if (view.known) return Number(view.known.every((h, i) => i === view.me || count(h) >= minimum))
+    const unseen = 13 - count(view.hand)
+    let ways = Array.from({ length: unseen + 1 }, (_, k) => choose(blind, k))
+    for (let seat = 0; seat < opponents; seat++) {
+      ways = ways.map((_, k) => {
+        let sum = 0
+        for (let n = minimum; n <= Math.min(k, view.size); n++) sum += choose(view.size, n) * ways[k - n]
+        return sum
+      })
+    }
+    return ways[unseen] / choose(52 - view.size, unseen)
+  }
+  return [3, 2, 1, 0].map((s) => ({ suit: s, one: chance(s, 1), two: chance(s, 2) }))
+}
+
 // Infer voids from failures to follow suit. Completed tricks are stored in lead order.
 export function voids(view) {
   const empty = view.calls.map(() => new Set())
@@ -143,6 +171,7 @@ export function createSearch(view, levels, random = Math.random) {
     : turn === me
       ? legal(view.hand, trick)
       : [null]
+  const coverage = calling ? suitCoverage(view) : null
   const sum = actions.map((action) => ({
     action,
     score: 0,
@@ -150,6 +179,8 @@ export function createSearch(view, levels, random = Math.random) {
     equity: levels.map(() => 0),
     hits: levels.map(() => 0),
     distribution: Array(size + 1).fill(0),
+    wins: new Float64Array(52),
+    trumped: new Float64Array(52),
   }))
   // Differences on the same deals are usually much less noisy than two
   // independently estimated percentages. Use squared weights for variance.
@@ -199,7 +230,12 @@ export function createSearch(view, levels, random = Math.random) {
           copy[me].splice(copy[me].indexOf(row.action), 1)
           first = (me + 1) % levels.length
         }
-        won = finish(copy, calls, [...view.won], first, pile, rng, levels, info)
+        won = finish(copy, calls, [...view.won], first, pile, rng, levels, info, {
+          seat: me,
+          weight,
+          wins: row.wins,
+          trumped: row.trumped,
+        })
       }
       const scores = won.map((w, i) => base[i] + points(calls[i], w))
       const earned = points(calls[me], won[me])
@@ -247,6 +283,19 @@ export function createSearch(view, levels, random = Math.random) {
         equity,
         hits,
         distribution: average(r.distribution),
+        cards: line
+          ? null
+          : view.hand.map((card) => ({
+              card,
+              win: r.wins[card] / total,
+              trumped: r.trumped[card] / total,
+            })),
+        ending: line && {
+          min: line.min ?? line.won[me],
+          max: line.max ?? line.won[me],
+          canForce: line.canForce ?? line.won[me] === view.calls[me],
+          line: line.line,
+        },
         method: line ? (line.forced ? 'forced' : 'search') : 'sample',
         winError: solved && size === 1 ? 0 : radius(win),
         exactError: solved ? 0 : radius(exact),
@@ -271,6 +320,7 @@ export function createSearch(view, levels, random = Math.random) {
     }
     return {
       rows,
+      coverage,
       trials,
       effective,
       leaves: solved?.leaves,

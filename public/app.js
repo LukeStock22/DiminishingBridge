@@ -1,6 +1,6 @@
 import { icon } from './icons.js'
 import { file, label, legal, suit, winner } from './rules.js'
-import { coachPanel, stopCoach, comparison, toggleCoach, changeView } from './coach.js'
+import { coachPanel, stopCoach, deepen, inspect, comparison, toggleCoach, changeView } from './coach.js'
 
 const $ = (selector) => document.querySelector(selector)
 const root = $('#root'),
@@ -302,8 +302,13 @@ function refreshCoach() {
   const details = $('#comparison')
   if (modal.open && details) {
     const html = comparison(view.active.map((_, i) => selfName(i)))
-    if (html) details.innerHTML = html
-    else modal.close()
+    if (!html) return modal.close()
+    const focused = details.contains(document.activeElement)
+      ? document.activeElement.dataset.id
+      : undefined
+    details.innerHTML = html
+    if (focused !== undefined)
+      details.querySelector('[data-id="' + focused + '"]')?.focus({ preventScroll: true })
   }
 }
 
@@ -503,7 +508,15 @@ document.addEventListener('click', async (event) => {
     case 'scope':
       changeView()
       return refreshCoach()
+    case 'deepen':
+      deepen()
+      return refreshCoach()
+    case 'inspect':
+      inspect(value)
+      refreshCoach()
+      return modal.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true })
     case 'details':
+      inspect()
       return dialog(
         'Decision analysis',
         '<div id="comparison">' + comparison(view.active.map((_, i) => selfName(i))) + '</div>',

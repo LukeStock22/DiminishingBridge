@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { intent, chooseCard, seeded, observations } from '../public/strategy.js'
 import { solveEndgame } from '../public/endgame.js'
-import { bidWeight, createSearch, hardDecision } from '../public/model.js'
+import { suitCoverage, bidWeight, createSearch, hardDecision } from '../public/model.js'
 import { learnedCall } from '../public/bidding.js'
 import { deck, legal, points, winner, deal } from '../public/rules.js'
 
@@ -227,4 +227,106 @@ test('paired margin uses per-deal differences, including ties', () => {
   assert.equal(stats.winGap.margin, 0.98)
   assert.equal(stats.scoreGap.first, 1)
   assert.equal(stats.scoreGap.margin, 0)
+})
+
+test('a long but constrained layout is solved completely or discarded at the search limit', () => {
+  const known = Array.from({ length: 4 }, (_, i) => [0, 13, 26, 39].map((c) => c + i))
+  const view = {
+    phase: 'play',
+    me: 0,
+    turn: 0,
+    size: 4,
+    hand: known[0],
+    known,
+    trick: [],
+    played: [],
+    calls: [0, 1, 2, 3],
+    scores: [0, 0, 0, 0],
+    won: [0, 0, 0, 0],
+  }
+  const original = structuredClone(view)
+  const result = solveEndgame(view)
+  assert.equal(result.leaves, 24)
+  assert.equal(result.actions.get(0).line.length, 16)
+  assert.equal(result.actions.get(0).canForce, true)
+  assert.equal(solveEndgame(view, result.nodes - 1), null)
+  assert.deepEqual(view, original)
+})
+
+test('card win probabilities add up to remaining tricks under every choice', () => {
+  const view = {
+    phase: 'play',
+    turn: 0,
+    me: 0,
+    size: 4,
+    hand: [0, 38, 25],
+    trick: [],
+    played: [
+      { seat: 0, card: 51 },
+      { seat: 1, card: 39 },
+      { seat: 2, card: 40 },
+    ],
+    calls: [2, 1, 1],
+    scores: [0, 0, 0],
+    won: [1, 0, 0],
+  }
+  const search = createSearch(view, [null, 'Medium', 'Easy'], seeded(808))
+  for (let i = 0; i < 2000; i++) search.add([0, 0, 0])
+  for (const row of search.results().rows) {
+    const remaining = row.cards.reduce((n, c) => n + c.win, 0)
+    assert.ok(Math.abs(remaining + 1 + 10 * row.exact - row.score) < 1e-10)
+    assert.ok(row.cards.every((c) => c.win + c.trumped <= 1 + 1e-10))
+    assert.ok(row.cards.every((c) => c.trumped > 0))
+  }
+})
+
+test('the coach distinguishes a win under modeled play from a guarantee', () => {
+  const known = [
+    [0, 4],
+    [1, 5],
+  ]
+  const view = {
+    phase: 'play',
+    me: 0,
+    turn: 0,
+    size: 2,
+    hand: known[0],
+    known,
+    trick: [],
+    played: [],
+    calls: [1, 1],
+    scores: [0, 0],
+    won: [0, 0],
+  }
+  const search = createSearch(view, [null, null])
+  search.add([0, 0])
+  const row = search.results().rows.find((r) => r.action === 0)
+  assert.equal(row.exact, 1)
+  assert.equal(row.ending.canForce, false)
+  assert.equal(row.ending.min, 0)
+  assert.equal(row.ending.max, 1)
+  assert.deepEqual(row.ending.line, [0, 5, 1, 4])
+})
+
+test('suit coverage counts dead slots and honors the selected perspective', () => {
+  const view = { phase: 'call', size: 2, me: 0, hand: [38, 37], calls: [null, null] }
+  const heart = suitCoverage(view).find((r) => r.suit === 2)
+  // With 11 hearts unseen in 50 cards, only two of the slots are in play.
+  assert.ok(Math.abs(heart.one - (1 - (39 * 38) / (50 * 49))) < 1e-12)
+  assert.ok(Math.abs(heart.two - (11 * 10) / (50 * 49)) < 1e-12)
+  const open = suitCoverage({ ...view, known: [view.hand, [26, 27]] })
+  assert.deepEqual(
+    open.find((r) => r.suit === 2),
+    { suit: 2, one: 1, two: 1 },
+  )
+  assert.deepEqual(
+    open.find((r) => r.suit === 3),
+    { suit: 3, one: 0, two: 0 },
+  )
+  const full = suitCoverage({
+    hand: [43, 38, 37, 33, 26, 25, 21, 15, 14, 6, 5, 1, 0],
+    size: 13,
+    calls: [null, null, null, null],
+  })
+  assert.ok(Math.abs(full.find((r) => r.suit === 2).two - 0.6728415222) < 1e-9)
 })

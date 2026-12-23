@@ -1411,3 +1411,86 @@ dialog:has(#comparison) {
     font-size: 10px;
   }
 }
+.inspect-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
+  gap: 6px;
+}
+.sequence > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inspect-options button {
+  min-width: 0;
+  padding: 0 7px;
+  height: 36px;
+}
+.inspect-options [aria-pressed='true'] {
+  color: #142320;
+  background: var(--mint);
+}
+.risk, .points-breakdown {
+  background: #0d1617;
+  text-align: center;
+  font-size: 13px;
+  color: #b4c5c3;
+  padding: 12px;
+  border-radius: 10px 10px 0 0;
+}
+.risk {
+  display: flex;
+}
+.risk div {
+  flex: 1;
+}
+.risk div + div {
+  border-left: 1px solid var(--line);
+}
+.risk b {
+  display: block;
+  font-size: 20px;
+  color: var(--text);
+}
+.risk div:nth-child(2) b {
+  color: var(--mint);
+}
+.points-breakdown {
+  border-radius: 0 0 10px 10px;
+  border-top: 1px solid var(--line);
+}
+.card-odds {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.card-odds > div {
+  display: grid;
+  grid-template-columns: 34px 1fr 60px 72px;
+  align-items: center;
+  padding: 4px 0;
+}
+.card-odds > div:first-child {
+  grid-template-columns: 1fr 60px 72px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.card-odds span:not(:first-child) {
+  text-align: right;
+}
+.card-odds div div {
+  height: 7px;
+  border-radius: 6px;
+  background: var(--line);
+}
+.card-odds i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+  border-radius: inherit;
+}
+.sequence span {
+  background: #0d1617;
+  padding: 5px 8px;
+  margin: 3px 0;
+  border-radius: 6px;
+}

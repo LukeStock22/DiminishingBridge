@@ -117,12 +117,22 @@ export function finish(
   random,
   levels,
   info = observations(hands.length, trick),
+  trace,
 ) {
   const count = hands.length
   const ctx = { calls, won, info, seat: turn }
   while (trick.length || hands[turn].length) {
     if (trick.length === count) {
-      turn = winner(trick).seat
+      const taken = winner(trick)
+      turn = taken.seat
+      if (trace) {
+        if (turn === trace.seat) trace.wins[taken.card] += trace.weight
+        else if (suit(taken.card) === 3 && suit(trick[0].card) !== 3) {
+          // Count only a card played in the led suit that a spade beats.
+          const mine = trick[(trace.seat - trick[0].seat + count) % count].card
+          if (suit(mine) === suit(trick[0].card)) trace.trumped[mine] += trace.weight
+        }
+      }
       won[turn]++
       trick = []
       continue

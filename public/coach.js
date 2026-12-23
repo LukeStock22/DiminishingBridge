@@ -1,5 +1,5 @@
 import { intent } from './strategy.js'
-import { deck, label, suit } from './rules.js'
+import { deck, label, suit, winner } from './rules.js'
 import { icon } from './icons.js'
 
 const pct = (n) => (100 * n).toFixed(1) + '%'
@@ -9,7 +9,7 @@ let enabled = localStorage.coach !== 'off',
   key,
   prediction,
   id = 0
-let state, refresh
+let state, refresh, inspected
 worker.onerror = (event) => console.error(event.message, event.filename, event.lineno)
 
 export function stopCoach() {
@@ -83,12 +83,13 @@ export function coachPanel(context, onUpdate) {
     full && known,
   ])
   if (key !== nextKey) {
+    inspected = undefined
     key = nextKey
     prediction = null
     worker.postMessage({ view, levels, open: full, id: ++id })
   }
   const scope = known
-    ? `<div class="tabs"><button data-do="scope" ${full ? '' : 'disabled'}>Personal</button><button data-do="scope" ${full ? 'disabled' : ''}>All hands</button></div>`
+    ? `<div class="tabs"><button title="Your cards and public clues" data-do="scope" ${full ? '' : 'disabled'}>Personal</button><button title="Every remaining hand and all out-of-play cards" data-do="scope" ${full ? 'disabled' : ''}>All hands</button></div>`
     : ''
   if (!prediction) return header + scope + '<p class="muted">Simulating possible games…</p>'
   const { rows, trials, done } = prediction
@@ -115,15 +116,75 @@ export function coachPanel(context, onUpdate) {
   )
 }
 
+function outlook(row, view, names) {
+  const target = view.phase === 'call' ? row.action : view.calls[view.me]
+  const under = row.distribution.slice(0, target).reduce((x, y) => x + y, 0)
+  const over = row.distribution.slice(target + 1).reduce((x, y) => x + y, 0)
+  const bonus = row.exact * 10
+  const risk = [
+    ['Under', under],
+    ['Exact', row.exact],
+    ['Over', over],
+  ]
+  const summary = `<div class="risk">${risk.map(([name, p]) => `<div>${name}<b>${pct(p)}</b></div>`).join('')}</div>
+    <div class="points-breakdown">${(row.score - bonus).toFixed(2)} tricks + ${bonus.toFixed(2)} bonus ≈ <b>${row.score.toFixed(2)} expected points</b></div>`
+  if (row.ending) {
+    const { min, max, canForce, line } = row.ending
+    const guarantee = canForce
+      ? 'You can guarantee your call against every reply with the right follow-up.'
+      : target < min || target > max
+        ? 'Your call is out of reach.'
+        : 'You cannot guarantee your call against every reply.'
+    let pile = [...view.trick],
+      seat = view.me
+    const sequence = []
+    for (const card of line ?? []) {
+      pile.push({ seat, card })
+      seat = (seat + 1) % names.length
+      if (pile.length === names.length) {
+        seat = winner(pile).seat
+        sequence.push(
+          `<div>${pile.map((p) => `<span class="${p.seat === seat ? 'highlight' : ''}">${names[p.seat]} <b>${label(p.card)}</b></span>`).join('')}</div>`,
+        )
+        pile = []
+      }
+    }
+    return (
+      summary +
+      `<p>Final trick count · ${min === max ? min : min + '–' + max}. ${guarantee}</p>
+      ${sequence.length ? `<h3>Projected play</h3><div class="sequence">${sequence.join('')}</div><p>Gold marks each trick winner. This line assumes players pursue round points.</p>` : ''}`
+    )
+  }
+  const cards = [...row.cards].sort((a, b) => b.win - a.win || b.card - a.card)
+  return (
+    summary +
+    `<h3>Where the tricks come from</h3>
+    <div class="card-odds"><div><span>Card</span><span>Wins</span><span>Trumped</span></div>
+    ${cards.map((c) => `<div><b>${label(c.card)}</b><div><i style="width:${pct(c.win)}"></i></div><span>${pct(c.win)}</span><span>${pct(c.trumped)}</span></div>`).join('')}</div>
+    <p>Each row shows how often that card wins under this plan. Trumped means you played the led suit and a spade won. Discards and other losses account for the rest.</p>`
+  )
+}
+
+export function deepen() {
+  worker.postMessage({ id, deeper: true })
+  prediction.limit = 500000
+  prediction.done = false
+}
+
+export function inspect(action) {
+  inspected = action
+}
+
 export function comparison(names) {
   if (!prediction) return ''
   const { view, choice } = state
   const { rows, trials } = prediction
   const call = view.phase === 'call'
-  const selected =
+  const current =
     rows.find((r) => r.action === (call && view.called[view.me] ? view.calls[view.me] : choice)) ||
     rows[0]
-  const visible = rows.filter((r) => !call || !view.called[view.me] || r === selected)
+  const visible = rows.filter((r) => !call || !view.called[view.me] || r === current)
+  const selected = visible.find((r) => r.action === inspected) ?? current
   const format = (r) => (r.action === null ? 'Waiting' : call ? r.action : label(r.action))
   let holdings = ''
   if (open && view.known) {
@@ -185,12 +246,41 @@ export function comparison(names) {
         })
         .join('')
     : ''
-  return `<p>${metrics} Highlighted row shows ${state.review ? 'the move played' : 'the current preview'}.</p>
+  const options =
+    visible.length > 1
+      ? `<div class="inspect-options">${[...visible]
+          .sort((a, b) => (call ? a.action - b.action : b.action - a.action))
+          .map(
+            (r) =>
+              `<button data-do="inspect" data-id="${r.action}" aria-pressed="${r === selected}">${format(r)}</button>`,
+          )
+          .join('')}</div>`
+      : ''
+  const scope =
+    open && view.known
+      ? 'All hands · All remaining cards and dead cards are known.'
+      : 'Personal · Other hands and dead cards are inferred from public clues.'
+  return `<p>${scope}</p>
+  ${options}
+  <h3>${selected.action === null ? 'Current position' : (call ? 'Call ' : 'Play ') + format(selected)}${state.review ? ' · Played ' + format(current) : ''}</h3>
+  <div class="recommend"><span>Game win · ${trials.toLocaleString()} ${prediction.limit === 1 ? 'evaluation' : 'simulations'}</span><b>${pct(selected.win)}</b></div>
+  ${outlook(selected, view, names)}
+  ${prediction.limit === 100000 ? '<button data-do="deepen" class="outline full">Refine to 500,000 per choice</button>' : prediction.limit === 500000 && !prediction.done ? '<p>Refining to 500,000 per choice. Changing positions stops this search.</p>' : ''}
+  <h3>Choice comparison</h3>
+  <p>${metrics}</p>
   <table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th><th>Exact</th><th>Round pts</th></tr></thead><tbody>
   ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.win)}</td><td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table>
+  ${reason}
+  ${
+    prediction.coverage
+      ? `<h3>Can everyone follow suit?</h3>
+  <p>${open && view.known ? 'Actual starting holdings.' : 'Exact deal odds before anyone plays, including out-of-play cards.'} Each column asks whether every opponent holds at least that many cards in the suit.</p>
+  <table><thead><tr><th>Suit</th><th>At least 1</th><th>At least 2</th></tr></thead><tbody>
+  ${prediction.coverage.map((r) => `<tr><td>${['♦ Diamonds', '♣ Clubs', '♥ Hearts', '♠ Spades'][r.suit]}</td><td>${pct(r.one)}</td><td>${pct(r.two)}</td></tr>`).join('')}</tbody></table>`
+      : ''
+  }
   ${spacing ? `<p>Approximate 95% sampling margins for this choice · game win${spacing}, exact call ± ${(100 * selected.exactError).toFixed(2)} pp, round score ± ${selected.scoreError.toFixed(2)}. These exclude errors in the strategy model.</p>` : ''}
   ${spacing && visible.length > 1 ? `<h3>Top two on the same deals</h3>${compareGap(prediction.winGap, 'Game win', 100, 'pp')}${compareGap(prediction.scoreGap, 'Round', 1, 'pts')}<p>Close means the estimated difference is within the paired sampling margin. Rankings can still change as more deals are simulated.</p>` : ''}
-  ${reason}
   ${targets ? `<h3>Likely targets</h3><table><thead><tr><th>Player</th><th>Won/call</th><th>Goal</th><th>Exact</th></tr></thead><tbody>${targets}</tbody></table>` : ''}
   ${['equity', 'hits']
     .map(

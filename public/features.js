@@ -1,7 +1,7 @@
 import { rank, suit } from './rules.js'
 
 // Features are invariant under hand order and permutations of the three plain suits.
-export function features(hand, count) {
+export function features(hand, count, version = 1) {
   const len = [0, 0, 0, 0],
     mask = [0, 0, 0, 0]
   let high = 0,
@@ -37,7 +37,7 @@ export function features(hand, count) {
     if (len[s] <= 1) short++
     long = Math.max(long, len[s])
   }
-  return [
+  const base = [
     1,
     count / 5,
     hand.length / 10,
@@ -57,6 +57,39 @@ export function features(hand, count) {
     Number(!!(mask[3] & 16384)),
     Number(!!(mask[3] & 8192)),
     Number(hand.length === 1),
+  ]
+  if (version === 1) return base
+  // Short-suit trump opportunities, established runs, exposed low and high cards.
+  let voids = 0,
+    singletons = 0,
+    topRun = 0,
+    vulnerable = 0,
+    sideControl = 0,
+    highShort = 0
+  for (let s = 0; s < 4; s++) {
+    let run = 0
+    for (let r = 14; r >= 2 && mask[s] & (1 << r); r--) run++
+    topRun += run
+    if (s === 3) continue
+    if (!len[s]) voids++
+    if (len[s] === 1) singletons++
+    if (len[s] <= 2 && mask[s] >= 4096) highShort++
+    if (len[s] >= 4 && run > 0) vulnerable += run
+    for (let r = 2; r <= 14; r++) if (mask[s] & (1 << r)) sideControl += (r - 2) / 12
+  }
+  return [
+    ...base,
+    voids,
+    singletons,
+    Math.min(len[3], voids + singletons),
+    topRun / 2,
+    vulnerable / 2,
+    sideControl / 4,
+    highShort,
+    Number(!len[3]),
+    Number(hand.length === 2),
+    Number(hand.length * count === 52),
+    len[3] / hand.length,
   ]
 }
 export const width = 16
