@@ -30,6 +30,7 @@ export function changeView() {
 worker.onmessage = ({ data }) => {
   if (id !== data.id) return
   prediction = data
+  if (state.review && !(open && state.view.known)) state.onGrade?.(data, state.choice)
   refresh()
 }
 
@@ -72,6 +73,11 @@ export function coachPanel(context, onUpdate) {
   const pending = phase === 'call' && view.called[me]
   const nextKey = JSON.stringify([
     me,
+    view.round,
+    view.active,
+    view.profiles,
+    view.won,
+    view.size,
     view.turn,
     view.hand,
     view.trick,
@@ -81,12 +87,13 @@ export function coachPanel(context, onUpdate) {
     levels,
     phase,
     full && known,
+    review ? choice : null,
   ])
   if (key !== nextKey) {
     inspected = undefined
     key = nextKey
     prediction = null
-    worker.postMessage({ view, levels, open: full, id: ++id })
+    worker.postMessage({ view, levels, open: full, id: ++id, played: review ? choice : undefined })
   }
   const scope = known
     ? `<div class="tabs"><button title="Your cards and public clues" data-do="scope" ${full ? '' : 'disabled'}>Personal</button><button title="Every remaining hand and all out-of-play cards" data-do="scope" ${full ? 'disabled' : ''}>All hands</button></div>`
@@ -231,6 +238,17 @@ export function comparison(names) {
   ) {
     reason += `<p>Playing ${format(selected)} leaves you void in ${['diamonds', 'clubs', 'hearts', 'spades'][suit(selected.action)]}. ${suit(selected.action) !== 3 && view.hand.some((c) => suit(c) === 3) ? 'You could trump or discard the next time that suit is led.' : ''}</p>`
   }
+  const effects = names
+    .map((name, i) => {
+      const p = view.profiles?.[i]
+      const profile = p?.rounds ? p.exact + '/' + p.rounds : '–'
+      const rate = (n, k) => (k ? n + '/' + k : '–')
+      return `<tr><td>${name}</td><td>${profile}</td><td>${rate(p?.overtakes, p?.onTarget)}</td><td>${rate(p?.ruffs, p?.voidPlays)}</td></tr>`
+    })
+    .join('')
+  const neutral = `<h3>How much does skill matter?</h3><p>For this choice, the first estimate uses CPU levels and a changing estimate of human skill. The second rotates future scores among seats. Current scores and this round stay the same.</p>
+  <table><thead><tr><th>Player</th><th>Modeled</th><th>Equal future skill</th></tr></thead><tbody>
+  ${names.map((name, i) => `<tr><td>${name}</td><td>${pct(selected.equity[i])}</td><td>${pct(selected.neutral[i])}</td></tr>`).join('')}</tbody></table>`
   const targets = !call
     ? names
         .map((name, i) => {
@@ -271,6 +289,8 @@ export function comparison(names) {
   <table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th><th>Exact</th><th>Round pts</th></tr></thead><tbody>
   ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.win)}</td><td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table>
   ${reason}
+  ${view.size > 1 ? neutral : ''}
+  ${prediction.tree?.trained ? `<p>Hidden-hand search explored ${prediction.tree.nodes.toLocaleString()} public positions in ${prediction.tree.trained} practice deals. It used a learned follow-up ${prediction.tree.revisits.toLocaleString()} times in the evaluation.</p>` : ''}
   ${
     prediction.coverage
       ? `<h3>Can everyone follow suit?</h3>
@@ -286,10 +306,12 @@ export function comparison(names) {
     .map(
       (metric, i) => `
     <h3>${i ? 'Exact call' : 'Game win'} by choice</h3>
-    <div class="scroll"><table><thead><tr><th>Player</th>${visible.map((r) => `<th>${format(r)}</th>`).join('')}</tr></thead>
+    <p>${visible.length > 1 ? `Each column is ${state.review ? 'the acting player’s' : 'your'} ${call ? 'call' : 'card'}. ` : ''}${i ? 'Each row shows the chance that player makes their own call this round. Several players can succeed.' : 'Each row shows the chance that player finishes first. Each column totals about 100%.'}</p>
+    <div class="scroll choices"><table><thead><tr><th>Player</th>${visible.map((r) => `<th>${call ? 'Call ' : ''}${format(r)}</th>`).join('')}</tr></thead>
     <tbody>${names.map((name, j) => `<tr><td>${name}</td>${visible.map((r) => `<td class="${r === selected ? 'highlight' : ''}">${pct(r[metric][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
     )
     .join('')}
+  ${view.profiles ? `<h3>Observed play</h3><table><thead><tr><th>Player</th><th>Exact</th><th>Overtakes</th><th>Ruffs</th></tr></thead><tbody>${effects}</tbody></table><p>Exact counts completed rounds. Overtakes count plays that took the lead while already on target. Ruffs count spades played when void in a plain suit. Some plays may have been forced.</p>` : ''}
   ${holdings}
   <h3>Tricks won</h3>${graph(selected)}
   <p>Each choice uses the same deals. Simulations approximate future play and split tied leaders’ win chances equally. Small differences may be noise.</p>`

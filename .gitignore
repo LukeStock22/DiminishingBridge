@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 .env*
 scripts/candidate.js
+scripts/play-candidate.js
+scripts/style-candidate.js

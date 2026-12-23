@@ -13,7 +13,13 @@
     "validate:model": "node scripts/validate.js && node scripts/compare.js",
     "validate:upgrade": "node scripts/validate.js 25000 --previous && node scripts/compare.js 20000 --previous",
     "validate:candidate": "node scripts/validate.js 25000 --candidate && node scripts/compare.js 20000 --candidate",
-    "validate:endgames": "node scripts/check-endgames.js"
+    "validate:endgames": "node scripts/check-endgames.js",
+    "train:play": "node scripts/train-play.js",
+    "validate:play": "node scripts/check-play.js",
+    "calibrate": "node scripts/calibrate.js",
+    "calibrate:mixed": "node scripts/calibrate.js 4000 128 --mixed",
+    "train:style": "node scripts/train-style.js",
+    "calibrate:confirm": "node scripts/calibrate.js 4000 128 --mixed --confirm"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",

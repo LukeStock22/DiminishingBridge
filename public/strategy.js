@@ -1,3 +1,5 @@
+import { neuralPlay } from './card-policy.js'
+import playModel from './play-weights.js'
 import { beats, legal, rank, suit, winner } from './rules.js'
 // Opponent policy used for simulated continuations and the medium bot.
 export function estimateCall(hand, count) {
@@ -118,6 +120,7 @@ export function finish(
   levels,
   info = observations(hands.length, trick),
   trace,
+  policy,
 ) {
   const count = hands.length
   const ctx = { calls, won, info, seat: turn }
@@ -139,15 +142,34 @@ export function finish(
     }
     ctx.seat = turn
     const hand = hands[turn]
-    const card = chooseCard(
-      hand,
-      trick,
-      calls[turn] - won[turn],
-      count,
-      random,
-      levels[turn] === 'Easy',
-      ctx,
-    )
+    const choose = () => {
+      const profile = policy?.styles[turn]
+      const human = profile && !levels[turn]
+      const need = calls[turn] - won[turn]
+      if (human && trick.length && hand.length > 1) {
+        const options = legal(hand, trick)
+        const best = winner(trick).card
+        if (need === 0 && profile.push > 1 / 6 && random() < profile.push - 1 / 6) {
+          const takes = options.find((c) => beats(c, best))
+          if (takes !== undefined) return takes
+        }
+        if (
+          need > 0 &&
+          suit(options[0]) !== suit(trick[0].card) &&
+          suit(trick[0].card) !== 3 &&
+          profile.ruff !== 0.5 &&
+          random() < Math.abs(profile.ruff - 0.5)
+        ) {
+          const discard = options.find((c) => (suit(c) === 3) === profile.ruff > 0.5)
+          if (discard !== undefined) return discard
+        }
+      }
+      if (count >= 3 && policy && (levels[turn] === 'Hard' || (human && policy.strong[turn])))
+        return neuralPlay(hand, trick, ctx, playModel)
+      return chooseCard(hand, trick, need, count, random, levels[turn] === 'Easy', ctx)
+    }
+    const card = policy?.path ? policy.path.choose(hand, trick, ctx, choose) : choose()
+    policy?.path?.observe(card)
     observe(info, turn, card, trick[0]?.card ?? card, !trick.length)
     hand.splice(hand.indexOf(card), 1)
     trick.push({ seat: turn, card })

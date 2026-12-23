@@ -1,51 +1,104 @@
 import { createSearch, futureScores, seeded } from './model.js'
 
-let poolKey, pool, rng, timer, extend
-self.onmessage = ({ data: { view, levels, id, open, deeper } }) => {
-  if (deeper) return extend?.(id)
-  extend = null
+// Both perspectives retain their full accumulators and RNG state. Discard
+// them on a position change, and only spend CPU on the visible perspective.
+let position, poolKey, pool, rng, timer, active, id
+const jobs = new Map()
+
+function publish(job) {
+  if (job.n)
+    self.postMessage({
+      id,
+      ...job.search.results(job.played),
+      limit: job.limit,
+      done: job.n === job.limit,
+    })
+}
+
+function refine() {
+  const job = active
+  const { view, levels, search } = job
+  const deadline = performance.now() + 40
+  while (job.warm > 0 && performance.now() < deadline) {
+    search.warmup()
+    job.warm--
+  }
+  if (!job.warm) {
+    while (job.n < job.next && job.n < job.limit && performance.now() < deadline) {
+      const n = job.n++
+      const future =
+        n < 100000
+          ? (pool[n] ??= futureScores(view.size, levels, rng, view.profiles))
+          : futureScores(view.size, levels, job.extra, view.profiles)
+      search.add(future)
+    }
+    if (job.n >= job.next || job.n === job.limit) {
+      publish(job)
+      job.next = Math.min(job.n * 2, job.n + 25000)
+    }
+  }
+  if (job.n < job.limit) timer = setTimeout(refine, 0)
+}
+
+self.onmessage = ({ data }) => {
+  if (data.deeper) {
+    if (data.id !== id || active?.limit !== 100000) return
+    active.limit = 500000
+    if (active.n === 100000) refine()
+    return
+  }
   clearTimeout(timer)
-  if (!view) return
-  if (!open) delete view.known
-  const key = [view.size, ...levels].join()
+  id = data.id
+  active = null
+  const { view, levels, open } = data
+  if (!view) {
+    jobs.clear()
+    return
+  }
+  const key = JSON.stringify([view.size, levels, view.profiles?.map((p, i) => (levels[i] ? null : p))])
   if (key !== poolKey) {
     pool = []
     poolKey = key
     rng = seeded(4928347)
   }
-  const search = createSearch(view, levels, seeded(858193))
-  const waiting = view.phase === 'play' && view.me !== view.turn
-  let limit = search.finished ? 1 : waiting ? 2048 : 100000
-  // Retain only the standard future pool. Extra trials use a separate,
-  // repeatable stream and are discarded immediately after accumulation.
-  const extra = seeded(7384912)
-  let n = 0,
-    next = 48
-  function refine() {
-    // Yield frequently so changing the position or hiding the coach cancels work.
-    const deadline = performance.now() + 40
-    do {
-      const future =
-        n < 100000
-          ? (pool[n] ??= futureScores(view.size, levels, rng))
-          : futureScores(view.size, levels, extra)
-      search.add(future)
-      n++
-    } while (n < limit && n < next && performance.now() < deadline)
-    if (n >= next || n === limit) {
-      self.postMessage({ id, ...search.results(), done: n === limit, limit })
-      next = Math.min(limit, n * 2, n + 25000)
-    }
-    if (n < limit) timer = setTimeout(refine, 0)
+  const signature = JSON.stringify([
+    key,
+    view.round,
+    view.me,
+    view.turn,
+    view.phase,
+    view.hand,
+    view.trick,
+    view.played,
+    view.scores,
+    view.won,
+    view.calls,
+    view.active,
+    view.profiles,
+    data.played,
+  ])
+  if (signature !== position) {
+    jobs.clear()
+    position = signature
   }
-  if (limit === 100000)
-    extend = (request) => {
-      if (request !== id || limit !== 100000) return
-      limit = 500000
-      if (n === 100000) {
-        next = n + 25000
-        refine()
-      }
+  if (!open) delete view.known
+  const scope = open ? JSON.stringify(view.known) : 'personal'
+  active = jobs.get(scope)
+  if (!active) {
+    const search = createSearch(view, levels, seeded(858193))
+    const waiting = view.phase === 'play' && view.me !== view.turn
+    active = {
+      view,
+      levels,
+      search,
+      played: data.played,
+      warm: search.warmup ? 1024 : 0,
+      n: 0,
+      next: 48,
+      limit: search.finished ? 1 : waiting ? 2048 : 100000,
+      extra: seeded(7384912),
     }
-  refine()
+    jobs.set(scope, active)
+  } else publish(active)
+  if (active.n < active.limit) refine()
 }

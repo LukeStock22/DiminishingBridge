@@ -1,3 +1,4 @@
+import { renderReview, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { file, label, legal, suit, winner } from './rules.js'
 import { coachPanel, stopCoach, deepen, inspect, comparison, toggleCoach, changeView } from './coach.js'
@@ -298,7 +299,16 @@ function refreshCoach() {
   if (!$('#coach')) return
   const levels = view.active.map((_, i) => player(i).level)
   const choice = review >= 0 ? data.history[review].action : view.phase === 'call' ? bid : preview
-  $('#coach').innerHTML = coachPanel({ view, levels, choice, review: review >= 0 }, refreshCoach)
+  $('#coach').innerHTML = coachPanel(
+    {
+      view,
+      levels,
+      choice,
+      review: review >= 0,
+      onGrade: (stats, action) => updateGrade(review, stats, action),
+    },
+    refreshCoach,
+  )
   const details = $('#comparison')
   if (modal.open && details) {
     const html = comparison(view.active.map((_, i) => selfName(i)))
@@ -306,7 +316,11 @@ function refreshCoach() {
     const focused = details.contains(document.activeElement)
       ? document.activeElement.dataset.id
       : undefined
+    const offsets = Array.from(details.querySelectorAll('.choices'), (table) => table.scrollLeft)
     details.innerHTML = html
+    details.querySelectorAll('.choices').forEach((table, i) => {
+      table.scrollLeft = offsets[i] ?? 0
+    })
     if (focused !== undefined)
       details.querySelector('[data-id="' + focused + '"]')?.focus({ preventScroll: true })
   }
@@ -317,7 +331,8 @@ function render() {
   view = review >= 0 ? data.history[review].before : data.view
   if (!view) {
     stopCoach()
-    return lobby()
+    lobby()
+    return renderReview(data, -1, escape)
   }
   const finished = ['round', 'over'].includes(view.phase)
   const away = data.players.findIndex((p) => !p.level && !p.online)
@@ -333,7 +348,8 @@ function render() {
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
     </div>
-  </div><aside>${board()}<section class="panel" id="coach"></section></aside></div>`
+  </div><aside>${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside></div>`
+  renderReview(data, review, escape)
   refreshCoach()
 }
 
@@ -525,8 +541,11 @@ document.addEventListener('click', async (event) => {
       return showScores()
     case 'history':
       return showHistory()
+    case 'jump':
+      review = value
+      break
     case 'review':
-      review = 0
+      review = data.history.findIndex(({ before: v }) => v.active[v.me] === data.seat)
       break
     case 'previous':
       review--
@@ -543,6 +562,10 @@ document.addEventListener('click', async (event) => {
   render()
 })
 document.addEventListener('change', (event) => {
+  if (event.target.id === 'review-player') {
+    review = data.history.findIndex(({ before: v }) => v.active[v.me] === Number(event.target.value))
+    render()
+  }
   if (event.target.id === 'move') {
     review = Number(event.target.value)
     render()

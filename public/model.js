@@ -1,3 +1,5 @@
+import { style, playEvidence } from './opponents.js'
+import { informationTree } from './search-tree.js'
 import { deal, deck, leader, legal, points, shuffle, suit } from './rules.js'
 import { chooseCard, estimateCall, finish, observations, observe, seeded } from './strategy.js'
 import { learnedCall } from './bidding.js'
@@ -116,9 +118,20 @@ function expectedCall(hand, level, count) {
   return level === 'Easy' || level === 'Medium' ? estimateCall(hand, count) : learnedCall(hand, count)
 }
 
-function predictCalls(hands, levels, random, me = -1) {
+function policyFor(levels, styles, random) {
+  return { styles, strong: levels.map((level, i) => !level && random() < styles[i].strong) }
+}
+export function predictCalls(hands, levels, random, me = -1, policy) {
   return hands.map((hand, i) => {
     if (i === me) return null
+    if (!levels[i] && policy) {
+      const shift = policy.styles[i].shift
+      const bid = policy.strong[i] ? learnedCall(hand, hands.length) : estimateCall(hand, hands.length)
+      return Math.min(
+        hand.length,
+        Math.max(0, bid + (random() < Math.abs(shift) ? Math.sign(shift) : 0)),
+      )
+    }
     const call = expectedCall(hand, levels[i], hands.length)
     return levels[i] === 'Easy'
       ? Math.min(hand.length, Math.max(0, call + Math.floor(random() * 3) - 1))
@@ -128,23 +141,32 @@ function predictCalls(hands, levels, random, me = -1) {
 
 // Calls are soft evidence about the original hand. Keep support for off-model
 // bids and avoid collapsing the effective sample size at large tables.
-export function bidWeight(hands, playedBy, calls, levels, me) {
+export function bidWeight(hands, playedBy, calls, levels, me, styles) {
   let penalty = 0
   for (let i = 0; i < hands.length; i++) {
     if (i === me || calls[i] === null) continue
     const hand = hands[i].concat(playedBy[i])
-    const predicted = expectedCall(hand, levels[i], hands.length)
+    let predicted = expectedCall(hand, levels[i], hands.length)
+    if (!levels[i] && styles) {
+      const profile = styles[i]
+      predicted =
+        profile.strong * predicted +
+        (1 - profile.strong) * estimateCall(hand, hands.length) +
+        profile.shift
+    }
     const noise = levels[i] === 'Medium' ? 0.7 : levels[i] === 'Easy' ? 1.15 : 1.5
     penalty += Math.log1p(((calls[i] - predicted) / noise) ** 2)
   }
   return Math.exp(-penalty / Math.max(1, (hands.length - 1) / 4))
 }
 
-export function futureScores(size, levels, random) {
+export function futureScores(size, levels, random, profiles) {
+  const styles = levels.map((_, i) => style(profiles?.[i]))
+  const policy = policyFor(levels, styles, random)
   const scores = levels.map(() => 0)
   for (let n = size - 1; n > 0; n--) {
     const hands = deal(levels.length, n, random)
-    const calls = predictCalls(hands, levels, random)
+    const calls = predictCalls(hands, levels, random, -1, policy)
     const won = finish(
       hands,
       calls,
@@ -153,6 +175,9 @@ export function futureScores(size, levels, random) {
       [],
       random,
       levels,
+      undefined,
+      undefined,
+      policy,
     )
     won.forEach((w, i) => {
       scores[i] += points(calls[i], w)
@@ -163,19 +188,23 @@ export function futureScores(size, levels, random) {
 
 // Incremental, paired Monte Carlo. Candidates share deals, sampled future
 // scores, and random seeds. Never show a simulated actor the other hands.
-export function createSearch(view, levels, random = Math.random) {
+export function createSearch(view, levels, random = Math.random, onlyAction) {
   const { me, size, trick, phase, turn } = view
   const calling = phase === 'call'
-  const actions = calling
-    ? Array.from({ length: size + 1 }, (_, i) => i)
-    : turn === me
-      ? legal(view.hand, trick)
-      : [null]
+  const actions =
+    onlyAction !== undefined
+      ? [onlyAction]
+      : calling
+        ? Array.from({ length: size + 1 }, (_, i) => i)
+        : turn === me
+          ? legal(view.hand, trick)
+          : [null]
   const coverage = calling ? suitCoverage(view) : null
   const sum = actions.map((action) => ({
     action,
     score: 0,
     scoreSq: 0,
+    neutral: levels.map(() => 0),
     equity: levels.map(() => 0),
     hits: levels.map(() => 0),
     distribution: Array(size + 1).fill(0),
@@ -193,19 +222,34 @@ export function createSearch(view, levels, random = Math.random) {
   const playedBy = levels.map(() => [])
   for (const { seat, card } of history) playedBy[seat].push(card)
   const observed = observations(levels.length, history)
+  const styles = levels.map((_, i) => style(view.profiles?.[i]))
+  const evidence = calling || view.known || solved ? null : playEvidence(view, levels, styles)
+  const tree =
+    !calling && !view.known && !solved && me === turn && view.hand.length >= 3 && view.hand.length <= 6
+      ? informationTree(me)
+      : null
+  let trained = 0
   let trials = 0,
     total = 0,
     squared = 0,
     hasFuture = false
 
-  function add(future) {
+  function add(future, train = false) {
     if (future) hasFuture = true
     const hands = sample?.(random)
-    const calls = calling ? predictCalls(hands, levels, random, me) : view.calls
-    const weight = solved || calling || view.known ? 1 : bidWeight(hands, playedBy, calls, levels, me)
-    total += weight
-    squared += weight * weight
-    trials++
+    const policy = policyFor(levels, styles, random)
+    const calls = calling ? predictCalls(hands, levels, random, me, policy) : view.calls
+    const weight =
+      solved || calling || view.known
+        ? 1
+        : bidWeight(hands, playedBy, calls, levels, me, view.profiles ? styles : undefined) *
+          evidence(hands)
+    if (train) trained++
+    else {
+      total += weight
+      squared += weight * weight
+      trials++
+    }
     const base = view.scores.map((s, i) => s + (future?.[i] ?? 0))
     const seed = Math.floor(random() * 4294967296)
     for (let index = 0; index < sum.length; index++) {
@@ -230,15 +274,43 @@ export function createSearch(view, levels, random = Math.random) {
           copy[me].splice(copy[me].indexOf(row.action), 1)
           first = (me + 1) % levels.length
         }
-        won = finish(copy, calls, [...view.won], first, pile, rng, levels, info, {
-          seat: me,
-          weight,
-          wins: row.wins,
-          trumped: row.trumped,
-        })
+        policy.path = tree?.path(row.action, weight, train)
+        won = finish(
+          copy,
+          calls,
+          [...view.won],
+          first,
+          pile,
+          rng,
+          levels,
+          info,
+          train
+            ? undefined
+            : {
+                seat: me,
+                weight,
+                wins: row.wins,
+                trumped: row.trumped,
+              },
+          policy,
+        )
       }
       const scores = won.map((w, i) => base[i] + points(calls[i], w))
       const earned = points(calls[me], won[me])
+      if (train) {
+        const rival = Math.max(...scores.filter((_, i) => i !== me))
+        const share = scores[me] === rival ? 0.5 : Number(scores[me] > rival)
+        policy.path.update(share + 0.1 * (earned / 10) + 0.2 * Math.tanh((scores[me] - rival) / 10))
+        continue
+      }
+      // Rotate the same future scores between seats to isolate the effect of
+      // skill assumptions without changing the current deal or scoreboard.
+      if (future) {
+        const neutral = scores.map((s, i) => s - future[i] + future[(i + trials) % levels.length])
+        const top = Math.max(...neutral),
+          part = weight / neutral.filter((s) => s === top).length
+        for (let i = 0; i < levels.length; i++) if (neutral[i] === top) row.neutral[i] += part
+      }
       row.score += weight * earned
       row.scoreSq += weight * earned * earned
       row.distribution[won[me]] += weight
@@ -262,7 +334,7 @@ export function createSearch(view, levels, random = Math.random) {
     }
   }
 
-  function results() {
+  function results(played) {
     const effective = total ** 2 / squared
     const average = (arr) => arr.map((x) => x / total)
     const rows = sum.map((r) => {
@@ -281,6 +353,7 @@ export function createSearch(view, levels, random = Math.random) {
         win,
         exact,
         equity,
+        neutral: hasFuture ? average(r.neutral) : equity,
         hits,
         distribution: average(r.distribution),
         cards: line
@@ -305,9 +378,11 @@ export function createSearch(view, levels, random = Math.random) {
       }
     })
     rows.sort((a, b) => (hasFuture && b.win - a.win) || b.score - a.score || b.exact - a.exact)
-    function compare(key) {
+    function compare(key, choice) {
       if (rows.length < 2) return null
-      const [a, b] = [...rows].sort((a, b) => b[key] - a[key])
+      const [a, second] = [...rows].sort((a, b) => b[key] - a[key])
+      const b = choice === undefined ? second : rows.find((r) => r.action === choice)
+      if (a === b) return { first: a.action, second: b.action, gap: 0, margin: 0 }
       const i = actions.indexOf(a.action),
         j = actions.indexOf(b.action)
       const pair = pairs[Math.max(i, j)][Math.min(i, j)]
@@ -320,15 +395,22 @@ export function createSearch(view, levels, random = Math.random) {
     }
     return {
       rows,
+      tree: tree && { ...tree.stats(), trained },
       coverage,
       trials,
       effective,
       leaves: solved?.leaves,
       winGap: compare('win'),
       scoreGap: compare('score'),
+      playedGap: played === undefined ? null : compare('win', played),
     }
   }
-  return { add, results, finished: !!solved && size === 1 }
+  return {
+    add,
+    warmup: tree ? (future) => add(future, true) : null,
+    results,
+    finished: !!solved && size === 1,
+  }
 }
 
 export function analyze(view, levels, trials, random = Math.random, futures = null) {
@@ -345,8 +427,9 @@ export function hardDecision(view, levels, random = Math.random, budget, futures
   if (options?.length === 1) return options[0]
   const search = createSearch(view, levels, random)
   const trials = budget ?? (view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048)
+  if (search.warmup) for (let i = 0; i < Math.min(trials, 512); i++) search.warmup()
   for (let t = 0; t < trials; t++) {
-    futures[t] ??= futureScores(view.size, levels, random)
+    futures[t] ??= futureScores(view.size, levels, random, view.profiles)
     search.add(futures[t])
     if (search.finished) break
   }

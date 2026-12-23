@@ -6,7 +6,11 @@ let pool = [],
   key
 parentPort.on('message', ({ id, view, levels }) => {
   try {
-    const next = [view.size, ...levels].join()
+    const next = JSON.stringify([
+      view.size,
+      levels,
+      view.profiles?.map((p, i) => (levels[i] ? null : p)),
+    ])
     if (key !== next) {
       key = next
       pool = []

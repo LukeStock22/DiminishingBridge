@@ -1,14 +1,17 @@
+import { emptyProfile, recordPlay, recordRound } from './public/opponents.js'
 import { randomInt } from 'node:crypto'
 import { deal, leader, legal, points, winner } from './public/rules.js'
 
 const random = () => randomInt(2 ** 32) / 2 ** 32
 
 export class Game {
-  constructor(count) {
+  constructor(count, rng = random) {
+    this.random = rng
     if (!Number.isInteger(count) || count < 2 || count > 10) throw Error('Choose 2–10 players.')
     this.active = Array.from({ length: count }, (_, i) => i)
     this.rounds = Math.floor(52 / count)
     this.scores = Array(count).fill(0)
+    this.profiles = this.active.map(emptyProfile)
     this.results = []
     this.history = []
     this.phase = 'round'
@@ -20,7 +23,7 @@ export class Game {
     if (this.finalists) this.active = this.finalists
     this.count = this.active.length
     this.size = Math.max(1, this.rounds - this.results.length)
-    this.hands = deal(this.count, this.size, random)
+    this.hands = deal(this.count, this.size, this.random)
     this.calls = Array(this.count).fill(null)
     this.won = Array(this.count).fill(0)
     this.turn = null
@@ -40,6 +43,7 @@ export class Game {
       rounds: this.rounds,
       size: this.size,
       turn: this.turn,
+      profiles: this.active.map((i) => ({ ...this.profiles[i] })),
       scores: this.active.map((i) => this.scores[i]),
       won: [...this.won],
       hand: [...(this.hands[me] || [])],
@@ -62,7 +66,7 @@ export class Game {
     this.history.push({ before: this.view(me, true), action: value })
     this.calls[me] = value
     if (this.calls.every((c) => c !== null)) {
-      this.turn = leader(this.calls, random)
+      this.turn = leader(this.calls, this.random)
       this.phase = 'play'
     }
   }
@@ -72,6 +76,7 @@ export class Game {
     const hand = this.hands[me]
     if (!legal(hand, this.trick).includes(card)) throw Error('Choose a legal card and follow suit.')
     this.history.push({ before: this.view(me, true), action: card })
+    recordPlay(this.profiles[this.active[me]], this.trick, card, this.calls[me] - this.won[me])
     hand.splice(hand.indexOf(card), 1)
     this.trick.push({ seat: me, card })
     if (this.trick.length === this.count) {
@@ -92,6 +97,9 @@ export class Game {
       return
     }
     const earned = this.won.map((w, i) => points(this.calls[i], w))
+    this.active.forEach((seat, i) =>
+      recordRound(this.profiles[seat], this.calls[i], this.won[i], this.count, this.size),
+    )
     this.results.push({ active: this.active, calls: this.calls, won: this.won, earned })
     earned.forEach((value, i) => {
       this.scores[this.active[i]] += value
