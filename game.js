@@ -1,0 +1,107 @@
+import { randomInt } from 'node:crypto'
+import { deal, leader, legal, points, winner } from './public/rules.js'
+
+const random = () => randomInt(2 ** 32) / 2 ** 32
+
+export class Game {
+  constructor(count) {
+    if (!Number.isInteger(count) || count < 2 || count > 10) throw Error('Choose 2–10 players.')
+    this.active = Array.from({ length: count }, (_, i) => i)
+    this.rounds = Math.floor(52 / count)
+    this.scores = Array(count).fill(0)
+    this.results = []
+    this.history = []
+    this.phase = 'round'
+    this.nextRound()
+  }
+
+  nextRound() {
+    if (this.phase !== 'round') throw Error('Round still in progress.')
+    if (this.finalists) this.active = this.finalists
+    this.count = this.active.length
+    this.size = Math.max(1, this.rounds - this.results.length)
+    this.hands = deal(this.count, this.size, random)
+    this.calls = Array(this.count).fill(null)
+    this.won = Array(this.count).fill(0)
+    this.turn = null
+    this.trick = []
+    this.played = []
+    this.phase = 'call'
+  }
+
+  // The only game data a client or bot receives before the game ends.
+  view(me, open = false) {
+    return {
+      me,
+      active: this.active,
+      round: this.results.length + (['round', 'over'].includes(this.phase) ? 0 : 1),
+      ...(open ? { known: this.hands.map((h) => [...h]) } : {}),
+      phase: this.phase,
+      rounds: this.rounds,
+      size: this.size,
+      turn: this.turn,
+      scores: this.active.map((i) => this.scores[i]),
+      won: [...this.won],
+      hand: [...(this.hands[me] || [])],
+      called: this.calls.map((c) => c !== null),
+      calls: this.calls.map((c, i) => (this.phase !== 'call' || i === me ? c : null)),
+      trick: [...this.trick],
+      played: [...this.played],
+    }
+  }
+
+  call(me, value) {
+    if (
+      this.phase !== 'call' ||
+      this.calls[me] !== null ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > this.size
+    )
+      throw Error('Invalid call.')
+    this.history.push({ before: this.view(me, true), action: value })
+    this.calls[me] = value
+    if (this.calls.every((c) => c !== null)) {
+      this.turn = leader(this.calls, random)
+      this.phase = 'play'
+    }
+  }
+
+  play(me, card) {
+    if (this.phase !== 'play' || me !== this.turn) throw Error('Wait for your turn.')
+    const hand = this.hands[me]
+    if (!legal(hand, this.trick).includes(card)) throw Error('Choose a legal card and follow suit.')
+    this.history.push({ before: this.view(me, true), action: card })
+    hand.splice(hand.indexOf(card), 1)
+    this.trick.push({ seat: me, card })
+    if (this.trick.length === this.count) {
+      this.turn = winner(this.trick).seat
+      this.won[this.turn]++
+      this.phase = 'trick'
+    } else {
+      this.turn = (me + 1) % this.count
+    }
+  }
+
+  collect() {
+    if (this.phase !== 'trick') throw Error('Trick still in progress.')
+    this.played.push(...this.trick)
+    this.trick = []
+    if (this.hands[0].length) {
+      this.phase = 'play'
+      return
+    }
+    const earned = this.won.map((w, i) => points(this.calls[i], w))
+    this.results.push({ active: this.active, calls: this.calls, won: this.won, earned })
+    earned.forEach((value, i) => {
+      this.scores[this.active[i]] += value
+    })
+    this.phase = 'round'
+    if (this.size === 1) {
+      const high = Math.max(...this.scores)
+      this.finalists = this.active.filter((i) => this.scores[i] === high)
+      if (this.finalists.length === 1) this.phase = 'over'
+    }
+    this.turn = null
+  }
+}

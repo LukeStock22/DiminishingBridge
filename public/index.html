@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0d1516" />
+    <title>Diminishing Bridge</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap nav">
+        <h1><img src="/mark.svg" alt="" />Diminishing Bridge</h1>
+        <nav>
+          <button class="plain" data-do="rules" aria-label="How to play">
+            <i data-icon="book"></i><span>How to play</span>
+          </button>
+          <button class="outline" data-do="join" aria-label="Join table">
+            <i data-icon="join"></i><span>Join table</span>
+          </button>
+          <button class="gold" data-do="new"><i data-icon="plus"></i>New game</button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap" id="root"><p class="loading">Connecting to the table…</p></main>
+    <dialog id="modal"></dialog>
+    <div role="status" id="toast"></div>
+  </body>
+</html>

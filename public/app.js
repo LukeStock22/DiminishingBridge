@@ -1,0 +1,534 @@
+import { icon } from './icons.js'
+import { file, label, legal, suit, winner } from './rules.js'
+import { coachPanel, comparison, toggleCoach, changeView } from './coach.js'
+
+const $ = (selector) => document.querySelector(selector)
+const root = $('#root'),
+  modal = $('#modal')
+const animals = ['lion', 'fox', 'owl', 'bear', 'panda', 'tiger', 'frog', 'koala', 'rabbit', 'wolf']
+const colors = [
+  '#6b5042',
+  '#966153',
+  '#59618a',
+  '#548780',
+  '#75784d',
+  '#736996',
+  '#4b7a78',
+  '#756477',
+  '#915d76',
+  '#52749a',
+]
+const escape = (str) =>
+  String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const avatar = (p) =>
+  `<img class="avatar" alt="" style="--bg:${colors[p.avatar]}" src="/avatars/${animals[p.avatar]}.png">`
+const countText = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
+const rankOrder = (hand) => [...hand].sort((a, b) => b - a)
+const getCode = () => new URLSearchParams(location.search).get('room')?.toUpperCase()
+let socket,
+  data,
+  view,
+  bid = 0,
+  review = -1,
+  preview,
+  messageTimer
+let name = localStorage.bridgeName || 'You'
+document.querySelectorAll('[data-icon]').forEach((i) => {
+  i.outerHTML = icon(i.dataset.icon)
+})
+
+function toast(text) {
+  $('#toast').textContent = text
+  clearTimeout(messageTimer)
+  messageTimer = setTimeout(() => {
+    $('#toast').textContent = ''
+  }, 3600)
+}
+
+function send(type, value, fields) {
+  if (socket.readyState !== 1) return toast('Reconnecting…')
+  socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
+}
+function connect() {
+  socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
+  socket.onopen = () => {
+    const code = getCode()
+    const token = sessionStorage['seat-' + code]
+    if (code && token) send('resume', null, { code, token })
+    else if (code) showJoin(code)
+    else send('practice', null, { name })
+  }
+  socket.onmessage = ({ data: raw }) => {
+    const next = JSON.parse(raw)
+    if (next.error) {
+      if (next.expired) {
+        delete sessionStorage['seat-' + getCode()]
+        data = null
+        history.replaceState(null, '', '/')
+        modal.close()
+        send('practice', null, { name })
+      } else if (!data) showJoin(getCode())
+      return toast(next.error)
+    }
+    if (next.code !== data?.code || next.view?.round !== data?.view?.round || !next.view) {
+      bid = 0
+      preview = undefined
+      review = -1
+      modal.close()
+    }
+    data = next
+    preview = undefined
+    sessionStorage['seat-' + data.code] = data.token
+    history.replaceState(null, '', '?room=' + data.code)
+    render()
+  }
+  socket.onclose = ({ code }) => {
+    if (code === 4001 || code === 4002) {
+      delete sessionStorage['seat-' + getCode()]
+      modal.close()
+      root.innerHTML =
+        '<p class="loading">This seat is no longer connected. <a href="/">Return to practice</a></p>'
+      return
+    }
+    toast('Connection lost. Reconnecting…')
+    setTimeout(connect, 1200)
+  }
+}
+
+const player = (i) => data.players[view.active[i]]
+const playerName = (i) => escape(player(i).name)
+const selfName = (i) => (i === view.me && review < 0 ? 'You' : playerName(i))
+const title = (v) => (v.round > v.rounds ? 'Playoff ' + (v.round - v.rounds) : 'Round ' + v.round)
+const isTurn = () => review < 0 && view.phase === 'play' && view.turn === view.me
+const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
+
+function tableInfo() {
+  return `<div class="tableinfo">
+    <strong>${title(view)} ${view.round <= view.rounds ? `<span>of ${view.rounds}</span>` : ''}</strong>
+    <span class="divider"></span>
+    <span>${icon('cards')}${countText(view.size, 'card')} each</span>
+    <span class="trump">${icon('spade')}Spades trump</span>
+  </div>`
+}
+function fan(count) {
+  const n = Math.min(7, count)
+  return `<div class="fan" aria-label="${count} cards">${Array.from({ length: n }, (_, i) => {
+    const r = i - (n - 1) / 2
+    return `<img alt="" src="/back.svg" style="--i:${r};--dy:${r * r * 0.85}px">`
+  }).join('')}</div>`
+}
+function seat(i, pos, j) {
+  const p = player(i)
+  const { phase, turn, trick, won, calls, called, size, played } = view
+  const count = size - played.length / view.active.length - Number(trick.some((t) => t.seat === i))
+  const active = turn === i
+  const status =
+    !p.online && !p.level
+      ? 'Offline'
+      : phase === 'call'
+        ? called[i]
+          ? '<span class="ready">Called ' + icon('check') + '</span>'
+          : 'Calling…'
+        : won[i] + ' / ' + calls[i] + ' tricks'
+  return `<div class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--mobile-x:${((j % 3) + 1) * 27 - 4}%;--mobile-y:${8 + Math.floor(j / 3) * 9}%">
+    ${fan(count)}
+    <div class="badge">${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div></div>
+  </div>`
+}
+
+function seats() {
+  const count = view.active.length
+  const players = []
+  const locations = {
+    1: [[50, 11]],
+    2: [
+      [18, 36],
+      [82, 36],
+    ],
+    3: [
+      [13, 44],
+      [50, 11],
+      [87, 44],
+    ],
+    4: [
+      [12, 50],
+      [32, 13],
+      [68, 13],
+      [88, 50],
+    ],
+    5: [
+      [11, 53],
+      [21, 23],
+      [50, 9],
+      [79, 23],
+      [89, 53],
+    ],
+    6: [
+      [11, 55],
+      [17, 28],
+      [38, 11],
+      [62, 11],
+      [83, 28],
+      [89, 55],
+    ],
+    7: [
+      [11, 59],
+      [12, 34],
+      [29, 14],
+      [50, 8],
+      [71, 14],
+      [88, 34],
+      [89, 59],
+    ],
+    8: [
+      [10, 61],
+      [11, 37],
+      [22, 18],
+      [40, 9],
+      [60, 9],
+      [78, 18],
+      [89, 37],
+      [90, 61],
+    ],
+    9: [
+      [9, 63],
+      [10, 42],
+      [15, 23],
+      [31, 11],
+      [50, 8],
+      [69, 11],
+      [85, 23],
+      [90, 42],
+      [91, 63],
+    ],
+  }
+  const n = view.me < 0 ? count : count - 1
+  const coords = locations[n]
+  for (let j = 0; j < n; j++) players.push(seat((view.me + j + 1) % count, coords[j], j))
+  return players.join('')
+}
+function cardImage(c) {
+  return `<img class="card" src="${file(c)}" alt="${label(c)}" draggable="false">`
+}
+function hand() {
+  const cards = rankOrder(view.hand)
+  const valid = legal(cards, view.trick)
+  const dense = cards.length > 14
+  const lines = dense
+    ? [cards.slice(0, Math.ceil(cards.length / 2)), cards.slice(Math.ceil(cards.length / 2))]
+    : [cards]
+  return `<div class="hand ${dense ? 'dense' : ''}">${lines
+    .map((line) => {
+      const n = line.length
+      return `<div class="line" style="--n:${n}">${line
+        .map((card, i) => {
+          const x = i - (n - 1) / 2
+          const enabled = isTurn() && valid.includes(card)
+          const marked = review >= 0 && view.phase === 'play' && card === data.history[review].action
+          return `<button data-do="play" data-id="${card}" aria-label="Play ${label(card)}" ${enabled ? '' : 'disabled'}
+        class="held ${isTurn() && !enabled ? 'illegal' : ''} ${marked ? 'marked' : ''}"
+        style="--x:${x};--curve:${x * x}">${cardImage(card)}</button>`
+        })
+        .join('')}</div>`
+    })
+    .join('')}</div>`
+}
+
+function center() {
+  const { phase, me, calls, turn, trick, won, size } = view
+  if (phase === 'call') {
+    if (review >= 0)
+      return `<div class="call"><h2>${playerName(me)} called ${data.history[review].action}</h2></div>`
+    if (isCalling())
+      return `<div class="call">
+      <div class="flourish">◆</div>
+      <h2>Make your call</h2><p>How many tricks will you win?</p>
+      <div class="actions"><div class="stepper">
+        <button data-do="minus" aria-label="Decrease call" ${bid === 0 ? 'disabled' : ''}>${icon('minus')}</button>
+        <output>${bid}</output>
+        <button data-do="plus" aria-label="Increase call" ${bid === size ? 'disabled' : ''}>${icon('plus')}</button>
+      </div><button class="gold" data-do="lock">${icon('lock')}Lock call</button></div>
+    </div>`
+    return `<div class="call"><h2>${me < 0 ? 'Playoff' : 'You called ' + calls[me]}</h2><p>Waiting for calls…</p></div>`
+  }
+  const status =
+    phase === 'trick'
+      ? selfName(turn) + ' won the trick'
+      : isTurn()
+        ? trick.length && view.hand.some((c) => suit(c) === suit(trick[0].card))
+          ? 'Follow ' + ['diamonds', 'clubs', 'hearts', 'spades'][suit(trick[0].card)]
+          : trick.length
+            ? 'Play any card'
+            : 'Your lead'
+        : review >= 0
+          ? playerName(me) + ' played ' + label(data.history[review].action)
+          : selfName(turn) + ' to play'
+  return `<div class="plays">
+    <div class="tricklabel">Trick ${view.played.length / view.active.length + 1} of ${size}</div>
+    <div class="pile" style="--count:${trick.length}">
+      ${trick.map(({ seat, card }) => `<div class="played ${seat === winner(trick).seat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`).join('') || icon('spade')}
+    </div><h2 aria-live="polite">${status}</h2>
+    ${isTurn() ? `<small>You’ve won ${won[me]} of ${calls[me]} called</small>` : ''}
+  </div>`
+}
+
+function board() {
+  const { active, phase, calls, won, scores, called } = view
+  const current = active.map((_, i) => i).sort((a, b) => scores[b] - scores[a])
+  return `<section class="panel board">
+    <div class="paneltitle"><h2>${icon('trophy')}Scoreboard</h2><button class="plain" aria-label="Full scoreboard" data-do="scores">${icon('expand')}</button></div>
+    <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Score</th></tr></thead>
+    <tbody>${current
+      .map((i) => {
+        const p = player(i)
+        return `<tr class="${i === view.me ? 'mine' : ''}">
+      <td><div class="identity">${avatar(p)}<div><strong>${selfName(i)}</strong>
+      <small>${p.level ? p.level + ' CPU' : !p.online ? 'Offline' : i === view.me ? 'Human' : 'Online'}</small></div></div></td>
+      <td>${calls[i] ?? (called[i] ? icon('lock') : '–')}</td>
+      <td>${phase === 'call' ? '–' : won[i]}</td><td>${scores[i]}</td></tr>`
+      })
+      .join('')}</tbody></table></section>`
+}
+
+function refreshCoach() {
+  if (!$('#coach')) return
+  const levels = view.active.map((_, i) => player(i).level)
+  const choice = review >= 0 ? data.history[review].action : view.phase === 'call' ? bid : preview
+  $('#coach').innerHTML = coachPanel({ view, levels, choice, review: review >= 0 }, refreshCoach)
+}
+
+function render() {
+  if (!data) return
+  view = review >= 0 ? data.history[review].before : data.view
+  if (!view) return lobby()
+  const finished = ['round', 'over'].includes(view.phase)
+  const away = data.players.findIndex((p) => !p.level && !p.online)
+  const practice = data.players.filter((p) => !p.level).length === 1
+  root.innerHTML = `<div class="layout"><div class="game">
+    ${review >= 0 ? reviewTools() : tableInfo()}
+    <section class="stage ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''}">
+      <div class="felt"></div>
+      ${finished ? results() : seats() + center() + hand()}
+    </section>
+    <div class="footer">
+      <span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${data.open && !practice ? ' · Open hands' : ''}</span>
+      ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
+      <button class="plain" data-do="history">${icon('history')}Trick history</button>
+    </div>
+  </div><aside>${board()}<section class="panel" id="coach"></section></aside></div>`
+  refreshCoach()
+}
+
+function lobby() {
+  const { code, players, host, open } = data
+  root.innerHTML = `<section class="panel lobby">
+    <h2>Table lobby</h2>
+    <p>Invite friends with the link or fill seats with CPUs.</p>
+    <button class="outline copy" data-do="copy">Table ${code} ${icon('copy')} Copy invite link</button>
+    <p>${open ? 'Open hands · All players can inspect every hand' : 'Private hands · Personal analysis only'}</p>
+    ${players
+      .map(
+        (p, i) => `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>
+    <span>${p.level ? p.level + ' CPU' : p.online ? (i === data.seat ? 'You' : 'Online') : 'Offline'}</span>
+    ${host && i !== data.seat ? `<button class="plain" data-do="remove" data-id="${i}" aria-label="Remove player">${icon('x')}</button>` : ''}</div>`,
+      )
+      .join('')}
+    ${
+      host
+        ? `<div class="addcpu"><select id="difficulty" aria-label="CPU difficulty">
+    ${['Easy', 'Medium', 'Hard'].map((level) => `<option ${level === 'Medium' ? 'selected' : ''}>${level}</option>`).join('')}
+    </select><button class="outline" data-do="cpu" ${players.length === 10 ? 'disabled' : ''}>${icon('plus')}Add CPU</button></div>
+    <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
+        : '<p>Waiting for the host to start…</p>'
+    }
+  </section>`
+}
+
+function results() {
+  const over = view.phase === 'over'
+  const latest = data.results.at(-1)
+  const rows = latest.active.map((_, i) => i).sort((a, b) => view.scores[b] - view.scores[a])
+  const headline = over
+    ? selfName(rows[0]) + (rows[0] === view.me ? ' win!' : ' wins!')
+    : title(view) + ' complete'
+  return `<div class="results"><h2>${headline}</h2>
+    <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
+    <tbody>${rows.map((i) => `<tr><td>${selfName(i)}</td><td>${view.calls[i]}</td><td>${view.won[i]}</td><td>+${latest.earned[i]}</td><td>${view.scores[i]}</td></tr>`).join('')}</tbody></table>
+    ${
+      over
+        ? '<button class="gold" data-do="review">Review game</button>' +
+          (data.host ? ' <button class="outline" data-do="rematch">Play again</button>' : '')
+        : (data.finalists ? '<p>Tied leaders play one card each.</p>' : '') +
+          (data.host
+            ? `<button class="gold" data-do="next">${data.finalists ? 'Start playoff' : 'Next round'} ${icon('right')}</button>`
+            : 'Waiting for the host…')
+    }
+  </div>`
+}
+
+function reviewTools() {
+  const moves = data.history
+  return `<div class="reviewtools"><button class="outline" data-do="previous" aria-label="Previous move" ${review === 0 ? 'disabled' : ''}>${icon('left')}</button>
+    <select id="move" aria-label="Review decision">${moves.map(({ before: v, action }, i) => `<option value="${i}" ${review === i ? 'selected' : ''}>${i + 1}. ${title(v)} · ${escape(data.players[v.active[v.me]].name)} · ${v.phase === 'call' ? 'Call ' + action : label(action)}</option>`).join('')}</select>
+    <button class="outline" data-do="forward" aria-label="Next move" ${review === moves.length - 1 ? 'disabled' : ''}>${icon('right')}</button>
+    <button class="plain" data-do="exit">Exit review</button></div>`
+}
+
+function dialog(heading, html) {
+  modal.innerHTML =
+    `<div class="paneltitle"><h2>${heading}</h2><button class="plain" data-do="close" aria-label="Close">${icon('x')}</button></div>` +
+    html
+  modal.showModal()
+}
+function roomForm(code) {
+  const join = code !== undefined
+  dialog(
+    join ? 'Join table' : 'New game',
+    `<form id="roomform">
+    <label>Your name<input name="name" autocomplete="nickname" maxlength="18" placeholder="Player name" required value="${escape(name === 'You' ? '' : name)}"></label>
+    ${
+      join
+        ? `<label>Table code<input name="code" maxlength="6" minlength="6" required value="${escape(code)}" placeholder="ABC123"></label>`
+        : `<p>Invite friends and add CPUs in the lobby. Each table seats 2–10 players.</p>
+      <label class="check"><input type="checkbox" name="open">Allow all-hands analysis for everyone</label>
+      <p>Leave this off to keep hands private during play.</p>`
+    }
+    <button class="gold full">${join ? 'Join table' : 'Create table'}</button>
+    ${join ? '' : '<button type="button" class="outline full" data-do="practice">Quick practice with 3 CPUs</button>'}
+    </form>`,
+  )
+  $('#roomform').onsubmit = (event) => {
+    event.preventDefault()
+    const form = new FormData(event.target)
+    name = form.get('name').trim()
+    if (!name) return
+    localStorage.bridgeName = name
+    send(join ? 'join' : 'create', null, {
+      name,
+      code: form.get('code')?.toUpperCase(),
+      open: form.has('open'),
+    })
+    modal.close()
+  }
+}
+function showJoin(code = '') {
+  if (!data)
+    root.innerHTML = '<p class="loading">Enter a name to join, or <a href="/">play against CPUs</a>.</p>'
+  roomForm(code)
+}
+function showScores() {
+  const { results, players, scores } = data
+  dialog(
+    'Scoreboard',
+    `<div class="scroll"><table><thead><tr><th>Round</th>${players.map((p) => '<th>' + escape(p.name) + '</th>').join('')}</tr></thead><tbody>
+    ${results.map((r, i) => `<tr><td>${i < view.rounds ? i + 1 : 'Playoff'}</td>${players.map((_, j) => '<td>' + (r.earned[r.active.indexOf(j)] ?? '–') + '</td>').join('')}</tr>`).join('')}
+    <tr class="highlight"><td>Total</td>${scores.map((s) => '<td>' + s + '</td>').join('')}</tr></tbody></table></div>
+    <p>Points from completed rounds. Exact calls earn a 10-point bonus.</p>`,
+  )
+}
+function showHistory() {
+  const n = view.active.length
+  const tricks = []
+  const plays = view.phase === 'trick' ? [...view.played, ...view.trick] : view.played
+  for (let i = 0; i < plays.length; i += n) {
+    const trick = plays.slice(i, i + n)
+    tricks.unshift(
+      `<h3>Trick ${i / n + 1} · ${selfName(winner(trick).seat)} won</h3><div class="past">${trick
+        .map(({ card, seat }) => `<div>${cardImage(card)}<small>${selfName(seat)}</small></div>`)
+        .join('')}</div>`,
+    )
+  }
+  dialog('Trick history', tricks.join('') || '<p>Completed tricks will appear here, in play order.</p>')
+}
+const rules = `<h3>Call your tricks</h3><p>Split a shuffled 52-card deck equally among 2–10 players. Set leftover cards aside unseen. A trick is one card from each player. Predict exactly how many tricks you’ll win, including zero. Calls stay hidden until everyone locks in.</p>
+<h3>Follow suit</h3><p>The highest caller leads. A random draw breaks ties. Play clockwise, following the first card’s suit if you can. Otherwise play any card. Highest spade wins, or highest card of the led suit if no spades appear. Aces are high. The winner leads next.</p>
+<h3>Score and deal again</h3><p>Earn one point per trick plus 10 for an exact call. Shuffle the full deck and deal one fewer card each round down to one. Highest total wins. Tied leaders play one-card rounds until one wins.</p>
+<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All-hands mode also knows opponents’ cards and which cards are out.</p>`
+
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-do]')
+  if (!button) return
+  const action = button.dataset.do
+  const value = Number(button.dataset.id)
+  switch (action) {
+    case 'rules':
+      return dialog('How to play', rules)
+    case 'close':
+      return modal.close()
+    case 'new':
+      return roomForm()
+    case 'join':
+      return showJoin()
+    case 'practice':
+      name = $('input[name=name]').value.trim() || name
+      localStorage.bridgeName = name
+      modal.close()
+      return send('practice', null, { name })
+    case 'copy':
+      try {
+        await navigator.clipboard.writeText(location.href)
+        toast('Invite link copied')
+      } catch {
+        dialog('Invite link', `<input readonly value="${escape(location.href)}">`)
+      }
+      return
+    case 'cpu':
+      return send('cpu', $('#difficulty').value)
+    case 'minus':
+    case 'plus':
+      bid = Math.min(view.size, Math.max(0, bid + (action === 'plus' ? 1 : -1)))
+      $('.call').outerHTML = center()
+      return refreshCoach()
+    case 'lock':
+      return send('call', { call: bid, round: view.round })
+    case 'play':
+      preview = undefined
+      return send('play', value)
+    case 'coach':
+      toggleCoach()
+      return refreshCoach()
+    case 'scope':
+      changeView()
+      return refreshCoach()
+    case 'details':
+      return dialog('Decision analysis', comparison(view.active.map((_, i) => selfName(i))))
+    case 'scores':
+      return showScores()
+    case 'history':
+      return showHistory()
+    case 'review':
+      review = 0
+      break
+    case 'previous':
+      review--
+      break
+    case 'forward':
+      review++
+      break
+    case 'exit':
+      review = -1
+      break
+    default:
+      return send(action, value)
+  }
+  render()
+})
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'move') {
+    review = Number(event.target.value)
+    render()
+  }
+})
+for (const type of ['mouseover', 'focusin', 'mouseout', 'focusout']) {
+  root.addEventListener(type, (event) => {
+    const card = event.target.closest('.held:enabled')
+    if (!card || card.contains(event.relatedTarget)) return
+    preview = type.endsWith('out') ? undefined : Number(card.dataset.id)
+    refreshCoach()
+  })
+}
+connect()

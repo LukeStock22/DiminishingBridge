@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 98">
+ <defs>
+  <pattern id="lattice" width="12" height="16" patternUnits="userSpaceOnUse">
+   <path d="M6 0L0 8l6 8 6-8zM6 4L3 8l3 4 3-4z" stroke="#89add9" fill="none" stroke-width=".7"/>
+   <circle cx="6" cy="8" r="1.25" fill="#ffdfa3"/>
+  </pattern>
+ </defs>
+ <rect width="70" height="98" rx="6" fill="#fff8dd"/>
+ <rect x="3" y="3" width="64" height="92" rx="4" fill="#1c3e71"/>
+ <rect x="6" y="6" width="58" height="86" rx="2" fill="url(#lattice)" stroke="#ebcb8b"/>
+ <path d="M35 22L56 49 35 76 14 49Z" fill="#142d55" stroke="#f7d996" stroke-width="2"/>
+ <path d="M35 27L51 49 35 71 19 49Z" fill="none" stroke="#f7d996"/>
+ <path d="M35 37C32 42 26 45 26 50a5 5 0 0 0 8.5 3Q34 57 31 60h8q-3-3-3.5-7a5 5 0 0 0 8.5-3C44 45 38 42 35 37" fill="#f7d996"/>
+</svg>
