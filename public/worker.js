@@ -51,6 +51,7 @@ self.onmessage = ({ data }) => {
   id = data.id
   active = null
   const { view, open } = data
+  if (data.pause) return
   if (!view) {
     jobs.clear()
     return

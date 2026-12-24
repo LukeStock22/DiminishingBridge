@@ -14,9 +14,9 @@ let enabled = localStorage.coach !== 'off',
 let state, refresh, inspected
 worker.onerror = (event) => console.error(event.message, event.filename, event.lineno)
 
-export function stopCoach() {
+export function stopCoach(pause = false) {
   if (!key) return
-  worker.postMessage({ id: ++id })
+  worker.postMessage({ id: ++id, pause })
   key = null
   prediction = null
 }
@@ -93,7 +93,7 @@ export function coachPanel(context, onUpdate) {
   const full = open && !!known
   const header = `<div class="paneltitle"><h2>${icon('activity')}${review ? 'Move analysis' : 'Live analysis'}</h2>
     <button role="switch" aria-label="Live analysis" aria-checked="${enabled}" data-do="coach"><i></i></button></div>`
-  if (!enabled || me < 0 || !['call', 'play'].includes(phase)) stopCoach()
+  if (!enabled || me < 0 || !['call', 'play'].includes(phase)) stopCoach(!enabled)
   if (!enabled) return header
   if (me < 0 || !['call', 'play'].includes(phase)) {
     return (

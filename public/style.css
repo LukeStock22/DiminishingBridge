@@ -2695,3 +2695,42 @@ dialog:has(#guide) {
     }
   }
 }
+
+/* Table preferences and the network inspector */
+.lobby-tools,.icon-picker {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+  align-items:center;
+}
+.icon-picker { grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:18px }
+.icon-picker button {height:58px; padding:4px}
+.icon-picker [aria-pressed=true] {border-color:var(--gold); background:#58472d}
+.icon-picker button:disabled {opacity:.35}
+.icon-picker img {max-width:100%; height:auto}
+.cpu-list summary {cursor:pointer; color:var(--gold); font-weight:700}
+.cpu-list p {font-size:13px}
+#access button { margin-left:auto; width:58px; height:34px; flex:none }
+#access [aria-checked=true] { color:#081c16 }
+.member strong {overflow-wrap:anywhere;min-width:0}
+#guide details {margin-block:10px}
+#guide li {margin-bottom:9px; color:#bed0cd}
+#guide ol,#guide ul {padding-left:20px}
+.inputs table {font-size:13px; font-variant-numeric:tabular-nums}
+.inputs tr.highlight {background:#453720}
+.inputs td:first-child {overflow-wrap:anywhere}
+@media(max-width:540px){
+  .lobby{padding:16px; margin:12px auto}
+  .member{gap:6px;font-size:12px}
+  .member span{white-space:nowrap}
+  .addcpu select {min-width:0}
+  .lobby-tools button,.addcpu button{font-size:12px;padding:0 6px}
+  #guide .inputs{padding:8px 4px}
+  .inputs table{font-size:11px}
+  .inputs :is(td,th){padding:6px 2px}
+  .inputs th{letter-spacing:0;font-size:10px}
+  .guide-next button{white-space:normal}
+  .guide-next span{flex:none}
+  .icon-picker {gap:4px}
+  .icon-picker button{height:48px}
+}

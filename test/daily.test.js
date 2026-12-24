@@ -66,3 +66,24 @@ test('daily worker evaluates every legal bid with stable personal simulations', 
   }
   assert.deepEqual(bidRates({ count: 5, size: 1, hand: [51], seed: 14 }, 64), [0, 1])
 })
+
+test('custom daily challenges respect both ranges, fixed sizes and deck capacity', () => {
+  const config = { rounds: 30, minPlayers: 4, maxPlayers: 8, minCards: 8, maxCards: 9 }
+  const hands = dailyHands('2026-12-24', config)
+  assert.equal(hands.length, 30)
+  assert.ok(
+    hands.every(
+      (h) => h.count >= 4 && h.count <= 6 && h.size >= 8 && h.size <= 9 && h.count * h.size <= 52,
+    ),
+  )
+  assert.throws(() => dailyHands('2026-12-24', { ...config, minPlayers: 7 }))
+  const [one] = dailyHands('2026-12-24', {
+    rounds: 1,
+    minPlayers: 8,
+    maxPlayers: 8,
+    minCards: 1,
+    maxCards: 1,
+  })
+  assert.equal(one.count, 8)
+  assert.equal(one.hand.length, 1)
+})

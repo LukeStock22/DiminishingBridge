@@ -127,7 +127,9 @@ test('switching perspectives resumes each accumulator and invalidates them on ne
     }
     await start(1, false, 96)
     await start(2, true, 96)
+    self.onmessage({ data: { id: 22, pause: true } })
     await start(3, false, 96)
+    assert.ok(messages.find((m) => m.id === 3).trials >= 96)
     await start(4, true, 96)
     assert.ok(messages.find((m) => m.id === 3 && m.trials > 48))
     assert.ok(messages.find((m) => m.id === 4 && m.trials > 48))

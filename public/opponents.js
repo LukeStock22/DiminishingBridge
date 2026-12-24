@@ -77,7 +77,7 @@ export function playEvidence(view, levels, styles) {
 // Actual CPU settings are used only to run the table. A Mystery seat draws
 // once when the game starts and keeps its public label for the whole game.
 export const cpuProfiles = {
-  Easy: 'Occasionally takes a random legal move and varies its call.',
+  Easy: 'Plays like Medium 65% of the time. Otherwise picks a random legal card. Bids vary by up to one.',
   Medium: 'Uses hand strength to call and plays toward its target.',
   Hard: 'Searches legal choices for the best chance to win the game.',
   Cautious: 'Calls one below its hand estimate, then tries to hit that target.',

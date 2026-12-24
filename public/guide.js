@@ -1,6 +1,22 @@
-import { networkLab, dealLab, endingLab, labClick } from './labs.js'
+import { networkValues, networkLab, dealLab, endingLab, labClick } from './labs.js'
 
 const pages = [
+  [
+    'Overview',
+    () => `
+   <h3>From a hand to a recommendation</h3>
+   <p>The networks choose actions inside simulated games. The coach counts outcomes across games. A solver handles small, known endings.</p>
+   <div class="flow"><b>Known cards</b><b>Legal choices</b><b>Play out deals</b><b>Compare odds</b></div>
+   <h4>What does 100,000 mean?</h4>
+   <p>100,000 trials per choice. With four legal cards, that means up to 400,000 candidate outcomes on 100,000 shared scenarios. Network calls vary with the decisions left. Weights stay fixed.</p>
+   <details><summary>Trace one trial from start to finish</summary>
+   <ol><li>Draw one legal hidden layout, or use the known layout. Keep unused cards out of play.</li><li>Sample player policies and any sealed calls. Simulate later rounds once for this trial.</li><li>Branch on each candidate bid or legal card. A different bid can change the opening leader. Continue each branch with legal replies.</li><li>Score the round, add prior and future points and split credit among tied leaders.</li><li>Accumulate win credit, exact hits and points, weighted by the evidence. Repeat with another layout.</li></ol>
+   <div class="equation">Estimate = Σ(weight × result) / Σ(weight)</div>
+   <p>With equal weights, 38 outright wins and four two-way ties in 100 trials give (38 + 4/2) / 100 = 40% game win.</p></details>
+   <details><summary>Which engine decides what?</summary>
+   <ul><li><b>Bid network</b> ranks plausible calls by expected round points.</li><li><b>Card network</b> ranks legal plays by relative advantage. Formula policies can also act. Each simulated seat uses its own information.</li><li><b>Endgame search</b> replaces sampled play for a solvable current round. Later rounds can still require simulation. A proof against every legal reply is stronger than a prediction under the search policy.</li><li><b>Coach</b> ranks choices by average game win credit and separately by round score. Daily Bid ranks by exact-call rate.</li></ul></details>
+   <details><summary>Where to dig deeper</summary><p>Try Deal lab to see hidden layouts. Open Neural networks to change a candidate and inspect every input, weight and product. Endgames shows how forced outcomes differ from predictions. Review &amp; error explains scoring and uncertainty.</p></details>`,
+  ],
   [
     'Read the odds',
     () => `
@@ -15,8 +31,9 @@ const pages = [
     <p><b>Game win</b> adds current scores, round points and simulated later rounds. A tie among k leaders earns each 1/k in the model. The game itself plays one-card playoffs. <b>Lead after round</b> runs the same calculation before adding later rounds. “Now” is the scoreboard entering this round.</p>
     <p><b>Best / Worst</b> mark the highest and lowest estimated game win chance among legal cards. Narrow hands use ↑ and ↓. Ties share the label. A small gap may be noise. <b>W / L</b> mean guaranteed win or loss of this trick under every legal reply. Losing a trick can protect a ten-point bonus.</p>
     <h4>Daily Bid</h4>
-    <p>Everyone gets the same seven hands each UTC day. Three through six players each occur with 20% probability, seven and eight with 10% each. Each legal round size is equally likely for that table. You have 15 seconds per hand. For every bid, the coach samples the same 4,096 possible deals and plays out this round with the bid as your target. This can change both the leader and the cards played. The chance for each bid is the fraction that hit exactly. The chances across bids need not sum to 100%.</p>
-    <p>Start at 100 points per hand and subtract the difference between the best and chosen exact-call percentages. At 65% versus 50% you earn 85 points. A timeout earns zero. The maximum is 700. These are estimates and a very small gap may be sampling noise.</p>
+    <p>Customize narrows the weighted player mix and legal hand sizes. Impossible combinations are skipped. Each setup saves separately.</p>
+    <p>By default everyone gets the same seven hands each UTC day. Three through six players each occur with 20% probability, seven and eight with 10% each. Each legal round size is equally likely for that table. You have 15 seconds per hand. For every bid, the coach samples the same 4,096 possible deals and plays out this round with the bid as your target. This can change both the leader and the cards played. The chance for each bid is the fraction that hit exactly. The chances across bids need not sum to 100%.</p>
+    <p>Start at 100 points per hand and subtract the difference between the best and chosen exact-call percentages. At 65% versus 50% you earn 85 points. A timeout earns zero. The maximum is 100 times the number of hands, normally 700. These are estimates and a very small gap may be sampling noise.</p>
     <h4>Percentage points and score points</h4>
     <p>Going from 67% to 100% gains 33 percentage points (pp). A lead large enough to survive a bad round can make a costly scoring mistake barely change your chance of finishing first. The round-points recommendation maximizes expected points. The game recommendation can also benefit from denying a rival a bonus.</p>`,
   ],
@@ -57,12 +74,25 @@ const pages = [
     <h3>Follow a choice through the network</h3>
     <p>Change the candidate below. Each dot on the left is a number describing this position or choice. The middle layer combines those signals. The right side gives one score using the weights loaded by this game.</p>
     ${networkLab()}
+    <details><summary>Compare every candidate in this example</summary>${['bid', 'card']
+      .map((kind) => {
+        const choices = kind === 'bid' ? [0, 1, 2, 3] : [45, 25, 13]
+        const rows = choices.map((action) => networkValues(kind, action))
+        const best = Math.max(...rows.map((r) => r.output))
+        return `<h4>${kind === 'bid' ? 'Bidder' : 'Card policy'}</h4><table><thead><tr><th>Choice</th><th>Raw</th><th>${kind === 'bid' ? 'Expected pts' : 'Relative score'}</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.output === best ? 'highlight' : ''}"><td>${kind === 'bid' ? i : ['8♠', 'A♣', '2♣'][i]}</td><td>${r.raw.toFixed(4)}</td><td>${r.output.toFixed(4)}</td></tr>`).join('')}</tbody></table>`
+      })
+      .join(
+        '',
+      )}<p>Gold marks the highest score. A card score has no probability interpretation. Pair training constrains differences between scores. Adding a constant to both leaves that difference unchanged.</p></details>
     <h4>Inside one neuron</h4>
     <p>Multiply every input by its learned connection weight, add the products, then apply tanh to compress the result between −1 and +1. The output is a weighted sum of 16 such values plus a bias. A constant 1 input provides hidden biases. The output ranks actions. The coach obtains win percentages by simulation.</p>
     <div class="equation">hᵢ = tanh(Σⱼ wᵢⱼ xⱼ)<br>score = b + Σᵢ vᵢ hᵢ</div>
     <h4>Bidder · 35 → 16 → 1 · 577 weights</h4>
     <p>30 inputs describe hand and table, including player count, fraction dealt, spade control, short suits, longest suit, exposed honors and consecutive top cards. Five describe the candidate call, its signed and absolute differences from the formula, and flags for zero and one. The network predicts (round points − bid) / 10. Recover expected points by multiplying by 10 and adding the bid.</p>
     <p>The learned policy tests calls within three of a formula guess, clipped to legal calls. The live comparison searches every legal bid. Training used 1,000,000 seeded deals at 2–10 seats and 4,715,717 bid examples. Opponents mixed formula, Easy and previous-network bidding.</p>
+    <details><summary>Reproduce the formula bid</summary>
+    <p>Let n be players, m cards per player, r rank, h = (r − 2)/12 and t = (1 − min(1, (n − 1)m/36)) raised to (14 − r).</p>
+    <ul><li>Spade contribution = 0.26 + 0.49h + 0.25t.</li><li>Plain contribution = (0.65t + 0.35h raised to (n − 1)) × (1 − 0.55/n). Only h is exponentiated in the second term.</li><li>Sum the contributions. With a spade, add 0.15 per empty plain suit. Round to nearest integer and cap at m.</li><li>For one card only, let k = 14 − r for a spade, otherwise k = 27 − r. Bid one if (1 − k/51) raised to (n − 1) exceeds 0.5, else zero.</li></ul></details>
     <h4>Card policy · Generation 6 · 32 → 16 → 1 · 529 weights</h4>
     <p>Inputs include remaining cards, need, hand strength, voids, trump length, current winner’s target, card rank, remaining higher ranks and whether winning now is useful. Every legal card receives a relative score. Higher wins the model’s vote. The number has no direct probability interpretation.</p>
     <p>The base model compared 600,000 action pairs on 109,764 deals. Six more generations added 3.6 million pairs along the live model’s training path. Each target is the difference in (own round points − 0.35 × mean opponent points) / 10 from two plays with matched continuations. Both networks trained for four passes using squared error and Adam. Batch sizes were 256 bids and 128 card pairs. The initial learning rate was 0.003.</p>

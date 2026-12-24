@@ -7,12 +7,30 @@ export const trials = 4096
 
 // The same UTC day gives everybody the same hands, independent of wall
 // clock, seat, past play and simulation duration.
-export function dailyHands(day) {
+export const defaults = { rounds: handCount, minPlayers: 3, maxPlayers: 8, minCards: 1, maxCards: 17 }
+export function dailyHands(day, settings = defaults) {
+  const { rounds, minPlayers, maxPlayers, minCards, maxCards } = settings
+  const counts = [3, 3, 4, 4, 5, 5, 6, 6, 7, 8].filter(
+    (n) => n >= minPlayers && n <= maxPlayers && n * minCards <= 52,
+  )
+  if (
+    ![rounds, minPlayers, maxPlayers, minCards, maxCards].every(Number.isInteger) ||
+    minPlayers < 3 ||
+    maxPlayers > 8 ||
+    rounds < 1 ||
+    rounds > 30 ||
+    minCards < 1 ||
+    maxCards > 17 ||
+    minCards > maxCards ||
+    !counts.length
+  )
+    throw Error('Choose a range that fits a 52-card deck.')
   const dayNumber = Date.parse(day + 'T00:00:00Z') / 86400000
   const random = seeded(Math.imul(dayNumber, 17315833))
-  return Array.from({ length: handCount }, () => {
-    const count = [3, 3, 4, 4, 5, 5, 6, 6, 7, 8][Math.floor(random() * 10)]
-    const size = 1 + Math.floor(random() * Math.floor(52 / count))
+  return Array.from({ length: rounds }, () => {
+    const count = counts[Math.floor(random() * counts.length)]
+    const size =
+      minCards + Math.floor(random() * (Math.min(maxCards, Math.floor(52 / count)) - minCards + 1))
     const hand = deal(count, size, random)[0].sort((a, b) => b - a)
     return { count, size, hand, seed: Math.floor(random() * 2 ** 32) }
   })

@@ -58,13 +58,17 @@ function createRoom(open) {
 function add(room, name, ws, level) {
   if (room.game || room.players.length >= 10) throw Error('This table is full or in play.')
   const avatar = cpuNames.findIndex((_, i) => !room.players.some((p) => p.avatar === i))
-  if (level) name = cpuNames[avatar]
+  if (level)
+    name = room.players.some((p) => p.name === cpuNames[avatar])
+      ? cpuNames.find((n) => !room.players.some((p) => p.name === n))
+      : cpuNames[avatar]
   if (typeof name !== 'string' || !name.trim()) throw Error('Enter a player name.')
   const player = {
     name: name.trim().slice(0, 18),
     ws,
     level,
     avatar,
+    analysis: true,
     token: randomBytes(24).toString('hex'),
   }
   room.players.push(player)
@@ -88,11 +92,17 @@ botWorker.on('message', ({ id, value, error }) => {
   update(job.room)
 })
 
-function update(room) {
+function update(room, cosmetic = false) {
   const { players, game, code, open } = room
   room.updated = Date.now()
-  room.version++
-  const roster = players.map(({ name, level, ws, avatar }) => ({ name, level, avatar, online: !!ws }))
+  if (!cosmetic) room.version++
+  const roster = players.map(({ name, level, ws, avatar, analysis }) => ({
+    name,
+    level,
+    avatar,
+    analysis,
+    online: !!ws,
+  }))
   players.forEach((p, seat) => {
     if (!p.ws) return
     const me = game?.active.indexOf(seat)
@@ -104,13 +114,14 @@ function update(room) {
       players: roster,
       host: room.host === p,
       version: room.version,
-      view: game?.view(me, open),
+      view: game?.view(me, open && p.analysis),
       scores: game?.scores,
       results: game?.results,
       finalists: game?.finalists,
       history: game?.phase === 'over' ? game.history : undefined,
     })
   })
+  if (cosmetic) return
   clearTimeout(room.timer)
   if (!game || !players.some((p) => p.ws)) return
   const active = game.active.map((i) => players[i])
@@ -192,6 +203,13 @@ sockets.on('connection', (ws, request) => {
       }
       if (!room || player.ws !== ws) throw Error('Join a table first.')
       const { players, game } = room
+      if (type === 'avatar' && Number.isInteger(value) && value >= 0 && value < cpuNames.length) {
+        const other = players.find((p) => p.avatar === value)
+        if (other && !other.level && other !== player) throw Error('Another player uses this icon.')
+        if (other) other.avatar = player.avatar
+        player.avatar = value
+        return update(room, true)
+      }
       const index = players.indexOf(player)
       const me = game?.active.indexOf(index)
       if (
@@ -207,6 +225,14 @@ sockets.on('connection', (ws, request) => {
         game.play(me, value)
       } else if (room.host !== player) {
         throw Error('Only the host can do that.')
+      } else if (
+        type === 'analysis' &&
+        !game &&
+        Number.isInteger(value) &&
+        players[value] &&
+        !players[value].level
+      ) {
+        players[value].analysis = !players[value].analysis
       } else if (type === 'cpu' && !game && levels.includes(value)) {
         add(room, null, null, value)
       } else if (

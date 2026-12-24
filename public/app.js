@@ -99,6 +99,7 @@ function connect() {
         modal.close()
         send('practice', null, { name })
       } else if (!data) showJoin(getCode())
+      if (data && !next.expired) render()
       return toast(next.error)
     }
     if (next.code !== data?.code || next.view?.round !== data?.view?.round || !next.view) {
@@ -107,6 +108,7 @@ function connect() {
       review = -1
       modal.close()
     }
+    if (next.view && $('#access')) modal.close()
     const animate = review < 0 ? tableMotion(data?.view, next.view, root) : null
     data = next
     preview = undefined
@@ -326,6 +328,12 @@ function board() {
 
 function refreshCoach() {
   if (!$('#coach')) return
+  if (review < 0 && data.players[data.seat].analysis === false) {
+    stopCoach()
+    $('#coach').innerHTML =
+      '<b>Live analysis off</b><p class="muted">The host disabled it for your seat. Full review opens after the game.</p>'
+    return
+  }
   const choice = review >= 0 ? data.history[review].action : view.phase === 'call' ? bid : preview
   $('#coach').innerHTML = coachPanel(
     {
@@ -399,7 +407,7 @@ function render() {
             <button data-do="trick-view" data-id="0" aria-pressed="${!showCompleted}">Before play</button>
             <button data-do="trick-view" data-id="1" aria-pressed="${showCompleted}">Completed trick</button>
           </div>`
-          : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${data.open && !practice ? ' · Open hands' : ''}</span>`
+          : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${data.open && data.players[data.seat].analysis !== false && !practice ? ' · Open hands' : ''}</span>`
       }
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
@@ -414,13 +422,26 @@ function render() {
   refreshCoach()
 }
 
+function accessPanel() {
+  return `<div id="access"><p>Choose who gets the live coach before starting. Everyone can review the finished game.</p>
+    ${data.players.map((p, i) => (p.level ? '' : `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong><button class="outline" role="switch" aria-label="Live analysis for ${escape(p.name)}" aria-checked="${p.analysis !== false}" data-do="analysis" data-id="${i}">${p.analysis === false ? 'Off' : 'On'}</button></div>`)).join('')}</div>`
+}
 function lobby() {
+  if (modal.open && $('#access')) {
+    if (data.host) $('#access').outerHTML = accessPanel()
+    else modal.close()
+  }
   const { code, players, host, open } = data
   root.innerHTML = `<section class="panel lobby">
     <h2>Table lobby</h2>
     <p>Invite friends with the link or fill seats with CPUs.</p>
+    <details class="cpu-list"><summary>CPU playing styles</summary>${Object.entries(cpuProfiles)
+      .map(([level, description]) => `<p><b>${level}</b> · ${description}</p>`)
+      .join('')}</details>
     <button class="outline copy" data-do="copy">Table ${code} ${icon('copy')} Copy invite link</button>
-    <p>${open ? 'Open hands · All players can inspect every hand' : 'Private hands · Personal analysis only'}</p>
+    <p>${open ? 'Open hands · Enabled seats can see all cards.' : 'Private hands · Personal analysis only.'}</p>
+    <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
+    ${host ? '<button class="outline" data-do="access">Live analysis</button>' : '<span>Analysis ' + (players[data.seat].analysis === false ? 'off' : 'on') + '</span>'}</div>
     ${players
       .map(
         (p, i) => `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>
@@ -511,8 +532,8 @@ function roomForm(code) {
       join
         ? `<label>Table code<input name="code" maxlength="6" minlength="6" required value="${escape(code)}" placeholder="ABC123"></label>`
         : `<p>Invite friends and add CPUs in the lobby. Each table seats 2–10 players.</p>
-      <label class="check"><input type="checkbox" name="open">Allow all-hands analysis for everyone</label>
-      <p>Leave this off to keep hands private during play.</p>`
+      <label class="check"><input type="checkbox" name="open">Allow all hands for players with analysis</label>
+      <p>Keep this off for private hands. Set each player’s analysis access in the lobby.</p>`
     }
     <button class="gold full">${join ? 'Join table' : 'Create table'}</button>
     ${join ? '' : '<button type="button" class="outline full" data-do="practice">Quick practice with 3 CPUs</button>'}
@@ -542,7 +563,7 @@ function showProfile(i) {
     return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
   dialog(
     selfName(i) + ' · Player history',
-    `<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
+    `${view.active[i] === data.seat && review < 0 ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
   )
 }
 function profileDetails(i) {
@@ -617,6 +638,26 @@ document.addEventListener('click', async (event) => {
   const action = button.dataset.do
   const value = Number(button.dataset.id)
   switch (action) {
+    case 'icons':
+      return dialog(
+        'Choose your icon',
+        '<div class="icon-picker">' +
+          animals
+            .map((animal, i) => {
+              const taken = data.players.some((p, j) => p.avatar === i && !p.level && j !== data.seat)
+              return `<button data-do="avatar" data-id="${i}" aria-label="${animal}" aria-pressed="${data.players[data.seat].avatar === i}" ${taken ? 'disabled' : ''}>${avatar({ avatar: i })}</button>`
+            })
+            .join('') +
+          '</div><p>Other human players keep their icons. Selecting a CPU icon swaps yours with theirs.</p>',
+      )
+    case 'avatar':
+      modal.close()
+      return send('avatar', value)
+    case 'access':
+      return dialog('Live analysis', accessPanel())
+    case 'analysis':
+      button.disabled = true
+      return send('analysis', value)
     case 'daily':
       return openDaily()
     case 'guide':
@@ -657,6 +698,10 @@ document.addEventListener('click', async (event) => {
       $('.call').outerHTML = center()
       return refreshCoach()
     case 'lock':
+      if (socket.readyState === 1) {
+        button.disabled = true
+        button.textContent = 'Locking…'
+      }
       return send('call', { call: bid, round: view.round })
     case 'play':
       preview = undefined

@@ -17,11 +17,17 @@ The default server listens only on this computer. For a trusted local network, s
 
 For internet play, run one always-on Node instance with npm ci and npm start, HOST set to 0.0.0.0 and the platform's assigned PORT. Use HTTPS with WebSocket upgrade support and preserve the original Host header. A static host alone cannot run the game server. This is a prototype for trusted groups. Anyone with a code can join a lobby. Add abuse limits and persistent storage before operating a public service.
 
+Before starting, the host can open **Live analysis** to enable or disable the built-in coach per human seat. Disabled seats never receive other hands during play, even at an open table. Players can still analyze their own visible cards independently. Everyone gets review at game end. Change your icon in the lobby or from your own scoreboard profile.
+
+To check a hosted build, join a room from two separate browser sessions, add a Medium CPU, disable analysis for one guest and start. Lock both calls together. Check that the table advances, the guest has no coach and reloading the same tab restores the seat.
+
 ## Daily Bid
 
-Choose **Daily Bid** in the header. Everyone gets the same seven hands each UTC day. Each hand gives you 15 seconds to tap a bid. Tables of 3, 4, 5 and 6 players each occur with 20% probability, and 7 and 8 each occur with 10%. Every possible deal size at that table is equally likely.
+Choose **Daily Bid** in the header. By default everyone gets the same seven hands each UTC day. Each hand gives you 15 seconds to tap a bid. Tables of 3, 4, 5 and 6 players each occur with 20% probability, and 7 and 8 each occur with 10%. Every possible deal size at that table is equally likely.
 
 A browser worker compares every legal bid on the same 4,096 seeded simulations of the hidden deal and play. Each hand earns 100 minus the gap in **exact-call probability** in percentage points. If the best bid hits 55% of the time and yours hits 43%, you earn 88. Tied best bids earn full credit. A timeout earns zero. After seven hands, inspect the probability of each bid and your score out of 700. Rates are model estimates.
+
+**Customize challenge** selects 1–30 hands, 3–8 players and 1–17 cards per player. Set both ends equal to fix a range. Player weights are renormalized over feasible tables and the deck limits the maximum hand size. Each setup has its own daily score. **Restore defaults** returns to the standard challenge.
 
 Progress and results stay in this browser. Closing the dialog leaves the current timer running. The normal table also remains live.
 
@@ -36,11 +42,11 @@ Progress and results stay in this browser. Closing the dialog leaves the current
 
 ## Reading the coach
 
-Open **Analysis guide** in the header for seven lessons. **Deal lab** replays three leads on shared samples with Medium replies. **Neural networks** uses the deployed weights to trace each candidate through the hidden layer. Both examples are separate from the live table. The animations respect reduced motion.
+Open **Analysis guide** in the header for an overview and seven lessons. **Deal lab** replays three leads on shared samples with Medium replies. **Neural networks** uses the deployed weights to trace each candidate through the hidden layer. Expand the inspector to see each input, weight and product for any neuron. Both examples are separate from the live table. The animations respect reduced motion.
 
 On your turn, **W** and **L** certify the outcome of this trick under every legal reply. Personal checks possible hidden deals with matching against available hand slots and known voids. All hands checks the actual remaining cards. **Best** and **Worst** rank the current estimates for game win. In review, **Bids & plays by round** opens a clickable map. Dark green marks the highest expected round score, including choices that also maximize game win. Blue marks game-win-only optima and gray marks forced moves. Other tiles shade toward red at the current round’s blunder threshold. Close estimates stay on the green side.
 
-The switch hides or shows analysis. Use the call stepper or hover a legal card to preview a choice. Without a hovered card, play estimates use the recommended move for game win. Select the simulation count for the full comparison, including each player's estimated chance of winning. The histogram shows tricks won this round under the selected action. After the game, **Review game** steps through calls and plays from each actor’s perspective.
+Switching analysis off pauses the worker. Switching it back on resumes the stored trials for the same position. Use the call stepper or hover a legal card to preview a choice. Without a hovered card, play estimates use the recommended move for game win. Select the simulation count for the full comparison, including each player's estimated chance of winning. The histogram shows tricks won this round under the selected action. After the game, **Review game** steps through calls and plays from each actor’s perspective.
 
 **Personal** uses the acting hand, known plays, remaining card counts and inferred voids. In a private live game the server withholds other hands. **All hands** uses every remaining hand and the resulting dead cards. It is available in quick practice, in a lobby whose host explicitly opted in, and after the final score. In either view, simultaneous calls are hidden until everyone commits. CPU players always use personal information.
 

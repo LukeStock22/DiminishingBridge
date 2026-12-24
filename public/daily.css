@@ -80,6 +80,7 @@ nav .daily-launch {
   align-items: center;
 }
 .daily-facts {
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin: 18px 0;
@@ -352,3 +353,16 @@ nav .daily-launch {
     height: 34px;
   }
 }
+
+.daily-config fieldset,.daily-config label {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  justify-content:space-between;
+}
+.daily-config fieldset {border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:14px 0;flex-wrap:wrap}
+.daily-config fieldset label {margin:4px 0;flex:1;font-size:13px}
+.daily-config select {padding:0 8px}
+.daily-config legend {color:var(--gold);font-weight:700}
+.daily-config [role=alert]{color:#ffa28f}
+.daily-steps {gap:3px}

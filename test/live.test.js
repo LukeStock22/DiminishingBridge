@@ -44,6 +44,12 @@ test(
       while (!predicate(client.state)) await once(client.ws, 'message')
     }
     await waitFor(host, (s) => s.players.length === 10)
+    clients[2].send('analysis', 0)
+    await once(clients[2].ws, 'message')
+    assert.match(clients[2].error, /host/)
+    host.send('analysis', 3)
+    await waitFor(host, (s) => s.players[3].analysis === false)
+    await waitFor(clients[2], (s) => s.version === host.state.version)
     clients[2].send('start')
     await once(clients[2].ws, 'message')
     assert.match(clients[2].error, /host/)
@@ -55,6 +61,7 @@ test(
     await waitFor(host, (s) => !s.players[3].online)
     const resumed = await connect(3, { type: 'resume', code, token })
     assert.deepEqual(resumed.state.view.hand, view.hand)
+    assert.equal(resumed.state.players[3].analysis, false)
     await waitFor(host, (s) => s.players[3].online)
     while (host.state.view.phase !== 'over') {
       const { view: v, version } = host.state
@@ -118,5 +125,58 @@ test(
     assert.equal(game.view.known.length, 5)
     for (const player of game.players) assert.ok(!('strategy' in player))
     assert.ok(game.view.profiles.every((p) => p.rounds === 0 && !('strategy' in p)))
+  },
+)
+
+test(
+  'two browsers and one CPU accept concurrent sealed bids and enforce coach permissions',
+  { timeout: 15000 },
+  async (t) => {
+    const server = spawn(process.execPath, ['server.js'], {
+      env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+    })
+    t.after(() => server.kill())
+    const [start] = await once(server.stdout, 'data')
+    const url = 'ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1)
+    async function connect() {
+      const ws = new WebSocket(url)
+      t.after(() => ws.terminate())
+      await once(ws, 'open')
+      ws.on('message', (raw) => {
+        ws.state = JSON.parse(raw)
+      })
+      return ws
+    }
+    const host = await connect(),
+      guest = await connect()
+    async function action(ws, type, value, fields = {}) {
+      const response = once(ws, 'message')
+      ws.send(JSON.stringify({ type, value, version: ws.state?.version, name: type, ...fields }))
+      await response
+      assert.ok(!ws.state.error, ws.state.error)
+    }
+    await action(host, 'create', null, { open: true })
+    await action(guest, 'join', null, { code: host.state.code })
+    while (host.state.players.length < 2) await once(host, 'message')
+    await action(host, 'cpu', 'Medium')
+    while (guest.state.players.length < 3) await once(guest, 'message')
+    await action(guest, 'avatar', 2)
+    while (host.state.players[1].avatar !== 2) await once(host, 'message')
+    await action(host, 'analysis', 1)
+    assert.equal(host.state.players[1].analysis, false)
+    await action(host, 'start')
+    while (!guest.state.view) await once(guest, 'message')
+    assert.ok(host.state.view.known)
+    assert.equal(guest.state.view.known, undefined)
+    assert.equal(guest.state.players[1].avatar, 2)
+    assert.equal(new Set(host.state.players.map((p) => p.avatar)).size, 3)
+    const version = host.state.version
+    for (const ws of [host, guest])
+      ws.send(JSON.stringify({ type: 'call', version, value: { round: 1, call: ws === host ? 2 : 1 } }))
+    for (const ws of [host, guest]) {
+      while (ws.state.view?.phase === 'call') await once(ws, 'message')
+      assert.equal(ws.state.view.phase, 'play')
+      assert.deepEqual(ws.state.view.calls.slice(0, 2), [2, 1])
+    }
   },
 )

@@ -20,15 +20,15 @@ const featureNames = {
     '(Need − strength) ÷ 3',
     'Spades ÷ 4',
     'On lead',
-    'Fraction already played',
+    'Cards in trick ÷ players',
     'Last to play',
     'Void in led suit',
     'Current winner needs zero',
     'Current winner needs one',
     'Current winner needs all',
     'Rank ÷ 14',
-    '1 − unseen higher ranks ÷ 12',
-    'No higher rank unplayed',
+    '1 − higher unplayed in suit ÷ 12',
+    'All higher cards of suit seen',
     'Is a spade',
     'Takes the lead',
     'Suit length ÷ 5',
@@ -49,9 +49,9 @@ const featureNames = {
     'Hand size ÷ players ÷ 5',
     'Spades ÷ 4',
     'Spade strength ÷ 3',
-    'Top spades ÷ 2',
-    'High plain cards weighted ÷ 10',
-    'Low plain cards ÷ 5',
+    'Spade Q/K/A count ÷ 2',
+    'Plain J/Q/K/A weighted 1/2/3/4 ÷ 10',
+    'Plain 2–5 count ÷ 5',
     'Plain aces',
     'Plain kings',
     'Plain ace-king pairs',
@@ -174,6 +174,12 @@ export function networkLab(kind = 'card', choice = 45, unit = 0) {
     <text x="3" y="${Y(strongest, x.length) + 4}">x${strongest + 1} = ${fixed(x[strongest])}</text>
     </svg>
     <div class="lab-tabs"><button data-step="-1" aria-label="Previous neuron">←</button><b>Neuron ${unit + 1} / 16</b><button data-step="1" aria-label="Next neuron">→</button><button data-step="0">Replay</button></div>
+    <details class="inputs"><summary>Inspect all ${x.length} inputs · neuron ${unit + 1}</summary>
+    <p>Flags are 0 or 1. Rank runs from 2 to 14. Plain suits exclude spades. Values are rounded here only.</p>
+    <p>${bid ? 'Strength sums (rank − 2) / 12. Short means zero or one card. A protected king has a suit companion. Potential ruffs = min(spades, short suits). A top run starts at the ace and counts consecutive ranks. Long means at least four cards. Short with honors counts plain suits of one or two cards containing Q, K or A. Bid deviation = bid − formula estimate (' + estimateCall(hand, 4) + ').' : 'Need = call − tricks won. Impossible means need is negative or exceeds cards left. Strength adds 0.35 + rank / 24 per spade and 0.6 per plain ace or king. Higher ranks count all cards above this one except cards already played. A lead takes first place provisionally. With no current winner the encoder uses zero for that player’s need. A void signals risk unless that rival also showed a spade void.'}</p>
+    <table><thead><tr><th>Input</th><th>Value</th><th>Weight</th><th>Product</th></tr></thead>
+    <tbody>${x.map((v, j) => `<tr class="${j === strongest ? 'highlight' : ''}"><td>${j + 1}. ${featureNames[kind][j]}</td><td>${fixed(v)}</td><td>${fixed(weights[unit * x.length + j])}</td><td>${fixed(contributions[j])}</td></tr>`).join('')}</tbody></table>
+    <p>Sum = ${fixed(sum)} → tanh = ${fixed(hidden[unit])}. The largest absolute contribution is gold. Other neurons may use different features.</p></details>
     <p>The bright path traces the largest contribution to this neuron. Teal adds and coral subtracts. Dot brightness shows magnitude up to 1.</p>
     ${activationCurve(sum)}
     <div class="equation"><b>Input ${strongest + 1} · ${featureNames[kind][strongest]}</b><br>Value × weight = ${fixed(x[strongest])} × ${fixed(weights[unit * x.length + strongest])} = ${fixed(contributions[strongest])}<br>
@@ -236,7 +242,9 @@ export function labClick(button) {
     const kind = d.kind ?? lab.dataset.kind
     const choice = d.kind ? (kind === 'card' ? 45 : 2) : Number(d.choice ?? lab.dataset.choice)
     const unit = (Number(lab.dataset.unit) + Number(d.step ?? 0) + width) % width
+    const expanded = lab.querySelector('.inputs')?.open
     lab.outerHTML = networkLab(kind, choice, unit)
+    if (expanded) parent.querySelector('.inputs').open = true
   }
   parent.querySelector(`[data-${key}="${d[key]}"]`)?.focus({ preventScroll: true })
 }

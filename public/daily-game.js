@@ -1,14 +1,22 @@
-import { dailyHands, handCount, handTime, lockBid, scoreBid, trials } from './daily.js'
+import { dailyHands, defaults, handTime, lockBid, scoreBid, trials } from './daily.js'
 import { file, label } from './rules.js'
 import { icon } from './icons.js'
 
 const percent = (p) => (p * 100).toFixed(1) + '%'
-const key = 'bridge.daily.v1'
+const baseKey = 'bridge.daily.v1'
 const today = () => new Date().toISOString().slice(0, 10)
-let session
+let settings = defaults
+try {
+  const stored = JSON.parse(localStorage.getItem(baseKey + '.settings'))
+  if (stored) {
+    const next = Object.fromEntries(Object.keys(defaults).map((k) => [k, stored[k]]))
+    dailyHands(today(), next)
+    settings = next
+  }
+} catch {}
 
-function loadDay(day) {
-  const hands = dailyHands(day)
+function loadDay(day, hands, key) {
+  const handCount = hands.length
   let game
   try {
     game = JSON.parse(localStorage.getItem(key))
@@ -28,7 +36,7 @@ function loadDay(day) {
     )
   )
     game = { day, bids: [], rates: [], deadline: 0 }
-  return { game, hands }
+  return game
 }
 
 function cards(hand) {
@@ -41,8 +49,45 @@ function cards(hand) {
 
 export function openDaily() {
   const dialog = document.querySelector('#daily-game')
-  if (!session || session.game.day !== today()) session = loadDay(today())
-  const { game, hands } = session
+  const standard = JSON.stringify(settings) === JSON.stringify(defaults)
+  const key = standard ? baseKey : baseKey + '.' + Object.values(settings).join('-')
+  const day = today()
+  const hands = dailyHands(day, settings)
+  const handCount = hands.length
+  const game = loadDay(day, hands, key)
+  const customize = '<button class="outline full" data-daily="settings">Customize challenge</button>'
+  function configure() {
+    const field = (key, title, min, max) =>
+      `<label>${title}<select name="${key}">${Array.from({ length: max - min + 1 }, (_, i) => `<option ${settings[key] === min + i ? 'selected' : ''}>${min + i}</option>`).join('')}</select></label>`
+    show(`<form class="daily-config">
+      ${field('rounds', 'Rounds', 1, 30)}
+      <fieldset><legend>Players</legend>${field('minPlayers', 'Min', 3, 8)}${field('maxPlayers', 'Max', 3, 8)}</fieldset>
+      <fieldset><legend>Cards per player</legend>${field('minCards', 'Min', 1, 17)}${field('maxCards', 'Max', 1, 17)}</fieldset>
+      <p>Only combinations that fit 52 cards are dealt. Each setup has its own daily score. The standard seven hands stay separate.</p>
+      <p role="alert"></p>
+      <button class="gold full">Apply settings</button>
+      <button type="button" class="outline full" data-daily="reset">Restore defaults</button>
+    </form>`)
+    body.querySelector('form').onsubmit = (e) => {
+      e.preventDefault()
+      const next = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, Number(v)]))
+      try {
+        dailyHands(day, next)
+      } catch (err) {
+        body.querySelector('[role=alert]').textContent = err.message
+        return
+      }
+      restart(next)
+    }
+  }
+  function restart(next) {
+    settings = next
+    try {
+      localStorage.setItem(baseKey + '.settings', JSON.stringify(settings))
+    } catch {}
+    worker?.terminate()
+    openDaily()
+  }
   const date = new Date(game.day + 'T00:00:00Z').toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -53,7 +98,7 @@ export function openDaily() {
     transition,
     worker,
     failed = false
-  dialog.innerHTML = `<div class="paneltitle"><h2>${icon('calendar')}Daily Bid</h2><button class="plain" aria-label="Close daily" data-daily="close">${icon('x')}</button></div>
+  dialog.innerHTML = `<div class="paneltitle"><h2>${icon('calendar')}${standard ? 'Daily Bid' : 'Custom Bid'}</h2><button class="plain" aria-label="Close daily" data-daily="close">${icon('x')}</button></div>
     <div class="daily-body"></div>`
   const body = dialog.querySelector('.daily-body')
   const save = () => {
@@ -90,14 +135,15 @@ export function openDaily() {
   }
   function intro() {
     const resume = game.bids.length > 0
+    const range = (low, high) => (low === high ? low : low + '–' + high)
     show(`<div class="daily-intro">
       <div class="daily-date">${date} · UTC</div>
       ${cards([51, 37, 23, 9])}
       <h3>${resume ? 'Ready for the next hand?' : 'How well can you bid?'}</h3>
-      <div class="daily-facts"><b>${handCount} hands</b><b>15s each</b><b>3–8 players</b></div>
+      <div class="daily-facts"><b>${handCount} ${handCount === 1 ? 'hand' : 'hands'}</b><b>15s each</b><b>${range(settings.minPlayers, settings.maxPlayers)} players</b><b>${range(settings.minCards, settings.maxCards)} ${settings.maxCards === 1 ? 'card' : 'cards'}</b></div>
       <p>Choose the bid most likely to be exactly right. Each hand starts at 100 points. Lose one point per percentage point below the best exact-call chance. Timeouts score zero.</p>
       <button class="gold" data-daily="start">${resume ? 'Resume · Hand ' + (game.bids.length + 1) : 'Start today’s challenge'} ${icon('right')}</button>
-      <small>One run per day on this browser. The current timer continues if you leave. Your table stays live.</small></div>`)
+      ${customize}<small>One run per setup each day on this browser. The current timer continues if you leave. Your table stays live.</small></div>`)
   }
   function startHand() {
     if (complete()) return finish()
@@ -143,7 +189,7 @@ export function openDaily() {
   }
   function finish() {
     if (game.rates.length < handCount) {
-      show(`<div class="daily-intro"><h3>${failed ? 'Scoring interrupted' : 'Scoring your bids…'}</h3><p>${game.rates.length} of ${handCount} hands analyzed · ${trials.toLocaleString()} deals per bid</p>
+      show(`<div class="daily-intro"><h3>${failed ? 'Scoring interrupted' : 'Scoring your bids…'}</h3><p>${game.rates.length} of ${handCount} ${handCount === 1 ? 'hand' : 'hands'} analyzed · ${trials.toLocaleString()} deals per bid</p>
        ${failed ? '<button class="gold" data-daily="retry">Retry scoring</button>' : ''}</div>`)
       return
     }
@@ -165,13 +211,18 @@ export function openDaily() {
         )
         .join('')}
       <p>Open a hand to see every bid. Percentages estimate exact calls from ${trials.toLocaleString()} shared simulated deals per hand. Equal estimates share credit. A new challenge arrives at midnight UTC.</p>
-      <button class="outline full" data-daily="close">Back to table</button>`)
+      ${customize}<button class="outline full" data-daily="close">Back to table</button>`)
   }
   dialog.onclick = (event) => {
     const button = event.target.closest('button')
     if (!button) return
     if (button.dataset.daily === 'close') dialog.close()
-    if (button.dataset.daily === 'start') startHand()
+    if (button.dataset.daily === 'settings') return configure()
+    if (button.dataset.daily === 'reset') return restart(defaults)
+    if (button.dataset.daily === 'start') {
+      analyze()
+      startHand()
+    }
     if (button.dataset.daily === 'retry') {
       analyze()
       finish()
@@ -184,8 +235,8 @@ export function openDaily() {
     worker?.terminate()
     dialog.onclick = null
   }
-  dialog.showModal()
-  analyze()
+  if (!dialog.open) dialog.showModal()
+  if (complete() || game.deadline) analyze()
   if (complete()) finish()
   else if (game.deadline) startHand()
   else intro()
