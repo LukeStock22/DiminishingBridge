@@ -150,10 +150,14 @@ export function bidWeight(hands, playedBy, calls, seats, me, styles) {
 // Apply one common policy to every seat in each new round. No roster
 // identities, observed tendencies or actual future outcomes cross this boundary.
 export function futureScores(size, seats, random) {
-  const levels = Array(seats.length).fill(null)
+  return simulateRounds(size - 1, 1, seats.length, random)
+}
+
+export function simulateRounds(maximumSize, minimumSize, seatCount, random) {
+  const levels = Array(seatCount).fill(null)
   const styles = levels.map(() => style())
   const scores = levels.map(() => 0)
-  for (let n = size - 1; n > 0; n--) {
+  for (let n = maximumSize; n >= minimumSize; n--) {
     const hands = deal(levels.length, n, random)
     const policy = { styles, strong: Array(levels.length).fill(random() < 0.5) }
     const calls = predictCalls(hands, random, -1, policy)
@@ -404,6 +408,8 @@ export function createSearch(view, seats, random = Math.random, onlyAction) {
     }
     return {
       rows,
+      seatCount: levels.length,
+      roundSize: size,
       tree: tree && { ...tree.stats(), trained },
       coverage,
       holdings: solved

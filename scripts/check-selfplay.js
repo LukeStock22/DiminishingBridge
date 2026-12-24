@@ -1,6 +1,6 @@
 // Full-game holdout. All seats use the same bidder. Change only seat zero's
 // card network and restart the deal stream for its paired game.
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { deal, leader, points } from '../public/rules.js'
 import { learnedCall } from '../public/bidding.js'
@@ -14,7 +14,11 @@ assert(
   'Expected generation JSON path, game count and seed',
 )
 const { generation, model } = JSON.parse(readFileSync(file, 'utf8'))
-assert(model.weights.length === active.weights.length && model.weights.every(Number.isFinite))
+assert([32, 44].includes(model.inputs ?? 32) && [16, 32].includes(model.width ?? 16))
+assert(
+  model.weights.length === ((model.inputs ?? 32) + 1) * (model.width ?? 16) + 1 &&
+    model.weights.every(Number.isFinite),
+)
 
 function play(network, dealSeed) {
   const rng = seeded(dealSeed)
@@ -57,4 +61,20 @@ for (let i = 0; i < n; i++) {
 }
 const gain = (candidateWins - baseWins) / n
 const margin = 1.96 * Math.sqrt((changed / n - gain ** 2) / (n - 1))
-console.log({ generation, games: n, seed: Number(seed), baseWins, candidateWins, changed, gain, margin })
+const report = {
+  generation,
+  base: active.generation,
+  games: n,
+  seed: Number(seed),
+  baseWins,
+  candidateWins,
+  changed,
+  gain,
+  margin,
+}
+console.log(report)
+if (file.startsWith('experiments/'))
+  writeFileSync(
+    file.replace(/\.json$/, '') + '.holdout-' + Number(seed) + '.json',
+    JSON.stringify(report, null, 2) + '\n',
+  )

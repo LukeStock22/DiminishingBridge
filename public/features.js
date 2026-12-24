@@ -94,6 +94,7 @@ export function features(hand, count, version = 1) {
 }
 export const width = 16
 export function evaluate(weights, x, hidden) {
+  const width = hidden.length
   const offset = width * x.length
   let result = weights[offset + width]
   for (let i = 0; i < width; i++) {

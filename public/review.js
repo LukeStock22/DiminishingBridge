@@ -1,6 +1,16 @@
+import impact from './bonus-impact.js'
 import { createSearch, futureScores, seeded } from './model.js'
 
+// A square root partially compensates for early-round dilution without
+// grading a small chance difference as if it decided the final round.
+export function blunderLimit(count, size) {
+  const gains = impact.gains[count]
+  if (!gains?.[size]) return 0.1
+  return 0.1 * Math.min(1, Math.sqrt(gains[size] / gains[1]))
+}
+
 export function grade(stats, action) {
+  const limit = blunderLimit(stats.seatCount, stats.roundSize)
   const played = stats.rows.find((r) => r.action === action)
   const best = stats.rows[0]
   const gap = stats.playedGap?.gap ?? 0
@@ -13,13 +23,14 @@ export function grade(stats, action) {
         ? 'Top choice'
         : gap <= margin
           ? 'Close'
-          : gap >= 0.1
+          : gap >= limit
             ? 'Blunder'
-            : gap >= 0.04
+            : gap >= 0.4 * limit
               ? 'Mistake'
               : 'Inaccuracy'
   return {
     grade,
+    limit,
     gap,
     margin,
     points,
@@ -55,6 +66,6 @@ export function reviewer() {
       return grade(search.results(action), action)
     }
     const first = score(256)
-    return first.gap >= 0.025 && !search.finished ? score(1024) : first
+    return first.gap >= Math.min(0.025, first.limit * 0.4) && !search.finished ? score(1024) : first
   }
 }

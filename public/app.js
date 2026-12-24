@@ -1,3 +1,4 @@
+import { openDaily } from './daily-game.js'
 import { openGuide } from './guide.js'
 import { tableMotion } from './motion.js'
 import { navigation, playerMoves, reviewTools, switchPlayer } from './review-navigation.js'
@@ -454,6 +455,7 @@ document.addEventListener('keydown', (event) => {
   if (
     !nav ||
     modal.open ||
+    event.target.closest('#daily-game') ||
     event.altKey ||
     event.metaKey ||
     event.ctrlKey ||
@@ -591,6 +593,8 @@ document.addEventListener('click', async (event) => {
   const action = button.dataset.do
   const value = Number(button.dataset.id)
   switch (action) {
+    case 'daily':
+      return openDaily()
     case 'guide':
       return openGuide(dialog)
     case 'map':

@@ -2,13 +2,36 @@ import { deal, leader, legal, winner, points } from '../public/rules.js'
 import { chooseCard, observations, observe, estimateCall, finish, seeded } from '../public/strategy.js'
 import { learnedCall } from '../public/bidding.js'
 import { cardInputs, neuralPlay } from '../public/card-policy.js'
-import { evaluate, width } from '../public/features.js'
+import { evaluate } from '../public/features.js'
 
-export function trainCards(samples, seed = 8127521, parent = null, archive = []) {
+// New features start with zero influence. Added neurons start with random
+// incoming weights and zero output weights so they can learn independently.
+export function expandWeights(parent, inputs, width, rng) {
+  const oldInputs = parent.inputs ?? 32,
+    oldWidth = parent.width ?? 16
+  if (oldInputs > inputs || oldWidth > width || parent.weights.length !== (oldInputs + 1) * oldWidth + 1)
+    throw Error('Incompatible card network')
+  const result = new Float64Array((inputs + 1) * width + 1)
+  for (let i = 0; i < width; i++) {
+    if (i < oldWidth) {
+      result.set(parent.weights.slice(i * oldInputs, (i + 1) * oldInputs), i * inputs)
+      result[width * inputs + i] = parent.weights[oldWidth * oldInputs + i]
+    } else for (let j = 0; j < inputs; j++) result[i * inputs + j] = rng() * 0.3 - 0.15
+  }
+  result[result.length - 1] = parent.weights.at(-1)
+  return result
+}
+
+export function trainCards(
+  samples,
+  seed = 8127521,
+  parent = null,
+  archive = [],
+  { inputs = 32, width = 16 } = {},
+) {
   const rng = seeded(seed)
   const pick = (n) => Math.floor(rng() * n)
-  const inputs = 32,
-    stride = 2 * inputs + 1
+  const stride = 2 * inputs + 1
   const data = new Float32Array(stride * samples)
   let n = 0,
     deals = 0
@@ -38,7 +61,7 @@ export function trainCards(samples, seed = 8127521, parent = null, archive = [])
         const alternatives = options.filter((c) => c !== play)
         const other = alternatives[pick(alternatives.length)]
         const seed = pick(2 ** 32)
-        const encode = cardInputs(hand, pile, ctx)
+        const encode = cardInputs(hand, pile, ctx, inputs)
         function target(card) {
           const copy = hands.map((h) => [...h])
           copy[seat].splice(hand.indexOf(card), 1)
@@ -83,7 +106,7 @@ export function trainCards(samples, seed = 8127521, parent = null, archive = [])
   }
   const offset = inputs * width
   const weights = parent
-    ? Float64Array.from(parent.weights)
+    ? expandWeights(parent, inputs, width, rng)
     : Float64Array.from({ length: offset + width + 1 }, () => rng() * 0.3 - 0.15)
   const blank = () => new Float64Array(weights.length)
   const grad = blank(),
@@ -124,5 +147,5 @@ export function trainCards(samples, seed = 8127521, parent = null, archive = [])
     }
     console.log({ epoch, loss: loss / samples })
   }
-  return { samples, deals, weights: Array.from(weights, (w) => +w.toFixed(8)) }
+  return { inputs, width, samples, deals, weights: Array.from(weights, (w) => +w.toFixed(8)) }
 }

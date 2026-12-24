@@ -11,11 +11,19 @@ npm ci
 npm start
 ```
 
-Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3105 npm start` and open [port 3105](http://127.0.0.1:3105). The first visit deals a four-player practice game. **New game** creates a lobby where you can name yourself, invite friends, and choose a profile for each CPU. Two players can start immediately. Pick **Join table** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
+Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3106 npm start` and open [port 3106](http://127.0.0.1:3106). The first visit deals a four-player practice game. **New game** creates a lobby where you can name yourself, invite friends, and choose a profile for each CPU. Two players can start immediately. Pick **Join table** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
 
 The default server listens only on this computer. For a trusted local network, start it with `HOST=0.0.0.0 PORT=3000 npm start` and open the computer’s LAN address on the host browser before copying the invite. A link to 127.0.0.1 only works on the host computer.
 
 For internet play, run one always-on Node instance with npm ci and npm start, HOST set to 0.0.0.0 and the platform's assigned PORT. Use HTTPS with WebSocket upgrade support and preserve the original Host header. A static host alone cannot run the game server. This is a prototype for trusted groups. Anyone with a code can join a lobby. Add abuse limits and persistent storage before operating a public service.
+
+## Daily Bid
+
+Choose **Daily Bid** in the header. Everyone gets the same seven hands each UTC day. Each hand gives you 15 seconds to tap a bid. Tables of 3, 4, 5 and 6 players each occur with 20% probability, and 7 and 8 each occur with 10%. Every possible deal size at that table is equally likely.
+
+A browser worker compares every legal bid on the same 4,096 seeded simulations of the hidden deal and play. Each hand earns 100 minus the gap in **exact-call probability** in percentage points. If the best bid hits 55% of the time and yours hits 43%, you earn 88. Tied best bids earn full credit. A timeout earns zero. After seven hands, inspect the probability of each bid and your score out of 700. Rates are model estimates.
+
+Progress and results stay in this browser. Closing the dialog leaves the current timer running. The normal table also remains live.
 
 ## Rules and recovery
 
@@ -30,7 +38,7 @@ For internet play, run one always-on Node instance with npm ci and npm start, HO
 
 Open **Analysis guide** in the header for seven lessons. **Deal lab** replays three leads on shared samples with Medium replies. **Neural networks** uses the deployed weights to trace each candidate through the hidden layer. Both examples are separate from the live table. The animations respect reduced motion.
 
-On your turn, **W** and **L** certify the outcome of this trick under every legal reply. Personal checks possible hidden deals with matching against available hand slots and known voids. All hands checks the actual remaining cards. **Best** and **Worst** rank the current estimates for game win. In review, **Bids & plays by round** opens a clickable map. Dark green marks the highest expected round score, including choices that also maximize game win. Blue marks game-win-only optima and gray marks forced moves. Other tiles shade toward red up to a 10 percentage point drop.
+On your turn, **W** and **L** certify the outcome of this trick under every legal reply. Personal checks possible hidden deals with matching against available hand slots and known voids. All hands checks the actual remaining cards. **Best** and **Worst** rank the current estimates for game win. In review, **Bids & plays by round** opens a clickable map. Dark green marks the highest expected round score, including choices that also maximize game win. Blue marks game-win-only optima and gray marks forced moves. Other tiles shade toward red at the current round’s blunder threshold. Close estimates stay on the green side.
 
 The switch hides or shows analysis. Use the call stepper or hover a legal card to preview a choice. Without a hovered card, play estimates use the recommended move for game win. Select the simulation count for the full comparison, including each player's estimated chance of winning. The histogram shows tricks won this round under the selected action. After the game, **Review game** steps through calls and plays from each actor’s perspective.
 
@@ -91,22 +99,22 @@ To reproduce training, run `npm run train` (up to six CPU workers). The candidat
 
 ### Card play and opponent inference
 
-- `npm run train:play` produces `scripts/play-candidate.js`. The card network learns relative action values from 600,000 pairs on 109,764 simulated deals. Each pair compares a policy move with another legal card under matched continuations. The target is the change in your points less 35% of the change in opponents’ mean points, divided by ten. It uses 32 public and own-hand inputs and 16 hidden units. This is one step of policy improvement with simulated players.
-- `node scripts/check-play.js 20000 --candidate` compares the candidate against the Medium play policy. `npm run validate:play` runs the same test using `public/play-weights.js`. For each seat count, the focal seat uses identical learned bids and the others play Medium. Across 20,000 four-seat deals of two or more cards, the new policy made 66.725% of calls versus 60.32% and earned 0.574 ± 0.061 more round points. In heads-up games the rival gained more points than the focal player, so heads-up rollouts keep the original card policy. Live Easy and Medium are unchanged.
+- `npm run train:play` produces `scripts/play-candidate.js`. The original card network learned relative action values from 600,000 pairs on 109,764 simulated deals. Each pair compares a policy move with another legal card under matched continuations. The target is the change in your points less 35% of the change in opponents’ mean points, divided by ten. It uses 32 public and own-hand inputs and 16 hidden units. This is one step of policy improvement with simulated players.
+- `node scripts/check-play.js 20000 --candidate` compares the candidate against the Medium play policy. `npm run validate:play` runs the same test using `public/play-weights.js`. For each seat count, the focal seat uses identical learned bids and the others play Medium. In the original benchmark across 20,000 four-seat deals of two or more cards, the base card policy made 66.725% of calls versus 60.32% and earned 0.574 ± 0.061 more round points. In heads-up games the rival gained more points than the focal player, so heads-up rollouts keep the original card policy. Live Easy and Medium are unchanged.
 - `npm run train:style` generates `scripts/style-candidate.js` from 106,500 paired deals at 3–10 seats. The active table in `public/style-weights.js` estimates how much a public bid and its success favor one simulated style over another for the given deal size and player count. Every seat starts at an even mix. Damped log likelihoods update the mixture after each round. The model separately tracks overcalls, undercalls, overtaking while on target and trumping while void. It uses smoothed estimates because public observations can include forced plays. Profiles last one game and follow seats into playoffs. No hidden cards or future moves enter a profile.
 - The hidden-hand sampler still enforces voids and available card counts. It now also reconstructs recent choices for each proposed deal and softly discounts unlikely wins or ducks when alternatives existed. With three to six cards left in unsolved Personal play, bounded information-set search explores up to two later decisions by the acting player. The tree keys on the chosen play and subsequent observable cards. It uses a balance of exploration and estimated return for up to 4,096 nodes. A warmup of 1,024 sampled layouts in the coach or up to 512 for Hard trains the follow-ups before separate evaluation trials. Sparse branches fall back to the rollout policy. This is a limited lookahead. It cannot prove optimality.
 
 ### Iterative card self-play
 
-Run `npm run train:selfplay` to train 12 generations locally. The optional arguments are generations, comparison pairs per generation, evaluation deals per generation and seed. Defaults are `12 600000 40000 31957773`. A short smoke test is `npm run train:selfplay -- 2 2048 256 297321`. Rerunning with the same seed and sample counts resumes from completed generations under `experiments/`. Use a new seed when the training code or starting weights change. Avoid concurrent writers to the same run.
+Run `npm run train:selfplay` to train 12 generations locally. The optional arguments are generations, comparison pairs per generation, evaluation deals per generation, seed, input count and hidden width. Defaults are `12 600000 40000 42891283 44 16`. A short smoke test is `npm run train:selfplay -- 2 2048 256 297321`. Rerunning with the same seed and sample counts resumes from completed generations under `experiments/`. Use a new seed when the training code or starting weights change. Avoid concurrent writers to the same run.
 
 Each network starts from its immediate parent. Seats draw the parent 75% of the time and a random archived network otherwise. Training explores a random legal move 8% of the time when alternatives exist. Matched action comparisons keep the lineup fixed and use the same round objective as train:play. This experiment covers 3–10 seats and rounds of at least two cards.
 
 Each generation plays fresh paired deals against the experiment's current champion. Only one seat changes, with the same opponents, calls and opening leader. The primary metric is that seat’s points minus mean rival points. A challenger advances when its average gain exceeds its approximate 95% paired margin, its own average points do not drop, and no seat count loses by more than its margin. This is a screening test across repeated comparisons. The selected model stays in the experiment directory. Live weights remain unchanged.
 
-Check an experimental model over complete four-player games with `node scripts/check-selfplay.js experiments/selfplay-31957773-600000-40000/generation-2.json 10000 14288817`. It changes one seat’s card policy, keeps the active learned bidder and three active card networks fixed, and plays through one-card playoffs. With the command above, generation two won 3,062 of 10,000 games versus 2,484 for the starting network, a paired gain of 5.78 ± 0.90 percentage points (approximate 95% margin). This measures card play against one fixed field. It does not measure coach calibration or the strength of Hard search. Reserve fresh seeds for confirmation.
+**Generation 6 from the original 12-generation run is live.** Its card policy is used for learned continuations in the coach, Hard search, review and Daily Bid. The bidder is unchanged. The new series starts from Generation 6 and adds 12 inputs for public bid imbalance, feasible remaining targets, rival behavior and trump control. Each experiment writes a generation log to `history.md` alongside its checkpoints. See [Model history](MODEL_HISTORY.md) for results, limitations and the controlled network size comparison.
 
-The default 12-generation run completed 7.2 million training pairs and 480,000 paired round evaluations. Generation 6 was the final champion. A separate full-game check with `node scripts/check-selfplay.js experiments/selfplay-31957773-600000-40000/generation-6.json 10000 32509741` gave 3,088 wins against 2,466 for the starting network, a paired gain of 6.22 ± 0.94 percentage points (approximate 95% margin). Generations 2 and 6 used different full-game test deals, so the two results do not establish a head-to-head difference.
+Check a candidate against the current live network with `node scripts/check-selfplay.js experiments/selfplay-g6-44x16-42891283-600000-40000/generation-1.json 10000 14288817`. Substitute the selected checkpoint and a fresh seed for confirmation. The test changes one seat’s card policy, keeps the learned bidder and three live card networks fixed, and plays through one-card playoffs.
 
 ### Calibration and review
 
@@ -114,10 +122,10 @@ The default 12-generation run completed 7.2 million training pairs and 480,000 p
 
 | Forecast across 4,000 games per table mix | Mean forecast | Observed | Brier | ECE |
 | --- | ---: | ---: | ---: | ---: |
-| Win, balanced | 24.30% | 23.18% | 0.1240 | 2.43 pp |
-| Exact call, balanced | 50.99% | 51.43% | 0.1605 | 1.30 pp |
-| Win, mixed | 37.15% | 47.43% | 0.1684 | 10.33 pp |
-| Exact call, mixed | 60.07% | 61.63% | 0.1475 | 2.07 pp |
+| Win, balanced | 24.27% | 23.18% | 0.1244 | 2.64 pp |
+| Exact call, balanced | 51.42% | 51.43% | 0.1611 | 1.29 pp |
+| Win, mixed | 38.64% | 49.33% | 0.1645 | 10.68 pp |
+| Exact call, mixed | 61.19% | 61.78% | 0.1467 | 1.42 pp |
 
 Against the mixed field the forecast substantially underestimates the focal seat's wins. Equal future skill deliberately omits persistent skill differences. More simulation trials alone cannot correct that assumption. These benchmarks cover simulated players only. Human games need separate calibration.
 
@@ -127,7 +135,9 @@ Use **Bidding** to step through one call per round, see the tricks actually won 
 
 **Bidding accuracy** and **Card play accuracy** each start at 100% for the selected player. Subtract the sum of estimated game win gaps in percentage points for that category, with a floor of 0%. For example, bid gaps of 3, 0 and 5 pp yield 92% bidding accuracy. Both scores use the entire game, include Close choices, skip forced actions and update as decisions are analyzed. These are cumulative decision scores. The map also shows mean drop per decision for comparing different numbers of opportunities. Actual exact calls are counted separately.
 
-The overview analyzes the selected player's decisions with only information available at the time. It runs 256 trials per move, extending apparent losses of at least 2.5 percentage points to 1,024. Deeper Personal results for the selected decision replace earlier grades. **All hands** stays separate from the overview. The top estimate is labeled Top choice. Other choices within the approximate paired sampling margin are Close. Larger losses are Inaccuracy below four percentage points, Mistake from four to under ten, or Blunder at ten or more. These are display thresholds. Forced moves are excluded from averages. The bar height is estimated win probability conditional on the chosen action. Changes between adjacent bars can reflect cards and opponents' decisions too.
+The overview analyzes the selected player's decisions with only information available at the time. It runs 256 trials per move, extending to 1,024 when the gap reaches the smaller of 2.5 pp and that round’s Mistake threshold. Deeper Personal results for the selected decision replace earlier grades. **All hands** stays separate from the overview. The top estimate is labeled Top choice. Other choices within the approximate paired sampling margin are Close. Larger losses are Inaccuracy below the Mistake threshold, Mistake up to the Blunder threshold and Blunder from that point onward. Forced moves have just one legal action and are excluded from averages and top-choice counts. The bar height is estimated win probability conditional on the chosen action. Changes between adjacent bars can reflect cards and opponents’ decisions too.
+
+To regenerate the stage adjustment, run `node scripts/grade-scale.js`. From tied scores, measure the average win credit added by a ten-point bonus on 4,096 matched paths per player count, splitting ties. Multiply the final thresholds of 4 and 10 pp by the square root of the current impact divided by the last-round impact, capped at 1. Four-player thresholds start near 2.0 and 4.9 pp. This partially compensates for the smaller early impact without changing the underlying win chances or accuracy deductions.
 
 ## Development
 

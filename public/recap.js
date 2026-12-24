@@ -103,7 +103,8 @@ export function renderReview(data, nav, escape) {
       .join('')
     const detail = current.grade
       ? `<div class="verdict ${gradeClass(current)}"><b>${current.grade}</b> · ${fmt(current, current.move.action)}${current.gap > 0 ? ' → ' + fmt(current, current.best) + ' · ' + pp(current.gap) + (current.grade === 'Close' ? ' gap within uncertainty' : ' better for game win') : ''}</div>
-     <p>Game win ${pct(current.win)} · Exact ${pct(current.exact)} · Expected points missed ${current.points.toFixed(2)} · ${current.trials.toLocaleString()} trials</p>`
+     <p>Game win ${pct(current.win)} · Exact ${pct(current.exact)} · Expected points missed ${current.points.toFixed(2)} · ${current.trials.toLocaleString()} trials</p>
+     <p>${current.grade === 'Forced' ? 'Only one legal card. No accuracy penalty.' : `This round · Mistake from ${pp(0.4 * current.limit)} · Blunder from ${pp(current.limit)}`}</p>`
       : '<p>Evaluating this decision…</p>'
     if (!root.querySelector('#review-player'))
       root.innerHTML = `<div class="paneltitle"><h2>Game review</h2><select aria-label="Review player" id="review-player">${data.players.map((p, i) => `<option value="${i}" ${i === seat ? 'selected' : ''}>${i === data.seat ? 'My moves' : escape(p.name)}</option>`).join('')}</select></div>

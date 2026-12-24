@@ -7,6 +7,7 @@
     <title>Diminishing Bridge</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/daily.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -14,6 +15,9 @@
       <div class="wrap nav">
         <h1><img src="/mark.svg" alt="" />Diminishing Bridge</h1>
         <nav>
+          <button class="plain daily-launch" data-do="daily" title="Daily Bid" aria-label="Daily Bid">
+            <i data-icon="calendar"></i><span>Daily Bid</span>
+          </button>
           <button class="plain guide-launch" data-do="guide" title="How analysis works" aria-label="How analysis works">
             <i data-icon="chart"></i><span>Analysis guide</span>
           </button>
@@ -28,6 +32,7 @@
       </div>
     </header>
     <main class="wrap" id="root"><p class="loading">Connecting to the table…</p></main>
+    <dialog id="daily-game" aria-label="Daily Bid"></dialog>
     <dialog id="modal"></dialog>
     <div role="status" id="toast"></div>
   </body>
