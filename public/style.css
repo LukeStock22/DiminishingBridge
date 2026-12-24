@@ -262,6 +262,85 @@ nav .gold {
 }
 .reviewtools select {
   min-width: 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.reviewtools strong {
+  font-size: 13px;
+  text-align: center;
+  min-width: 112px;
+  font-variant-numeric: tabular-nums;
+}
+.reviewtools .outline {
+  padding: 0;
+  width: 42px;
+  flex-shrink: 0;
+}
+.round-moves {
+  display: flex;
+  position: relative;
+  gap: 5px;
+  margin: 8px 9px 0;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #58746e transparent;
+}
+.round-moves button {
+  flex: 1 0 42px;
+  max-width: 62px;
+  height: 48px;
+  padding: 0;
+  gap: 1px;
+  flex-direction: column;
+  border-radius: 8px;
+  background: #172223;
+}
+.round-moves small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+.round-moves b {
+  font-size: 15px;
+  line-height: 20px;
+}
+.round-moves .red {
+  color: #ffa28f;
+}
+.round-moves [aria-current="step"] {
+  border-color: var(--gold);
+  background: #f3cb841a;
+  color: var(--gold);
+}
+.round-moves [aria-current="step"] small {
+  color: var(--gold);
+}
+@media (min-width: 961px) {
+  .round-moves + .stage {
+    min-height: clamp(500px, calc(100dvh - 294px), 790px);
+  }
+  .round-moves + .stage .plays {
+    top: 43%;
+  }
+  .round-moves + .stage .pile {
+    margin: 8px auto;
+  }
+  .round-moves + .stage .played {
+    width: min(9cqw, 9vh, 84px, calc(100% / var(--count) - 6px));
+  }
+  .round-moves + .stage .plays h2 {
+    font-size: clamp(22px, 3cqw, 29px);
+  }
+  .round-moves + .stage .hand {
+    --w: min(12.5cqw, 12.5vh, 130px);
+  }
+  .round-moves + .deep .hand {
+    --w: min(10cqw, 9vh, 84px);
+  }
+  .round-moves + .deep .plays {
+    top: 40%;
+  }
 }
 .reviewtools .plain {
   margin-left: auto;
@@ -1271,6 +1350,21 @@ input[type='checkbox'] {
   .reviewtools {
     gap: 4px;
   }
+  .round-moves {
+    margin-inline: 0;
+    scrollbar-width: none;
+  }
+  .reviewtools strong {
+    min-width: 0;
+    font-size: 11px;
+    flex: 1;
+  }
+  .reviewtools .outline {
+    width: 34px;
+  }
+  .reviewtools .plain {
+    padding-right: 0;
+  }
   .reviewtools button {
     padding: 0 6px;
     font-size: 12px;
@@ -1542,6 +1636,15 @@ dialog:has(#comparison) {
   font-weight: 700;
   font-size: 13px;
 }
+.recap-title .plain {
+  float: right;
+  color: var(--gold);
+  height: 20px;
+  font-size: 12px;
+}
+.timeline.whole {
+  gap: 0;
+}
 .recap-title span {
   float: right;
   color: var(--muted);
@@ -1549,8 +1652,8 @@ dialog:has(#comparison) {
 }
 .timeline {
   display: flex;
-  height: 94px;
-  gap: 1px;
+  height: 78px;
+  gap: 3px;
   background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%), #0d1617;
 }
 .timeline button {
@@ -1714,4 +1817,10 @@ dialog:has(#comparison) {
 dialog .timing-note {
   font-size: 12px;
   margin: 10px 0;
+}
+
+@media (max-width: 680px) {
+  aside:has(#recap) {
+    flex-direction: column;
+  }
 }

@@ -1,6 +1,7 @@
+import { navigation, playerMoves, reviewTools, switchPlayer } from './review-navigation.js'
 import { playerTiming, timingPanel } from './timing.js'
 import { callRecord, cpuProfiles, playerTags } from './opponents.js'
-import { renderReview, updateGrade } from './recap.js'
+import { renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { file, label, legal, suit, winner } from './rules.js'
 import { coachPanel, stopCoach, deepen, inspect, comparison, toggleCoach, changeView } from './coach.js'
@@ -38,6 +39,7 @@ let socket,
   timing,
   bid = 0,
   review = -1,
+  nav,
   preview,
   messageTimer
 let name = localStorage.bridgeName || 'You'
@@ -105,7 +107,7 @@ function connect() {
 
 const player = (i) => data.players[view.active[i]]
 const playerName = (i) => escape(player(i).name)
-const selfName = (i) => (i === view.me && review < 0 ? 'You' : playerName(i))
+const selfName = (i) => (view.active[i] === data.seat ? 'You' : playerName(i))
 const title = (v) => (v.round > v.rounds ? 'Playoff ' + (v.round - v.rounds) : 'Round ' + v.round)
 const isTurn = () => review < 0 && view.phase === 'play' && view.turn === view.me
 const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
@@ -246,7 +248,7 @@ function center() {
   const { phase, me, calls, turn, trick, won, size } = view
   if (phase === 'call') {
     if (review >= 0)
-      return `<div class="call"><h2>${playerName(me)} called ${data.history[review].action}</h2></div>`
+      return `<div class="call"><h2>${selfName(me)} called ${data.history[review].action}</h2></div>`
     if (isCalling())
       return `<div class="call">
       <div class="flourish">◆</div>
@@ -269,7 +271,7 @@ function center() {
             ? 'Play any card'
             : 'Your lead'
         : review >= 0
-          ? playerName(me) + ' played ' + label(data.history[review].action)
+          ? selfName(me) + ' played ' + label(data.history[review].action)
           : selfName(turn) + ' to play'
   return `<div class="plays">
     <div class="tricklabel">Trick ${view.played.length / view.active.length + 1} of ${size}</div>
@@ -291,7 +293,7 @@ function board() {
         const p = player(i)
         const tag = playerTags(view.profiles?.[i], timing[i])[0]
         return `<tr class="${i === view.me ? 'mine' : ''}">
-      <td><button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${i === view.me && review < 0 ? 'your' : selfName(i)} profile">${avatar(p)}<span><strong>${selfName(i)}</strong>
+      <td><button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${view.active[i] === data.seat ? 'your' : selfName(i)} profile">${avatar(p)}<span><strong>${selfName(i)}</strong>
       ${tag ? `<small class="tendency" title="${tag.detail}">${tag.label}</small>` : `<small>${p.level ? p.level + ' CPU' : !p.online ? 'Offline' : i === view.me ? 'Human' : 'Online'}</small>`}</span></button></td>
       <td>${calls[i] ?? (called[i] ? icon('lock') : '–')}</td>
       <td>${phase === 'call' ? '–' : won[i]}</td><td>${scores[i]}</td></tr>`
@@ -331,17 +333,19 @@ function refreshCoach() {
 
 function render() {
   if (!data) return
-  view = review >= 0 ? data.history[review].before : data.view
+  nav = review >= 0 ? navigation(data.history, review) : null
+  view = nav ? nav.current.move.before : data.view
   if (!view) {
     stopCoach()
     lobby()
-    return renderReview(data, -1, escape)
+    return renderReview(data, null, escape)
   }
   timing = playerTiming(view, data.results)
   const profile = modal.open && $('#player-history')
   if (profile) {
     const strips = profile.querySelector('.timelines')
-    const left = strips?.scrollLeft, top = strips?.scrollTop
+    const left = strips?.scrollLeft,
+      top = strips?.scrollTop
     profile.innerHTML = profileDetails(Number(profile.dataset.id))
     const next = profile.querySelector('.timelines')
     if (strips && next) {
@@ -353,7 +357,7 @@ function render() {
   const away = data.players.findIndex((p) => !p.level && !p.online)
   const practice = data.players.filter((p) => !p.level).length === 1
   root.innerHTML = `<div class="layout"><div class="game">
-    ${review >= 0 ? reviewTools() : tableInfo()}
+    ${nav ? reviewTools(nav) : tableInfo()}
     <section class="stage ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''}">
       <div class="felt"></div>
       ${finished ? results() : seats() + center() + hand()}
@@ -364,7 +368,12 @@ function render() {
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
     </div>
   </div><aside>${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside></div>`
-  renderReview(data, review, escape)
+  if (nav) {
+    const strip = $('.round-moves')
+    const selected = strip.querySelector('[aria-current="step"]')
+    strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2
+  }
+  renderReview(data, nav, escape)
   refreshCoach()
 }
 
@@ -418,13 +427,28 @@ function results() {
   </div>`
 }
 
-function reviewTools() {
-  const moves = data.history
-  return `<div class="reviewtools"><button class="outline" data-do="previous" aria-label="Previous move" ${review === 0 ? 'disabled' : ''}>${icon('left')}</button>
-    <select id="move" aria-label="Review decision">${moves.map(({ before: v, action }, i) => `<option value="${i}" ${review === i ? 'selected' : ''}>${i + 1}. ${title(v)} · ${escape(data.players[v.active[v.me]].name)} · ${v.phase === 'call' ? 'Call ' + action : label(action)}</option>`).join('')}</select>
-    <button class="outline" data-do="forward" aria-label="Next move" ${review === moves.length - 1 ? 'disabled' : ''}>${icon('right')}</button>
-    <button class="plain" data-do="exit">Exit review</button></div>`
+function goToMove(index, focus) {
+  if (index === undefined) return
+  review = index
+  render()
+  if (focus) $(focus)?.focus({ preventScroll: true })
 }
+
+document.addEventListener('keydown', (event) => {
+  if (
+    !nav ||
+    modal.open ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.target.closest('select, input, textarea, [contenteditable]')
+  )
+    return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  goToMove(event.key === 'ArrowLeft' ? nav.previous : nav.forward, '.round-moves [aria-current="step"]')
+})
 
 function dialog(heading, html) {
   modal.innerHTML =
@@ -469,7 +493,8 @@ function showJoin(code = '') {
   roomForm(code)
 }
 function showProfile(i) {
-  if (!view.profiles?.[i]) return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
+  if (!view.profiles?.[i])
+    return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
   dialog(
     selfName(i) + ' · Player history',
     `<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
@@ -601,18 +626,17 @@ document.addEventListener('click', async (event) => {
       return showScores()
     case 'history':
       return showHistory()
+    case 'chart':
+      return toggleChart()
     case 'jump':
-      review = value
-      break
+      goToMove(value, '.round-moves [aria-current="step"]')
+      if (!button.closest('.round-moves')) $('.reviewtools').scrollIntoView({ block: 'nearest' })
+      return
     case 'review':
-      review = data.history.findIndex(({ before: v }) => v.active[v.me] === data.seat)
-      break
+      return goToMove(playerMoves(data.history, data.seat)[0]?.index)
     case 'previous':
-      review--
-      break
     case 'forward':
-      review++
-      break
+      return goToMove(nav[action], `[data-do="${action}"]`)
     case 'exit':
       review = -1
       break
@@ -623,14 +647,10 @@ document.addEventListener('click', async (event) => {
 })
 document.addEventListener('change', (event) => {
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
-  if (event.target.id === 'review-player') {
-    review = data.history.findIndex(({ before: v }) => v.active[v.me] === Number(event.target.value))
-    render()
-  }
-  if (event.target.id === 'move') {
-    review = Number(event.target.value)
-    render()
-  }
+  if (event.target.id === 'review-player')
+    goToMove(switchPlayer(data.history, review, Number(event.target.value)), '#review-player')
+  if (event.target.id === 'review-round')
+    goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')
 })
 for (const type of ['mouseover', 'focusin', 'mouseout', 'focusout']) {
   root.addEventListener(type, (event) => {

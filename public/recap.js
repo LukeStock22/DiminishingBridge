@@ -2,6 +2,11 @@ import { grade } from './review.js'
 import { label } from './rules.js'
 
 let worker, game, owner, redraw
+let wholeGame = false
+export function toggleChart() {
+  wholeGame = !wholeGame
+  redraw?.()
+}
 const scores = new Map()
 const pct = (x) => (x * 100).toFixed(1) + '%'
 const pp = (x) => (x * 100).toFixed(1) + ' pp'
@@ -16,9 +21,10 @@ function stopReview() {
   worker = null
   owner = null
 }
-export function renderReview(data, index, escape) {
+export function renderReview(data, nav, escape) {
   const root = document.querySelector('#recap')
   if (!root) {
+    wholeGame = false
     stopReview()
     return
   }
@@ -28,11 +34,11 @@ export function renderReview(data, index, escape) {
     game = id
     scores.clear()
   }
-  const focus = data.history[index].before
-  const seat = focus.active[focus.me]
-  const moves = data.history.flatMap((move, i) =>
-    move.before.active[move.before.me] === seat ? [{ index: i, move }] : [],
-  )
+  const {
+    seat,
+    moves,
+    current: { index },
+  } = nav
   if (owner !== seat || !worker) {
     stopReview()
     owner = seat
@@ -60,20 +66,16 @@ export function renderReview(data, index, escape) {
     const important = scored.filter((r) => r.gap > r.margin).sort((a, b) => b.gap - a.gap)
     const current = rows.find((r) => r.index === index)
     const fmt = (m, a) => (m.move.before.phase === 'call' ? 'Call ' + a : label(a))
-    const name = escape(data.players[seat].name)
     const loss = scored.reduce((x, r) => x + r.gap, 0)
     const gradeClass = (r) => (r.gap > r.margin ? 'miss' : 'good')
     const picks = ready.filter((r) => r.grade === 'Top choice').length
     const select = rows
-      .map((r, i) => {
+      .filter((r) => wholeGame || r.round === current.round)
+      .map((r) => {
         const height = r.grade ? Math.max(2, r.win * 100) : 0
         const text =
-          'Round ' +
-          r.move.before.round +
-          ' · ' +
-          fmt(r, r.move.action) +
-          (r.grade ? ' · ' + pct(r.win) + ' · ' + r.grade : '')
-        return `<button class="${r.grade ? gradeClass(r) : ''} ${r === current ? 'chosen' : ''}" data-do="jump" data-id="${r.index}" title="${text}" aria-label="Decision ${i + 1}, ${text}"><i style="height:${height}%"></i></button>`
+          r.round + ' · ' + r.description + (r.grade ? ' · ' + pct(r.win) + ' · ' + r.grade : '')
+        return `<button class="${r.grade ? gradeClass(r) : ''} ${r === current ? 'chosen' : ''}" data-do="jump" data-id="${r.index}" title="${text}" aria-label="${text}"><i style="height:${height}%"></i></button>`
       })
       .join('')
     const detail = current.grade
@@ -81,25 +83,25 @@ export function renderReview(data, index, escape) {
      <p>Game win ${pct(current.win)} · Exact ${pct(current.exact)} · Round points missed ${current.points.toFixed(2)} · ${current.trials.toLocaleString()} trials</p>`
       : '<p>Evaluating this decision…</p>'
     if (!root.querySelector('#review-player'))
-      root.innerHTML = `<div class="paneltitle"><h2>Game review</h2><select aria-label="Review player" id="review-player">${data.players.map((p, i) => `<option value="${i}" ${i === seat ? 'selected' : ''}>${escape(p.name)}</option>`).join('')}</select></div>
+      root.innerHTML = `<div class="paneltitle"><h2>Game review</h2><select aria-label="Review player" id="review-player">${data.players.map((p, i) => `<option value="${i}" ${i === seat ? 'selected' : ''}>${i === data.seat ? 'My moves' : escape(p.name)}</option>`).join('')}</select></div>
    <div class="review-body"></div>`
     root.querySelector('.review-body').innerHTML =
-      `<p>${name} · ${ready.length}/${moves.length} evaluated · Personal view</p>
+      `<p>Full game · ${ready.length}/${moves.length} moves analyzed</p>
    <div class="recap-metrics"><div>Top choices<b>${picks}/${scored.length}</b></div><div>Close<b>${scored.filter((r) => r.grade === 'Close').length}</b></div><div>Avg. win drop<b>${scored.length ? pp(loss / scored.length) : '–'}</b></div></div>
-   <div class="recap-title">Game win after each choice <span>0–100%</span></div>
-   <div class="timeline">${select}</div>
+   <div class="recap-title">${wholeGame ? 'Full game' : current.round} · Win % <button class="plain" data-do="chart">${wholeGame ? 'Show round' : 'Show full game'}</button></div>
+   <div class="timeline${wholeGame ? ' whole' : ''}">${select}</div>
    ${detail}
-   <div class="recap-title">Biggest opportunities</div>
+   <div class="recap-title">Biggest opportunities <span>Full game</span></div>
    ${
      important
        .slice(0, 4)
        .map(
          (r) =>
-           `<button class="moment" data-do="jump" data-id="${r.index}"><span>R${r.move.before.round} · ${fmt(r, r.move.action)} → ${fmt(r, r.best)}</span><b>+${pp(r.gap)}</b></button>`,
+           `<button class="moment" data-do="jump" data-id="${r.index}"><span>${r.round.replace('Round ', 'R')}${r.trick ? ' · T' + r.trick : ''} · ${fmt(r, r.move.action)} → ${fmt(r, r.best)}</span><b>+${pp(r.gap)}</b></button>`,
        )
        .join('') || '<p>No clear misses so far.</p>'
    }
-   <p>Choose a bar to replay. Coral marks gaps beyond the paired sampling margin. Grades exclude forced plays from averages and can change with deeper analysis.</p>`
+   <p>Choose a bar to replay a move. Coral marks a missed opportunity. Grades use Personal view and may change as more deals are simulated.</p>`
   }
   draw()
 }
