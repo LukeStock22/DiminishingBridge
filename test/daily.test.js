@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dailyHands, handCount, handTime, lockBid, scoreBid } from '../public/daily.js'
-import { bidRates } from '../public/daily-worker.js'
+import { dailyHands, dailyTrials, handCount, handTime, lockBid, prepareAnalysis, scoreBid, trials } from '../public/daily.js'
+import { bidAnalysis, bidRates } from '../public/daily-worker.js'
 
 test('daily deals repeat by UTC date, cover every legal size and follow the seat mix', () => {
   assert.equal(handCount, 7)
@@ -86,4 +86,48 @@ test('custom daily challenges respect both ranges, fixed sizes and deck capacity
   })
   assert.equal(one.count, 8)
   assert.equal(one.hand.length, 1)
+})
+
+test('untimed hands accept valid bids without expiring', () => {
+  const hands = dailyHands('2026-12-24')
+  const game = { bids: [], deadline: -1 }
+  assert.equal(lockBid(game, hands, hands[0].size + 1, Date.now()), false)
+  assert.equal(lockBid(game, hands, 0, Date.now()), true)
+  assert.deepEqual(game.bids, [0])
+  assert.equal(game.deadline, 0)
+})
+
+test('unlimited seeds produce repeatable deals distinct from the fixed daily challenge', () => {
+  const day = '2026-12-24'
+  assert.deepEqual(dailyHands(day, undefined, 42), dailyHands(day, undefined, 42))
+  assert.notDeepEqual(dailyHands(day, undefined, 42), dailyHands(day, undefined, 43))
+  assert.notDeepEqual(dailyHands(day, undefined, 42), dailyHands(day))
+})
+
+test('changing the simulation count clears old analysis while preserving the daily run', () => {
+  assert.equal(dailyTrials, 10000)
+  assert.equal(trials, 4096)
+  const game = { bids: [0], deadline: 123, rates: [[0.4, 0.6]], scores: [[2, 3]] }
+  prepareAnalysis(game, dailyTrials)
+  assert.deepEqual(game, { bids: [0], deadline: 123, rates: [], scores: [], analysisTrials: 10000 })
+  game.rates.push([0.4, 0.6])
+  game.scores.push([2, 3])
+  prepareAnalysis(game, dailyTrials)
+  assert.equal(game.rates.length, 1)
+  prepareAnalysis(game, trials)
+  assert.deepEqual(game.rates, [])
+  assert.deepEqual(game.scores, [])
+})
+
+test('daily worker uses the requested simulation count', async () => {
+  const hand = dailyHands('2026-12-19')[0]
+  const messages = []
+  globalThis.self = { postMessage: (message) => messages.push(message) }
+  try {
+    await import('../public/daily-worker.js?worker-test')
+    self.onmessage({ data: { hands: [hand], count: 16 } })
+    assert.deepEqual(messages, [{ index: 0, ...bidAnalysis(hand, 16) }])
+  } finally {
+    delete globalThis.self
+  }
 })

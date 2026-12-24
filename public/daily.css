@@ -193,6 +193,14 @@ nav .daily-launch {
     sans-serif;
   color: var(--mint);
 }
+.daily-result-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.daily-result-stats small {
+  display: block;
+}
 .daily-result h3 small {
   color: var(--muted);
   font-size: 18px;
@@ -362,7 +370,7 @@ nav .daily-launch {
 }
 .daily-config fieldset {border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:14px 0;flex-wrap:wrap}
 .daily-config fieldset label {margin:4px 0;flex:1;font-size:13px}
-.daily-config select {padding:0 8px}
+.daily-config select {padding-left:10px}
 .daily-config legend {color:var(--gold);font-weight:700}
 .daily-config [role=alert]{color:#ffa28f}
 .daily-steps {gap:3px}

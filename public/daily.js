@@ -4,11 +4,20 @@ import { seeded } from './strategy.js'
 export const handCount = 7
 export const handTime = 15000
 export const trials = 4096
+export const dailyTrials = 10000
+
+export function prepareAnalysis(game, count) {
+  if (game.analysisTrials !== count || !Array.isArray(game.scores) || game.scores.length !== game.rates.length) {
+    game.rates = []
+    game.scores = []
+  }
+  game.analysisTrials = count
+}
 
 // The same UTC day gives everybody the same hands, independent of wall
 // clock, seat, past play and simulation duration.
 export const defaults = { rounds: handCount, minPlayers: 3, maxPlayers: 8, minCards: 1, maxCards: 17 }
-export function dailyHands(day, settings = defaults) {
+export function dailyHands(day, settings = defaults, seed) {
   const { rounds, minPlayers, maxPlayers, minCards, maxCards } = settings
   const counts = [3, 3, 4, 4, 5, 5, 6, 6, 7, 8].filter(
     (n) => n >= minPlayers && n <= maxPlayers && n * minCards <= 52,
@@ -26,7 +35,7 @@ export function dailyHands(day, settings = defaults) {
   )
     throw Error('Choose a range that fits a 52-card deck.')
   const dayNumber = Date.parse(day + 'T00:00:00Z') / 86400000
-  const random = seeded(Math.imul(dayNumber, 17315833))
+  const random = seeded(seed ?? Math.imul(dayNumber, 17315833))
   return Array.from({ length: rounds }, () => {
     const count = counts[Math.floor(random() * counts.length)]
     const size =
@@ -48,10 +57,10 @@ export function lockBid(game, hands, bid, now) {
   if (
     !hand ||
     !game.deadline ||
-    (now < game.deadline && (!Number.isInteger(bid) || bid < 0 || bid > hand.size))
+    ((game.deadline === -1 || now < game.deadline) && (!Number.isInteger(bid) || bid < 0 || bid > hand.size))
   )
     return false
-  game.bids.push(now < game.deadline ? bid : null)
+  game.bids.push(game.deadline === -1 || now < game.deadline ? bid : null)
   game.deadline = 0
   return true
 }

@@ -102,6 +102,15 @@ input {
   height: 42px;
   background: #1d292b;
 }
+@media (forced-colors: none) {
+  select {
+    appearance: none;
+    padding-right: 28px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f7f5ec' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+}
 button {
   cursor: pointer;
   font-weight: 700;
@@ -1432,7 +1441,7 @@ input[type='checkbox'] {
   }
   .reviewtools select {
     font-size: 12px;
-    padding: 0 6px;
+    padding-left: 6px;
   }
   aside {
     display: flex;
@@ -1736,7 +1745,7 @@ dialog[open]:has(#comparison) {
 }
 #recap select {
   height: 32px;
-  padding: 0 6px;
+  padding-left: 6px;
   font-size: 13px;
   max-width: 45%;
 }
@@ -2607,7 +2616,7 @@ dialog:has(#guide) {
     max-width: 92px;
   }
   .reviewtools select {
-    max-width: 82px;
+    max-width: 100px;
   }
   .reviewtools strong {
     font-size: 10px;
