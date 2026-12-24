@@ -64,3 +64,43 @@ test('explicit player changes preserve the selected trick and fall back to the l
   assert.equal(switchPlayer(history, 18, 0), 12)
   assert.equal(switchPlayer(history, 18, 2), 17)
 })
+
+test('bidding jumps from call to call and includes only bids in the strip and totals', () => {
+  const nav = navigation(history, 8, 'call')
+  assert.deepEqual(
+    nav.moves.map((m) => m.index),
+    [1, 10, 16],
+  )
+  assert.equal(nav.allMoves.length, 7)
+  assert.equal(nav.current.index, 1)
+  assert.equal(nav.previous, undefined)
+  assert.equal(nav.forward, 10)
+  const html = reviewTools(nav)
+  assert.match(html, /Bid 1 of 3/)
+  assert.match(html, /Round 2 · Call 1/)
+  assert.match(html, /Playoff 1 · Call 1/)
+  assert.doesNotMatch(html, /Trick [0-9]/)
+  assert.equal(html.match(/aria-current="step"/g).length, 1)
+  assert.equal(switchPlayer(history, 16, 0, 'call'), 11)
+})
+
+test('card play skips all calls, stays in the selected round and links to each first card', () => {
+  const nav = navigation(history, 10, 'play')
+  assert.deepEqual(
+    nav.moves.map((m) => m.index),
+    [3, 8, 13, 18],
+  )
+  assert.equal(nav.current.index, 13)
+  assert.equal(nav.previous, 8)
+  assert.equal(nav.forward, 18)
+  const html = reviewTools(nav)
+  assert.match(html, /Card 3 of 4/)
+  assert.match(html, /option value="3"/)
+  assert.match(html, /option value="13" selected/)
+  assert.match(html, /option value="18"/)
+  assert.equal(html.match(/data-do="jump"/g).length, 1)
+  assert.doesNotMatch(html, /Call /)
+  assert.equal(navigation(history, 8, 'play').current.trick, 2)
+  assert.equal(navigation(history, 13, 'all').current.index, 13)
+  assert.equal(switchPlayer(history, 18, 0, 'play'), 12)
+})

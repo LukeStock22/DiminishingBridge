@@ -1,10 +1,21 @@
+import { openGuide } from './guide.js'
+import { tableMotion } from './motion.js'
 import { navigation, playerMoves, reviewTools, switchPlayer } from './review-navigation.js'
 import { playerTiming, timingPanel } from './timing.js'
 import { callRecord, cpuProfiles, playerTags } from './opponents.js'
-import { renderReview, toggleChart, updateGrade } from './recap.js'
+import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { file, label, legal, suit, winner } from './rules.js'
-import { coachPanel, stopCoach, deepen, inspect, comparison, toggleCoach, changeView } from './coach.js'
+import {
+  markCards,
+  coachPanel,
+  stopCoach,
+  deepen,
+  inspect,
+  comparison,
+  toggleCoach,
+  changeView,
+} from './coach.js'
 
 const $ = (selector) => document.querySelector(selector)
 const root = $('#root'),
@@ -39,6 +50,7 @@ let socket,
   timing,
   bid = 0,
   review = -1,
+  section = 'all',
   nav,
   preview,
   messageTimer
@@ -86,11 +98,13 @@ function connect() {
       review = -1
       modal.close()
     }
+    const animate = review < 0 ? tableMotion(data?.view, next.view, root) : null
     data = next
     preview = undefined
     sessionStorage['seat-' + data.code] = data.token
     history.replaceState(null, '', '?room=' + data.code)
     render()
+    animate?.()
   }
   socket.onclose = ({ code }) => {
     if (code === 4001 || code === 4002) {
@@ -140,7 +154,7 @@ function seat(i, pos, j) {
           ? '<span class="ready">Called ' + icon('check') + '</span>'
           : 'Calling…'
         : won[i] + ' / ' + calls[i] + ' tricks'
-  return `<div class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--mobile-x:${((j % 3) + 1) * 27 - 4}%;--mobile-y:${8 + Math.floor(j / 3) * 9}%">
+  return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--mobile-x:${((j % 3) + 1) * 27 - 4}%;--mobile-y:${8 + Math.floor(j / 3) * 9}%">
     ${fan(count)}
     <div class="badge">${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div></div>
   </div>`
@@ -314,6 +328,7 @@ function refreshCoach() {
     },
     refreshCoach,
   )
+  markCards($('.hand'))
   const details = $('#comparison')
   if (modal.open && details) {
     const html = comparison(view.active.map((_, i) => selfName(i)))
@@ -333,7 +348,8 @@ function refreshCoach() {
 
 function render() {
   if (!data) return
-  nav = review >= 0 ? navigation(data.history, review) : null
+  nav = review >= 0 ? navigation(data.history, review, section) : null
+  if (nav) review = nav.current.index
   view = nav ? nav.current.move.before : data.view
   if (!view) {
     stopCoach()
@@ -448,6 +464,13 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   event.preventDefault()
   goToMove(event.key === 'ArrowLeft' ? nav.previous : nav.forward, '.round-moves [aria-current="step"]')
+})
+
+modal.addEventListener('click', (event) => {
+  if (event.target !== modal || !modal.querySelector('#comparison, #guide, #decision-map')) return
+  const { left, right, top, bottom } = modal.getBoundingClientRect()
+  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
+    modal.close()
 })
 
 function dialog(heading, html) {
@@ -568,6 +591,15 @@ document.addEventListener('click', async (event) => {
   const action = button.dataset.do
   const value = Number(button.dataset.id)
   switch (action) {
+    case 'guide':
+      return openGuide(dialog)
+    case 'map':
+      return dialog('Bids &amp; plays by round', mapPanel(nav))
+    case 'map-jump':
+      modal.close()
+      section = data.history[value].before.phase
+      goToMove(value, '.round-moves [aria-current="step"]')
+      return $('.reviewtools').scrollIntoView({ block: 'nearest' })
     case 'rules':
       return dialog('How to play', rules)
     case 'close':
@@ -626,6 +658,9 @@ document.addEventListener('click', async (event) => {
       return showScores()
     case 'history':
       return showHistory()
+    case 'section':
+      section = button.dataset.section
+      return goToMove(review, `[data-section="${section}"]`)
     case 'chart':
       return toggleChart()
     case 'jump':
@@ -633,6 +668,7 @@ document.addEventListener('click', async (event) => {
       if (!button.closest('.round-moves')) $('.reviewtools').scrollIntoView({ block: 'nearest' })
       return
     case 'review':
+      section = 'all'
       return goToMove(playerMoves(data.history, data.seat)[0]?.index)
     case 'previous':
     case 'forward':
@@ -648,7 +684,7 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('change', (event) => {
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
   if (event.target.id === 'review-player')
-    goToMove(switchPlayer(data.history, review, Number(event.target.value)), '#review-player')
+    goToMove(switchPlayer(data.history, review, Number(event.target.value), section), '#review-player')
   if (event.target.id === 'review-round')
     goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')
 })

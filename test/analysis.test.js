@@ -1,0 +1,165 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { deck, legal, winner } from '../public/rules.js'
+import { trickOutcomes, playRanks } from '../public/trick-outcomes.js'
+import { endingLab, endings, networkValues, networkLab, sampleLeads } from '../public/labs.js'
+import { decisionMap } from '../public/decision-map.js'
+
+const position = {
+  me: 0,
+  turn: 0,
+  phase: 'play',
+  hand: [45, 25, 13],
+  played: [],
+  trick: [],
+  calls: [2, 1, 0, 1],
+}
+
+test('guarantees distinguish the last trump, a vulnerable ace and a forced low club loss', () => {
+  const unseen = [39, 30, 28, 26, 22, 20, 19, 18, 17, 15, 9, 8, 6]
+  const seen = deck.filter((c) => !position.hand.includes(c) && !unseen.includes(c))
+  // Nine completed tricks. Keep the third seat void in clubs and able to ruff.
+  const bySuit = [0, 1, 2, 3].map((s) => seen.filter((c) => Math.floor(c / 13) === s))
+  const past = []
+  function trick(...suits) {
+    for (const [seat, s] of suits.entries()) past.push({ seat, card: bySuit[s].pop() })
+  }
+  trick(0, 0, 0, 0)
+  trick(0, 0, 0, 0)
+  trick(1, 1, 1, 1)
+  trick(2, 2, 2, 2)
+  trick(2, 2, 2, 2)
+  trick(3, 3, 3, 3)
+  trick(3, 3, 3, 3)
+  trick(3, 3, 3, 1)
+  trick(2, 2, 0, 0)
+  assert.deepEqual(bySuit, [[], [], [], []])
+  const v = { ...position, played: past }
+  const proof = trickOutcomes(v)
+  assert.equal(proof.get(45), 'win')
+  assert.equal(proof.get(13), 'loss')
+  assert.ok(!proof.has(25))
+  const known = [v.hand, [30, 28, 26], [39, 9, 8], [22, 20, 19]]
+  assert.deepEqual(trickOutcomes({ ...v, known }), proof)
+  assert.ok(!trickOutcomes({ ...v, known }, true).has(25))
+  known[2] = [6, 9, 8]
+  assert.equal(trickOutcomes({ ...v, known }, true).get(25), 'win')
+})
+
+test('public certainty never assumes unknown cards are in play or uses a sampled probability', () => {
+  assert.equal(trickOutcomes(position).size, 0)
+  const v = {
+    ...position,
+    trick: [
+      { card: 1, seat: 1 },
+      { card: 0, seat: 2 },
+      { card: 7, seat: 3 },
+    ],
+    hand: [11, 5, 51],
+  }
+  assert.deepEqual(
+    [...trickOutcomes(v)],
+    [
+      [11, 'win'],
+      [5, 'loss'],
+    ],
+  )
+  assert.equal(trickOutcomes({ ...v, turn: 1 }).size, 0)
+})
+
+test('hidden matching agrees with enumerating every legal reply on a full two-seat deal', () => {
+  for (const hand of [deck.slice(0, 26), deck.filter((c) => c % 2), deck.slice(26)]) {
+    const other = deck.filter((c) => !hand.includes(c))
+    const proof = trickOutcomes({ ...position, calls: [1, 1], hand })
+    for (const card of hand) {
+      const lead = [{ card, seat: 0 }]
+      const wins = legal(other, lead).map((c) => winner([...lead, { seat: 1, card: c }]).seat === 0)
+      assert.equal(
+        proof.get(card),
+        wins.every(Boolean) ? 'win' : wins.some(Boolean) ? undefined : 'loss',
+      )
+    }
+  }
+})
+
+test('rank labels allow ties and omit choices with no spread', () => {
+  const ranks = (...wins) => [...playRanks(wins.map((win, action) => ({ win, action })))]
+  assert.deepEqual(ranks(0.5, 0.5), [])
+  assert.deepEqual(ranks(0.6, 0.6, 0.4, 0.5), [
+    [0, 'Best'],
+    [1, 'Best'],
+    [2, 'Worst'],
+  ])
+})
+
+test('each teaching network exposes the deployed dot products, bias and output', () => {
+  for (const [kind, action, size] of [
+    ['card', 25, 32],
+    ['bid', 2, 35],
+  ]) {
+    const { weights, hidden, raw, parts, output, x } = networkValues(kind, action)
+    assert.equal(x.length, size)
+    assert.equal(hidden.length, 16)
+    assert.equal(weights.length, 16 * size + 17)
+    assert.ok(Math.abs(parts.reduce((a, b) => a + b, weights.at(-1)) - raw) < 1e-10)
+    assert.equal(output, kind === 'card' ? raw : 2 + 10 * raw)
+    for (let i = 0; i < 16; i++) assert.doesNotMatch(networkLab(kind, action, i), /NaN|undefined/)
+  }
+})
+
+test('deal lesson uses reproducible valid hands and scores all three alternatives', () => {
+  const sample = sampleLeads(100, 4261)
+  assert.deepEqual(sample, sampleLeads(100, 4261))
+  assert.equal(new Set(sample.hands.flat()).size, 12)
+  assert.deepEqual(
+    sample.rows.map((r) => r.card),
+    position.hand,
+  )
+  for (const r of sample.rows)
+    assert.ok(r.hits <= 100 && r.total >= 12 * r.hits && r.total <= 300 + 10 * r.hits)
+})
+
+test('map separates bids and plays, shows both goals, forced moves and the win-drop scale', () => {
+  const allMoves = Array.from({ length: 6 }, (_, index) => ({
+    index,
+    trick: index,
+    round: 'Round 1',
+    move: { action: index },
+    description: 'Move',
+  }))
+  const scores = new Map([
+    [0, { grade: 'Top choice', points: 0, gap: 0 }],
+    [1, { grade: 'Top choice', points: 1, gap: 0 }],
+    [2, { grade: 'Close', points: 0, gap: 0.001 }],
+    [3, { grade: 'Blunder', points: 2, gap: 0.15 }],
+    [4, { grade: 'Forced' }],
+  ])
+  const html = decisionMap({ allMoves, current: allMoves[3] }, scores)
+  for (const key of ['both', 'win', 'points', 'drop', 'forced', 'pending'])
+    assert.ok(html.includes('map-cell ' + key))
+  assert.match(html, /--hue:0.*data-id="3".*aria-current="step"/)
+  assert.match(html, /Bidding.*\n.*Card play/)
+})
+
+test('both ending demonstrations play the same cards legally and score the result', () => {
+  for (const [plan, line] of Object.entries(endings)) {
+    const hands = [
+      [45, 25, 13],
+      [22, 20, 17],
+      [39, 30, 28],
+      [19, 18, 15],
+    ]
+    let leader = 0
+    for (const cards of line) {
+      const trick = []
+      for (const card of cards) {
+        const seat = (leader + trick.length) % 4
+        assert.ok(legal(hands[seat], trick).includes(card))
+        hands[seat].splice(hands[seat].indexOf(card), 1)
+        trick.push({ seat, card })
+      }
+      leader = winner(trick).seat
+    }
+    assert.match(endingLab(plan), plan === 'club' ? /= 6 points/ : /= 17 points/)
+  }
+})

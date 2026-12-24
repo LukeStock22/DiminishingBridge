@@ -1,3 +1,4 @@
+import { playRanks, trickOutcomes } from './trick-outcomes.js'
 import { tableEvidence } from './insights.js'
 import { intent } from './strategy.js'
 import { deck, label, suit, winner } from './rules.js'
@@ -33,6 +34,35 @@ worker.onmessage = ({ data }) => {
   prediction = data
   if (state.review && !(open && state.view.known)) state.onGrade?.(data, state.choice)
   refresh()
+}
+
+let tagView, tagScope, outcomes
+export function markCards(hand) {
+  if (!hand) return
+  const { view, review } = state
+  const active = enabled && !review && view.turn === view.me && view.phase === 'play'
+  if (active && (tagView !== view || tagScope !== open)) {
+    tagView = view
+    tagScope = open
+    outcomes = trickOutcomes(view, open)
+  }
+  const ranks = playRanks(active ? (prediction?.rows ?? []) : [])
+  for (const button of hand.querySelectorAll('.held:enabled')) {
+    const card = Number(button.dataset.id)
+    const result = active && outcomes.get(card)
+    const rank = ranks.get(card)
+    const detail = [
+      result && 'Guaranteed ' + result + ' this trick',
+      rank && rank + ' estimated game win',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    if (result) button.dataset.trick = result
+    else delete button.dataset.trick
+    if (rank) button.dataset.rank = rank
+    else delete button.dataset.rank
+    button.setAttribute('aria-label', 'Play ' + label(card) + (detail ? ', ' + detail : ''))
+  }
 }
 
 function recommend(row, title) {
@@ -124,6 +154,7 @@ export function coachPanel(context, onUpdate) {
         ? recommend(best, 'Best for game win') + recommend(bestPoints(rows), 'Best for round points')
         : '<div class="recommend">Expected points<b>' + selected.score.toFixed(1) + '</b></div>'
     }
+    ${!review && phase === 'play' && me === view.turn ? '<div class="tag-key"><b>W</b> Guaranteed win · <b>L</b> Guaranteed loss this trick<br>Best ↑ / Worst ↓ · Estimated game win chance</div>' : ''}
     <button class="detail" data-do="details">${prediction.leaves && view.size === 1 ? 'Final trick' : trials.toLocaleString() + ' simulations' + (done ? '' : '…')} · Compare ${icon('right')}</button>`
   )
 }
@@ -255,6 +286,11 @@ export function comparison(names) {
   <p>After ${selected.action === null ? 'this position' : (call ? 'call ' : 'playing ') + format(selected)}, who finishes this round ahead on total points? Tied leaders share credit. Later rounds assume equal skill.</p>
   <table><thead><tr><th>Player</th><th>Now</th><th>Lead after round</th><th>Win game</th></tr></thead><tbody>
   ${names.map((name, i) => `<tr><td>${name}</td><td>${view.scores[i]}</td><td>${pct(selected.lead[i])}</td><td>${pct(selected.equity[i])}</td></tr>`).join('')}</tbody></table>`
+  const totalCalls = call ? 0 : view.calls.reduce((a, b) => a + b, 0)
+  const balance = totalCalls - view.size
+  const balanceText = !balance
+    ? 'Calls match the trick count.'
+    : `The table ${balance > 0 ? 'overcalled' : 'undercalled'} by ${Math.abs(balance)}. At least one player must miss.`
   const targets = !call
     ? names
         .map((name, i) => {
@@ -308,7 +344,7 @@ export function comparison(names) {
   }
   ${spacing ? `<p>Approximate 95% sampling margins for this choice · game win${spacing}, exact call ± ${(100 * selected.exactError).toFixed(2)} pp, round score ± ${selected.scoreError.toFixed(2)}. These exclude errors in the strategy model.</p>` : ''}
   ${spacing && visible.length > 1 ? `<h3>Top two on the same deals</h3>${compareGap(prediction.winGap, 'Game win', 100, 'pp')}${compareGap(prediction.scoreGap, 'Round', 1, 'pts')}<p>Close means the estimated difference is within the paired sampling margin. Rankings can still change as more deals are simulated.</p>` : ''}
-  ${targets ? `<h3>Likely targets</h3><table><thead><tr><th>Player</th><th>Won/call</th><th>Goal</th><th>Exact</th></tr></thead><tbody>${targets}</tbody></table>` : ''}
+  ${targets ? `<h3>Likely targets</h3><p>${totalCalls} called · ${view.size} tricks. ${balanceText}</p><table><thead><tr><th>Player</th><th>Won/call</th><th>Goal</th><th>Exact</th></tr></thead><tbody>${targets}</tbody></table>` : ''}
   ${['equity', 'hits']
     .map(
       (metric, i) => `
@@ -318,7 +354,7 @@ export function comparison(names) {
     <tbody>${names.map((name, j) => `<tr><td>${name}</td>${visible.map((r) => `<td class="${r === selected ? 'highlight' : ''}">${pct(r[metric][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
     )
     .join('')}
-  ${view.profiles ? `<h3>Observed play</h3><table><thead><tr><th>Player</th><th>Exact</th><th>Overtakes</th><th>Ruffs</th></tr></thead><tbody>${effects}</tbody></table><p>Exact counts completed rounds. Overtakes count plays that took the lead while already on target. Ruffs count spades played when void in a plain suit. Some plays may have been forced.</p>` : ''}
+  ${view.profiles ? `<h3>Observed play</h3><table><thead><tr><th>Player</th><th>Exact</th><th>Overtakes</th><th>Ruffs</th></tr></thead><tbody>${effects}</tbody></table><p>Exact counts completed rounds. Overtakes count plays that took the lead while already on target. A ruff is a spade played because you cannot follow a non-spade lead. It can still lose to a higher spade. Some plays may have been forced.</p>` : ''}
   ${holdings}
   <h3>Tricks won</h3>${graph(selected)}
   <p>Each choice uses the same deals. Simulations approximate future play and split tied leaders’ win chances equally. Small differences may be noise.</p>`

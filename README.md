@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3103 npm start` and open [port 3103](http://127.0.0.1:3103). The first visit deals a four-player practice game. **New game** creates a lobby where you can name yourself, invite friends, and choose a profile for each CPU. Two players can start immediately. Pick **Join table** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
+Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3105 npm start` and open [port 3105](http://127.0.0.1:3105). The first visit deals a four-player practice game. **New game** creates a lobby where you can name yourself, invite friends, and choose a profile for each CPU. Two players can start immediately. Pick **Join table** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
 
 The default server listens only on this computer. For a trusted local network, start it with `HOST=0.0.0.0 PORT=3000 npm start` and open the computer’s LAN address on the host browser before copying the invite. A link to 127.0.0.1 only works on the host computer.
 
@@ -27,6 +27,10 @@ For internet play, run one always-on Node instance with npm ci and npm start, HO
 - Tables and move history live in memory. They expire after six hours with no connections and are lost when the server restarts. Review a game before the host starts a rematch.
 
 ## Reading the coach
+
+Open **Analysis guide** in the header for seven lessons. **Deal lab** replays three leads on shared samples with Medium replies. **Neural networks** uses the deployed weights to trace each candidate through the hidden layer. Both examples are separate from the live table. The animations respect reduced motion.
+
+On your turn, **W** and **L** certify the outcome of this trick under every legal reply. Personal checks possible hidden deals with matching against available hand slots and known voids. All hands checks the actual remaining cards. **Best** and **Worst** rank the current estimates for game win. In review, **Bids & plays by round** opens a clickable map. Blue marks highest game win, green highest expected round score, split tiles both and gray forced moves. Other tiles shade toward red up to a 10 percentage point drop.
 
 The switch hides or shows analysis. Use the call stepper or hover a legal card to preview a choice. Without a hovered card, play estimates use the recommended move for game win. Select the simulation count for the full comparison, including each player's estimated chance of winning. The histogram shows tricks won this round under the selected action. After the game, **Review game** steps through calls and plays from each actor’s perspective.
 
@@ -61,6 +65,8 @@ During bidding, **Can everyone follow suit?** counts all ways to distribute the 
 The selected call or card determines the percentages and histogram. Recommendations are ranked separately for game win and round score. **Compare** reports approximate 95% sampling margins and the gap between the top two choices using matched deals. “Close” indicates the paired margin includes zero. Weighted deals reduce effective sample size. Results are exploratory and can change with more samples. The margins do not account for model assumptions, multiple comparisons or continuously checking results. A gap in pp means percentage points.
 
 ### CPU profiles
+
+The server waits 1.6 seconds before a CPU plays a card and 0.38 seconds before a CPU bids. Hard may take additional time to search. Human turns have no artificial delay.
 
 - Easy perturbs the formula call by −1, 0 or +1 within bounds. When multiple moves are legal, it chooses uniformly at random 35% of the time and follows Medium otherwise. The random branch can pick the strategic card too.
 - Medium uses the hand-strength formula and the target-aware card policy.
@@ -100,6 +106,8 @@ Each generation plays fresh paired deals against the experiment's current champi
 
 Check an experimental model over complete four-player games with `node scripts/check-selfplay.js experiments/selfplay-31957773-600000-40000/generation-2.json 10000 14288817`. It changes one seat’s card policy, keeps the active learned bidder and three active card networks fixed, and plays through one-card playoffs. With the command above, generation two won 3,062 of 10,000 games versus 2,484 for the starting network, a paired gain of 5.78 ± 0.90 percentage points (approximate 95% margin). This measures card play against one fixed field. It does not measure coach calibration or the strength of Hard search. Reserve fresh seeds for confirmation.
 
+The default 12-generation run completed 7.2 million training pairs and 480,000 paired round evaluations. Generation 6 was the final champion. A separate full-game check with `node scripts/check-selfplay.js experiments/selfplay-31957773-600000-40000/generation-6.json 10000 32509741` gave 3,088 wins against 2,466 for the starting network, a paired gain of 6.22 ± 0.94 percentage points (approximate 95% margin). Generations 2 and 6 used different full-game test deals, so the two results do not establish a head-to-head difference.
+
 ### Calibration and review
 
 `npm run calibrate:balanced` uses all Medium seats. `npm run calibrate:confirm` alternates the focal seat between formula and learned play against Medium and Easy opponents. Both use the same confirmation seeds. Each samples one decision per complete 3–6 player game, uses 128 forecast trials with independent randomness and plays through tiebreaks. Reports include ten reliability bins with Wilson intervals, Brier score, clipped log loss and expected calibration error (ECE). `npm run calibrate:mixed` uses separate seeds. `node scripts/calibrate.js 100 128 --hard` adds a Hard opponent and is considerably slower.
@@ -114,6 +122,8 @@ Check an experimental model over complete four-player games with `node scripts/c
 Against the mixed field the forecast substantially underestimates the focal seat's wins. Equal future skill deliberately omits persistent skill differences. More simulation trials alone cannot correct that assumption. These benchmarks cover simulated players only. Human games need separate calibration.
 
 After the game, **Review game** opens on your first call. Choose a round, then select a card by trick number. The arrows and the left and right arrow keys step through your decisions across rounds. The **My moves** selector lets you explicitly switch players at the same trick. If the selected player missed a playoff, you land on their last decision. The chart follows the selected round. Use **Show full game** for the complete timeline. Select a bar or one of the biggest opportunities to replay that decision.
+
+Use **Bidding** to step through one call per round, see the tricks actually won against the bid and count exact calls. Use **Card play** to step through just the cards. **All moves** restores chronological review. The arrows, move counts, chart, grade totals and biggest opportunities follow the selected section. Switching sections stays in the same round. Actual results are displayed separately and are never inputs to the pre-decision evaluation.
 
 The overview analyzes the selected player's decisions with only information available at the time. It runs 256 trials per move, extending apparent losses of at least 2.5 percentage points to 1,024. Deeper Personal results for the selected decision replace earlier grades. **All hands** stays separate from the overview. The top estimate is labeled Top choice. Other choices within the approximate paired sampling margin are Close. Larger losses are Inaccuracy below four percentage points, Mistake from four to under ten, or Blunder at ten or more. These are display thresholds. Forced moves are excluded from averages. The bar height is estimated win probability conditional on the chosen action. Changes between adjacent bars can reflect cards and opponents' decisions too.
 

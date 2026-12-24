@@ -95,14 +95,15 @@ export function playerTiming(view, results) {
   return view.active.map((id) =>
     timingSummary(
       completed.flatMap((r, j) => {
-        const row = r.timing?.[r.active.indexOf(id)]
-        return row ? [{ ...row, round: j + 1 }] : []
+        const seat = r.active.indexOf(id)
+        const row = r.timing?.[seat]
+        return row ? [{ ...row, round: j + 1, miss: Math.abs(r.calls[seat] - r.won[seat]) }] : []
       }),
     ),
   )
 }
 
-function timeline({ plays, wins, round }, size = plays.length) {
+function timeline({ plays, wins, round, miss }, size = plays.length) {
   const cells = Array.from({ length: size }, (_, i) => {
     const play = plays[i]
     const spade = play && play !== '.'
@@ -117,7 +118,8 @@ function timeline({ plays, wins, round }, size = plays.length) {
       .join(' · ')
     return `<span role="img" aria-label="${label}" title="${label}" class="${won ? 'taken' : ''} ${optional ? 'optional' : ''}">${spade ? '♠' : won ? '✓' : play ? '·' : ''}</span>`
   }).join('')
-  return `<div class="trick-strip"><b>${round ? 'R' + round : 'Now'}</b>${cells}</div>`
+  const accuracy = !round ? '' : miss === 0 ? 'exact' : miss === 1 ? 'near' : 'missed'
+  return `<div class="trick-strip"><b class="${accuracy}" title="${round ? (miss ? 'Off by ' + miss : 'Exact call') : 'In play'}">${round ? 'R' + round : 'Now'}</b>${cells}</div>`
 }
 
 export function timingPanel(view, i, summary) {
@@ -138,7 +140,7 @@ export function timingPanel(view, i, summary) {
     .reverse()
     .map((r) => timeline(r))
     .join('')}</div>
-  <p class="timing-note">One box per trick, earliest first. Green marks a win. Gold marks a spade led or played off-suit when a later card proved a plain suit was available.</p>
+  <p class="timing-note">Round labels show exact calls in green, off by one in yellow and larger misses in red. One box per trick, earliest first. Green marks a win. Gold marks a spade led or played off-suit when a later card proved a plain suit was available.</p>
   ${
     rows.some((r) => r.plays.length >= 3)
       ? `<table><thead><tr><th>Timing</th><th>Early</th><th>Middle</th><th>Late</th></tr></thead><tbody>${chart('Wins', wins)}${chart('Optional ♠', spades)}</tbody></table>

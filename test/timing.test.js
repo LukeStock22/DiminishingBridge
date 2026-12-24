@@ -85,10 +85,14 @@ test('timing follows original seat IDs into a playoff', () => {
   const results = [
     {
       active: [0, 1, 2],
+      calls: [0, 1, 3],
+      won: [1, 1, 1],
       timing: rounds('010').map((r, i) => ({ ...r, wins: ['100', '010', '001'][i] })),
     },
   ]
   const summaries = playerTiming({ active: [1, 2], round: 2, phase: 'call' }, results)
+  assert.equal(summaries[0].rows[0].miss, 0)
+  assert.equal(summaries[1].rows[0].miss, 2)
   assert.deepEqual(summaries[0].wins, [0, 1, 0])
   assert.deepEqual(summaries[1].wins, [0, 0, 1])
 })

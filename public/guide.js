@@ -1,0 +1,134 @@
+import { networkLab, dealLab, endingLab, labClick } from './labs.js'
+
+const pages = [
+  [
+    'Read the odds',
+    () => `
+    <h3>What would change if I played this?</h3>
+    <p>Hover a legal card, or focus it with the keyboard. Your hand stays put. The coach looks up that action in the same set of simulations. Without a preview it shows the highest estimated game win chance. During bidding it shows the call in the stepper.</p>
+    <div class="lesson-example"><b>Game win 45.0%</b><b>Exact call 90.7%</b><b>Round score 16.15</b></div>
+    <p>These answer three questions. How often do I finish first overall? How often do I take exactly my target this round? What is my average score for this round?</p>
+    <h4>Score each simulated outcome</h4>
+    <p>For every trial count the tricks already won plus the simulated ones. Add 10 if the total matches your call. Average using the deal weights described in the next chapter.</p>
+    <div class="equation">E[points] = E[tricks] + 10 × P(exact)<br>7.08 + 10 × 0.907 ≈ 16.15 points</div>
+    <p><b>Under / Exact / Over</b> split the distribution at your target. The histogram gives the chance of each final trick total. Its tallest bar fills the available height. Bars are relative to that peak. Hover to read the probability.</p>
+    <p><b>Game win</b> adds current scores, round points and simulated later rounds. A tie among k leaders earns each 1/k in the model. The game itself plays one-card playoffs. <b>Lead after round</b> runs the same calculation before adding later rounds. “Now” is the scoreboard entering this round.</p>
+    <p><b>Best / Worst</b> mark the highest and lowest estimated game win chance among legal cards. Narrow hands use ↑ and ↓. Ties share the label. A small gap may be noise. <b>W / L</b> mean guaranteed win or loss of this trick under every legal reply. Losing a trick can protect a ten-point bonus.</p>
+    <h4>Percentage points and score points</h4>
+    <p>Going from 67% to 100% gains 33 percentage points (pp). A lead large enough to survive a bad round can make a costly scoring mistake barely change your chance of finishing first. The round-points recommendation maximizes expected points. The game recommendation can also benefit from denying a rival a bonus.</p>`,
+  ],
+  [
+    'Deal lab',
+    () => `
+    <h3>One hidden deal, three possible leads</h3>
+    <p>Try a fresh three-card round. You called two and lead 8♠, A♣ or 2♣. Draw a world, inspect the hands, then average hundreds of worlds. Everyone must follow suit. A <b>ruff</b> is playing a spade when void in the non-spade suit led. A higher spade can still beat it.</p>
+    ${dealLab()}
+    <h4>How the live sampler works</h4>
+    <p><b>Personal</b> starts with your hand and publicly played cards. Remove both from the deck. A player who failed to follow a suit cannot hold it now. For each constrained seat, enumerate possible suit counts and weight each by the product of the ways to select those cards times the number of ways to complete the remaining constrained hands. Shuffle ranks within suits. Deal the free slots uniformly and leave the remainder out of play.</p>
+    <p><b>All hands</b> fixes the real hands and out-of-play cards. Both modes keep sealed bids hidden and ignore CPU settings. Earlier scores, revealed bids, current trick and observed patterns are available. Review uses a snapshot before the decision. Switching views pauses and preserves each calculation at that position.</p>
+    <p><b>Why weight a deal?</b> Once bids are public, restore already played cards to each proposed hand and estimate a bid. A big discrepancy makes that deal less plausible. A recent overtake or duck contributes evidence only when the reconstructed hand could do either. Forced behavior carries no such penalty.</p>
+    <details><summary>Deal weight formula</summary><p>For each rival let d be actual minus estimated bid. The estimate blends learned and formula bids by the inferred style and adds a smoothed signed bias. Multiply 1 / (1 + (d/1.5)²) over opponents and raise to 1 / max(1, opponents/4). Multiply by the square root of the likelihood product for up to six recent replies in public tricks. The default chance of taking the lead when given a choice is 0.78, replaced by the on-target overtake rate or 0.4 + 0.55 × ruff rate on an off-suit opportunity. A duck uses the complement. Bidding, open hands and solved layouts use unit weight.</p></details>`,
+  ],
+  [
+    'Simulation',
+    () => `
+    <h3>Run the future many times</h3>
+    <div class="flow"><b>Sample deal</b><b>Try each choice</b><b>Finish game</b><b>Average</b></div>
+    <p>Monte Carlo means estimating an average by sampling. For each deal, try every legal choice using the same rival bids, future scores and starting random seed. A higher call can change who leads. Each simulated player sees its own hand and the public position. Choices can lead to different subsequent decisions.</p>
+    <p>For the current round, a simulated seat draws a formula or neural policy from its observed style. In later rounds each new deal gets one common policy for all seats, chosen evenly between the two. Two-seat card play uses the formula. Later scores can be reused across choices because every round is freshly shuffled. Equal future skill can understate an advantage over weaker players.</p>
+    <h4>Does the total bid matter?</h4>
+    <p>Yes, indirectly. With 11 calls for 12 tricks, at least one player must win more than called. With 13 calls someone must fall short. When totals match, everyone can still miss. The engine plays out individual targets and shared trick winners. There is no separate total-bid input to either neural network. The Compare panel displays the imbalance after calls are public.</p>
+    <p>Need zero more? Try to duck. Need every remaining trick? Try to win them all. Already over or unable to reach the target? Seek extra points. These are tendencies. The formula also considers higher cards already seen, holding a long suit, shedding a singleton, likely trump threats and other players’ targets.</p>
+    <h4>How many trials?</h4>
+    <p>Live analysis publishes at 48 trials per choice, then doubles with increments capped at 25,000 until 100,000. Refine continues to 500,000. Waiting for another player caps at 2,048. A solved last trick needs only one evaluation. A position change clears the search. The shared scores for up to 100,000 future deals are cached by table and hand size.</p>
+    <p>Hard evaluates 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 otherwise, using the original deal size. It skips forced plays. Medium uses a formula. Easy takes a uniform random legal play 35% of the time and uses Medium otherwise. CPU identities are excluded from the forecast.</p>
+    <details><summary>How the formula player bids and plays</summary>
+    <p>Let n be player count, k hand size and r rank from 2 to 14. Set h = (r − 2) / 12 and t = (1 − min(1, (n − 1) × k / 36)) raised to 14 − r. A spade contributes 0.26 + 0.49h + 0.25t. Other cards contribute (0.65t + 0.35 × hⁿ⁻¹) × (1 − 0.55/n). With a spade, add 0.15 per void plain suit. Round to the nearest legal bid. With one card, count higher cards of its suit plus all spades if it is a plain card. Call one if (1 − count / 51) raised to n − 1 exceeds 0.5. These are heuristics.</p>
+    <p>Easy shifts this call randomly by −1, 0 or 1. Cautious shifts it down one and Bold up one, within bounds. Random samples every bid and play uniformly from legal choices. Mystery draws a profile once per game.</p>
+    <p>Medium promotes rank by one per higher card already seen in that suit. Strength adds 16 for a spade. On lead, prefer high promoted rank when seeking wins and low strength when avoiding. A known void with possible trump costs 7 when the rival wants wins. Leading low into someone avoiding gets a 0.65 boost. On reply, avoiding favors the strongest loser. Seeking favors winners and, in last seat, the cheapest winner. A low singleton discard with a spade held gets a 9 boost. Random noise from 0 to 0.7 breaks close decisions. These values rank plays internally.</p></details>
+    <details><summary>Learning a follow-up with hidden hands</summary><p>With 3–6 cards left in an unsolved Personal decision, a tree considers up to two later decisions by the actor. Keys contain only the chosen play and subsequent visible cards. The coach uses 1,024 warmup deals, Hard up to 512. At most 4,096 nodes are stored. During training, try unvisited moves then add √(1.4 × ln(parent visits + 1) / move visits) to each weighted mean. The reward is end-of-round first-place credit (a tie counts as half here) + 0.01 × round score + 0.2 × tanh(score lead / 10). Evaluation uses separate samples, no exploration bonus and a fallback policy when a node has fewer than eight visits per option on average.</p></details>`,
+  ],
+  [
+    'Neural networks',
+    () => `
+    <h3>Follow a choice through the network</h3>
+    <p>Change the candidate below. Each dot on the left is a number describing this position or choice. The middle layer combines those signals. The right side gives one score using the weights loaded by this game.</p>
+    ${networkLab()}
+    <h4>Inside one neuron</h4>
+    <p>Multiply every input by its learned connection weight, add the products, then apply tanh to compress the result between −1 and +1. The output is a weighted sum of 16 such values plus a bias. A constant 1 input provides hidden biases. The output ranks actions. The coach obtains win percentages by simulation.</p>
+    <div class="equation">hᵢ = tanh(Σⱼ wᵢⱼ xⱼ)<br>score = b + Σᵢ vᵢ hᵢ</div>
+    <h4>Bidder · 35 → 16 → 1 · 577 weights</h4>
+    <p>30 inputs describe hand and table, including player count, fraction dealt, spade control, short suits, longest suit, exposed honors and consecutive top cards. Five describe the candidate call, its signed and absolute differences from the formula, and flags for zero and one. The network predicts (round points − bid) / 10. Recover expected points by multiplying by 10 and adding the bid.</p>
+    <p>The learned policy tests calls within three of a formula guess, clipped to legal calls. The live comparison searches every legal bid. Training used 1,000,000 seeded deals at 2–10 seats and 4,715,717 bid examples. Opponents mixed formula, Easy and previous-network bidding.</p>
+    <h4>Card policy · 32 → 16 → 1 · 529 weights</h4>
+    <p>Inputs include remaining cards, need, hand strength, voids, trump length, current winner’s target, card rank, remaining higher ranks and whether winning now is useful. Every legal card receives a relative score. Higher wins the model’s vote. The number has no direct probability interpretation.</p>
+    <p>Training compared 600,000 action pairs on 109,764 deals. Each target is the difference in (own round points − 0.35 × mean opponent points) / 10 from two plays with matched continuations. Both networks trained for four passes using squared error and Adam. Batch sizes were 256 bids and 128 card pairs. The initial learning rate was 0.003.</p>
+    <details><summary>How the weights change</summary><p>The bidder learns from the gap between its predicted value and the observed value. The card network learns from the gap between two cards’ predicted score difference and their observed difference. Squaring the error penalizes big misses more. Backpropagation works backward from that error to find which changes to the weights would reduce it. At a tanh unit with activation h, the gradient gets multiplied by 1 − h².</p><p>Adam smooths these gradients and their squares using decay factors 0.9 and 0.999. It corrects for starting at zero, scales the step by the root of the second average and adds 10⁻⁸ to the denominator. At pass index e starting from zero, the base rate is divided by 1 + 0.5e for bidding or 1 + 0.35e for play. The browser runs the resulting fixed weights. It updates player tendencies during a game without retraining either network.</p></details>
+    <details><summary>Iterative self-play and validation</summary><p>A separate 12-generation experiment started each network from its parent. Each seat drew the parent 75% of the time and an archived policy otherwise. Exploration took a random legal play 8% of the time when possible. The starting learning rate was 0.0007. Each generation used 600,000 pairs and 40,000 paired evaluation deals at 3–10 seats. Generation 6 won the screening test. It remains experimental. It won 30.88% versus 24.66% over 10,000 matched four-player games against the original networks. This measures play strength in one field. The live policy and odds still use the original card network.</p></details>`,
+  ],
+  [
+    'Endgames',
+    () => `
+    <h3>Which outcomes can be proved?</h3>
+    <div class="flow"><b>Visible cards</b><b>Legal replies</b><b>Trick winner</b><b>Round scores</b></div>
+    <p><b>One trick.</b> A card that cannot beat the current winner is a guaranteed loss. Otherwise ask whether any player still to act can beat it, and whether all can legally duck together. In Personal the test matches unseen cards to distinct hand slots, respecting known voids and follow-suit obligations. Extra cards may be dead. All hands checks the actual legal replies. A displayed 100.0% from sampling alone never earns the W tag.</p>
+    <h4>Why lead the spade?</h4>
+    <p>You have five wins, called seven and hold 8♠ A♣ 2♣. Six higher clubs are unseen and only four cards are out of play. At least two clubs must be live, so leading 2♣ guarantees a loss. But who leads next? Switch between the two lines below to see why it matters.</p>
+    ${endingLab()}
+    <p>Here 2♠ is the only unseen spade. Leading 8♠ draws it if live. Cashing A♣ next secures at least seven tricks. You still risk winning the last trick. This example demonstrates one possible sequence, while Monte Carlo estimates how frequently each outcome happens across many deals and replies.</p>
+    <p><b>Whole round.</b> With at most seven cards in the acting hand the solver tries a full layout, either visible, or deduced by assigning cards with only one possible owner when no cards are dead. It can also recognize an unbeatable last trick. It searches legal replies, caches positions between tricks and falls back to sampling for every action if it exceeds 100,000 nodes.</p>
+    <p>At each turn pick the continuation maximizing that player’s round points, then minimizing the strongest rival’s cumulative score. Remaining ties use ascending card ID. <b>Projected play</b> illustrates that assumption. A <b>forced round result</b> means all legal replies agree. The min–max trick range includes hostile play. A separate proof asks whether some strategy can make the call against every reply. Later rounds still require simulation.</p>`,
+  ],
+  [
+    'Compare',
+    () => `
+    <h3>Reading the comparison</h3>
+    <p><b>Choice comparison.</b> Select any action to inspect it without playing it. Each row shows estimated game win, exact call and expected round score. Win ties are ordered by expected points, then exact-call probability.</p>
+    <p><b>Where the tricks come from.</b> Wins is the chance that card eventually takes its trick under the selected plan. Trumped counts cases where it followed the non-spade lead and a spade won. Other losses include discards. These are conditional on the plan, so each card’s row can change.</p>
+    <p><b>Public clues and unseen cards.</b> Left counts cards in each hand. Void means a player has failed to follow. Unseen excludes your cards and every exposed play. Led counts tricks opened in the suit. Live is the sum of the estimated probabilities that each unseen rank is held by a rival. If one spade remains and Live is 0.4, roughly 40% of the weight puts it in play.</p>
+    <p><b>Trump risk.</b> Spades is the mean count left, No ♠ the probability of none. Each other suit shows the joint chance of holding a spade and being void in that suit. A player may still decline to trump. In All hands you can inspect the actual remaining and unused cards.</p>
+    <p><b>Can everyone follow suit?</b> At bidding, count ways to place the 13 minus your suit count among all unseen slots. For each rival allocate at least one or two of the suit, multiply the binomial counts for those seats and the unused slots, sum valid allocations and divide by all placements. This exact initial probability ignores subsequent plays.</p>
+    <p><b>Likely targets</b> shows tricks won versus called, a possible goal and estimated chance to hit it. <b>By choice</b> puts your actions in columns. The game-win rows divide 100% per column. Exact-call rows need not add to 100% because several players can succeed or miss together.</p>
+    <p><b>Observed play.</b> Exact counts completed calls hit. Overtakes counts replies taking the lead while on target. Ruffs counts spades played when void in a plain suit. Denominators are the relevant observed opportunities. Forced plays can enter these counts.</p>
+    <details><summary>Player tags and trick timing</summary>
+    <p>After three rounds, hitting at least 75% earns Accurate caller. For Undercalls, at least half the rounds must end above the bid and these misses must outnumber the opposite misses by two or more. Overcalls reverses this rule. After five off-suit opportunities, playing a spade at least 75% of the time earns Trumps often. At most 20% earns Rarely trumps. After five replies on target, taking the lead zero times earns Stays low and at least half earns Overtakes.</p>
+    <p>Each box is one trick. A green check or underlined spade is a win. Gold indicates an optional spade, proved by playing a plain card later after leading or ruffing with a spade. Each completed round label is green for exact, yellow for off by one and red otherwise.</p>
+    <p>For rounds with at least three tricks, place each trick’s midpoint in the first, middle or final third. A timing tag requires at least five wins or optional spades across three or more rounds, with at least 60% in one third. Among at least three multi-win rounds, two thirds must have consecutive wins for Wins in runs, or early and late wins with no consecutive wins for Spreads wins.</p></details>
+    <details><summary>How history changes a simulation</summary><p>A table trained on 106,500 paired deals compares two simulated styles by seat count, hand size, call capped at six and exact result. Add the log likelihood ratios and use 0.05 + 0.9 / (1 + exp(−0.8 × sum)) for learned style probability. Bid shift = (overcalls − undercalls) / (rounds + 6). Smoothed ruff rate = (ruffs + 3) / (void plays + 6). On-target push rate = (overtakes + 1) / (on-target replies + 6). Timing tags describe history only. They reset on a new game.</p></details>`,
+  ],
+  [
+    'Review & error',
+    () => `
+    <h3>How much did the choice matter?</h3>
+    <p><b>Top choices</b> counts non-forced decisions tied for the highest estimated game win. <b>Close</b> counts smaller estimates whose gap is within its approximate paired sampling margin. <b>Avg. win drop</b> averages the percentage-point gap to the best game choice across all evaluated non-forced decisions, including zero gaps. It is a per-decision average. Adding the drops cannot tell you how the game would have ended.</p>
+    <p>One legal action is Forced. A positive gap outside the margin is an Inaccuracy below 4 pp, Mistake from 4 to under 10 pp, or Blunder at 10 pp or more. Expected points missed uses the best round score independently. The timeline plots the chosen action’s game win chance. Adjacent bars also reflect new information and opponents’ actions.</p>
+    <p><b>Bids &amp; plays by round</b> highlights highest estimated game win in blue, highest expected round score in green, and both with a split tile. Other choices range from green to red at a 10 pp win drop. Gray means forced. Bidding results show actual hits separately from forecast quality.</p>
+    <p>Review starts with 256 trials per decision and extends estimated gaps of at least 2.5 pp to 1,024 trials. Deeper Personal evaluations replace earlier grades. All hands stays separate. Late grades can change as estimates settle.</p>
+    <h4>How confident is the comparison?</h4>
+    <p>Effective samples = (Σ weights)² / Σ squared weights. Uneven weights reduce this count. Top two on the same deals compares the best and runner-up for each goal. It uses their paired differences, so a favorable deal for both does not inflate uncertainty as much as two independent samples would.</p>
+    <details><summary>Approximate 95% margins</summary><p>For probability p and effective count n, the displayed half-width is 1.96 × √(p(1−p)/n + 0.96/n²) / (1 + 3.84/n). For points it is 1.96 × √(weighted variance / n). For N paired outcomes with differences d and weighted gap g, the margin is 1.96 × √(N × Σ w²(d−g)² / (N−1)) / Σ w. A solved round has no sampling margin for its own score. Alternative strategies, repeated checking and selecting the best of many noisy choices can create other errors.</p></details>
+    <p><b>Calibration.</b> Group forecasts into ten probability bins. Compare average prediction with actual frequency per bin. Expected calibration error is the count-weighted mean absolute difference. Brier score averages squared probability error. In 4,000 simulated balanced games the win forecast averaged 24.30% versus 23.18% observed. In 4,000 mixed games it was 37.15% versus 47.43%. Extra samples reduce random error, but skill assumptions can still be wrong.</p>`,
+  ],
+]
+
+export function openGuide(dialog) {
+  dialog('How analysis works', '<div id="guide"></div>')
+  const root = document.querySelector('#guide')
+  let page = 0
+  function show() {
+    root.innerHTML = `<div class="guide-tabs">${pages.map(([name], i) => `<button data-page="${i}" aria-pressed="${i === page}">${name}</button>`).join('')}</div>
+      <article>${pages[page][1]()}</article>
+      <div class="guide-next">${page ? `<button class="plain" data-page="${page - 1}">← Back</button>` : ''}<span>${page + 1} / ${pages.length}</span>${page + 1 < pages.length ? `<button class="outline" data-page="${page + 1}">Next · ${pages[page + 1][0]} →</button>` : '<button class="gold" data-do="close">Done</button>'}</div>`
+    root.closest('dialog').scrollTop = 0
+  }
+  root.addEventListener('click', (e) => {
+    const button = e.target.closest('button')
+    if (!button) return
+    if (button.dataset.page !== undefined) {
+      page = Number(button.dataset.page)
+      show()
+      root.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+    } else labClick(button)
+  })
+  show()
+}

@@ -138,7 +138,7 @@ function update(room) {
         update(room)
       }
     },
-    calling ? 380 : 800,
+    calling ? 380 : 1600,
   )
 }
 
