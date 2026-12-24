@@ -1,4 +1,5 @@
 import { openDaily } from './daily-game.js'
+import { openOpportunities } from './hand-opportunities.js'
 import { openGuide } from './guide.js'
 import { tableMotion } from './motion.js'
 import {
@@ -475,7 +476,7 @@ function results() {
     <tbody>${rows.map((i) => `<tr><td>${selfName(i)}</td><td>${view.calls[i]}</td><td>${view.won[i]}</td><td>+${latest.earned[i]}</td><td>${view.scores[i]}</td></tr>`).join('')}</tbody></table>
     ${
       over
-        ? '<button class="gold" data-do="review">Review game</button>' +
+        ? '<button class="gold" data-do="review">Review game</button> <button class="outline" data-do="opportunities">Hand opportunities</button>' +
           (data.host ? ' <button class="outline" data-do="rematch">Play again</button>' : '')
         : (data.finalists ? '<p>Tied leaders play one card each.</p>' : '') +
           (data.host
@@ -510,7 +511,7 @@ document.addEventListener('keydown', (event) => {
 })
 
 modal.addEventListener('click', (event) => {
-  if (event.target !== modal || !modal.querySelector('#comparison, #guide, #decision-map')) return
+  if (event.target !== modal || !modal.querySelector('#comparison, #guide, #decision-map, #hand-opportunities')) return
   const { left, right, top, bottom } = modal.getBoundingClientRect()
   if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
     modal.close()
@@ -660,6 +661,9 @@ document.addEventListener('click', async (event) => {
       return send('analysis', value)
     case 'daily':
       return openDaily()
+    case 'opportunities':
+      if (data?.history) return openOpportunities(data, dialog, escape)
+      return
     case 'guide':
       return openGuide(dialog)
     case 'map':

@@ -143,6 +143,7 @@ export function renderReview(data, nav, escape) {
     body.innerHTML = `
    ${accuracyHighlights(nav, scores)}
    <button class="outline map-open" data-do="map">Bids &amp; plays by round <span aria-hidden="true">↗</span></button>
+   <button class="outline map-open" data-do="opportunities">Hand opportunities</button>
    <div class="recap-title">${bidding ? 'Game win by bid' : `${wholeGame ? 'Full game' : current.round} · Game win <button class="plain" data-do="chart">${wholeGame ? 'Show round' : 'Show full game'}</button>`}</div>
    <div class="win-chart"><div aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><div class="timeline${wholeGame && !bidding ? ' whole' : ''}">${select}</div></div>
    ${bidding ? `<div class="bid-results"><b>${made}/${results.length} exact calls</b><span>${current.round} · Called ${current.move.action}, won ${results[nav.position].won}</span></div>` : ''}

@@ -1,0 +1,61 @@
+#hand-opportunities > p {
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 12px 0;
+}
+.opportunity-player, .opportunity-round {
+  border-top: 1px solid var(--line);
+}
+.opportunity-player summary, .opportunity-round summary {
+  cursor: pointer;
+  padding: 12px 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.opportunity-player summary span, .opportunity-round summary span:last-child {
+  color: var(--mint);
+  text-align: right;
+  font-size: 12px;
+}
+.opportunity-player summary::before, .opportunity-round summary::before {
+  content: '›';
+  color: var(--gold);
+}
+.opportunity-player[open] > summary::before, .opportunity-round[open] > summary::before {
+  transform: rotate(90deg);
+}
+.opportunity-player summary strong, .opportunity-round summary span:first-of-type {
+  flex: 1;
+}
+.opportunity-rounds {
+  padding-left: 16px;
+}
+.opportunity-hand {
+  padding: 8px 0 14px;
+}
+.opportunity-hand p {
+  color: var(--muted);
+  margin-top: 10px;
+}
+.opportunity-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.opportunity-cards img {
+  width: clamp(32px, 9vw, 54px);
+  aspect-ratio: 5 / 7;
+}
+@media (max-width: 540px) {
+  .opportunity-player summary, .opportunity-round summary {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .opportunity-player summary span, .opportunity-round summary span:last-child {
+    flex-basis: 100%;
+    text-align: left;
+    padding-left: 16px;
+  }
+}
