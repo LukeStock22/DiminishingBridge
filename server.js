@@ -94,6 +94,7 @@ botWorker.on('message', ({ id, value, error }) => {
 
 function update(room, cosmetic = false) {
   const { players, game, code, open } = room
+  if (room.bidReveal && room.bidReveal.endsAt <= Date.now()) room.bidReveal = null
   room.updated = Date.now()
   if (!cosmetic) room.version++
   const roster = players.map(({ name, level, ws, avatar, analysis }) => ({
@@ -118,12 +119,21 @@ function update(room, cosmetic = false) {
       scores: game?.scores,
       results: game?.results,
       finalists: game?.finalists,
+      bidReveal: room.bidReveal && {
+        round: room.bidReveal.round,
+        duration: room.bidReveal.duration,
+        remaining: Math.max(0, room.bidReveal.endsAt - Date.now()),
+      },
       history: game?.phase === 'over' ? game.history : undefined,
     })
   })
   if (cosmetic) return
   clearTimeout(room.timer)
   if (!game || !players.some((p) => p.ws)) return
+  if (room.bidReveal) {
+    room.timer = setTimeout(() => update(room), Math.max(0, room.bidReveal.endsAt - Date.now()))
+    return
+  }
   const active = game.active.map((i) => players[i])
   const bots = active.map((p) => p.strategy)
   if (game.phase === 'trick') {
@@ -136,7 +146,7 @@ function update(room, cosmetic = false) {
   const calling = game.phase === 'call'
   const seat = calling ? bots.findIndex((level, i) => level && game.calls[i] === null) : game.turn
   if (seat === null || !bots[seat]) return
-  const apply = (value) => (calling ? game.call(seat, value) : game.play(seat, value))
+  const apply = (value) => (calling ? submitCall(room, seat, value) : game.play(seat, value))
   room.timer = setTimeout(
     () => {
       const view = game.view(seat)
@@ -151,6 +161,16 @@ function update(room, cosmetic = false) {
     },
     calling ? 380 : 1600,
   )
+}
+
+function submitCall(room, seat, value) {
+  const game = room.game
+  game.call(seat, value)
+  if (game.phase !== 'play') return
+  const highest = Math.max(...game.calls)
+  const tied = game.calls.filter((call) => call === highest).length > 1
+  const duration = tied ? 4800 : 2600
+  room.bidReveal = { round: game.results.length + 1, duration, endsAt: Date.now() + duration }
 }
 
 function leave(room, player, ws) {
@@ -218,10 +238,11 @@ sockets.on('connection', (ws, request) => {
         game.phase === 'call' &&
         value.round === game.results.length + 1
       ) {
-        game.call(me, value.call)
+        submitCall(room, me, value.call)
       } else if (version !== room.version) {
         throw Error('The table changed. Try again.')
       } else if (type === 'play' && me >= 0) {
+        if (room.bidReveal && room.bidReveal.endsAt > Date.now()) throw Error('Wait for the bids to finish revealing.')
         game.play(me, value)
       } else if (room.host !== player) {
         throw Error('Only the host can do that.')

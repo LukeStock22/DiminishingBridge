@@ -2749,34 +2749,6 @@ dialog:has(#guide) {
   display: none;
 }
 @media (max-width: 680px), (pointer: coarse) and (max-width: 960px) {
-  .stage .hand,
-  .stage.deep .hand,
-  .round-moves + .stage .hand {
-    display: flex;
-    left: 2%;
-    width: 96%;
-    gap: 6px;
-    padding: 48px 8px 6px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    pointer-events: auto;
-    --w: clamp(56px, 18cqw, 76px);
-  }
-  .stage .hand .line {
-    display: contents;
-  }
-  .stage .hand .held,
-  .stage .hand .held:enabled:hover:not([aria-pressed='true']) {
-    position: relative;
-    left: auto;
-    flex: 0 0 var(--w);
-    transform: none;
-  }
-  .stage .hand .held[aria-pressed='true'],
-  .stage .hand .held:focus-visible,
-  .stage .hand .held.marked {
-    transform: translateY(-8px);
-  }
   .tap-play,
   .panel-picker {
     display: flex;

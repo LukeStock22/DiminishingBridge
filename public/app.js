@@ -1,4 +1,5 @@
 import { openDaily } from './daily-game.js'
+import { bidReveal } from './bid-reveal.js'
 import { openOpportunities } from './hand-opportunities.js'
 import { openGuide } from './guide.js'
 import { tableMotion } from './motion.js'
@@ -138,7 +139,7 @@ const player = (i) => data.players[view.active[i]]
 const playerName = (i) => escape(player(i).name)
 const selfName = (i) => (view.active[i] === data.seat ? 'You' : playerName(i))
 const title = (v) => (v.round > v.rounds ? 'Playoff ' + (v.round - v.rounds) : 'Round ' + v.round)
-const isTurn = () => review < 0 && view.phase === 'play' && view.turn === view.me
+const isTurn = () => review < 0 && !data.bidReveal && view.phase === 'play' && view.turn === view.me
 const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
 
 function tableInfo() {
@@ -348,7 +349,7 @@ function board() {
 function refreshCoach() {
   if (!$('#coach')) return
   const tapHint = smallScreen.matches && preview !== undefined && isTurn() && $('.tap-play span')
-  if (tapHint) tapHint.textContent = 'Tap board or Play to confirm'
+  if (tapHint) tapHint.textContent = 'Tap card again or board to play'
   if (review < 0 && data.players[data.seat].analysis === false) {
     stopCoach()
     $('#coach').innerHTML =
@@ -363,7 +364,7 @@ function refreshCoach() {
       choice,
       review: review >= 0,
       onEstimate: (win, exact) => {
-        if (tapHint) tapHint.textContent = 'Tap board to play · Win ' + win + ' · Exact ' + exact
+        if (tapHint) tapHint.textContent = 'Tap again to play · Win ' + win + ' · Exact ' + exact
       },
       onGrade: (stats, action) => updateGrade(review, stats, action),
     },
@@ -423,8 +424,9 @@ function render() {
     <section class="stage ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''}">
       <div class="felt"></div>
       ${finished ? results() : seats() + center() + hand()}
+      ${!nav && data.bidReveal && view.phase === 'play' ? bidReveal(view, data.players, data.seat, escape, data.bidReveal) : ''}
     </section>
-    ${isTurn() ? '<div class="tap-play"><span>Swipe for cards · Tap to select</span><button class="gold" data-do="confirm-play" disabled>Play card</button></div>' : ''}
+    ${isTurn() ? '<div class="tap-play"><span>Tap a card to select</span><button class="gold" data-do="confirm-play" disabled>Play card</button></div>' : ''}
     <div class="footer">
       ${
         reviewingPlay
@@ -652,10 +654,23 @@ function showHistory() {
   }
   dialog('Trick history', tricks.join('') || '<p>Completed tricks will appear here, in play order.</p>')
 }
-const rules = `<h3>Call your tricks</h3><p>Split a shuffled 52-card deck equally among 2–10 players. Set leftover cards aside unseen. A trick is one card from each player. Predict exactly how many tricks you’ll win, including zero. Calls stay hidden until everyone locks in.</p>
-<h3>Follow suit</h3><p>The highest caller leads. A random draw breaks ties. Play clockwise, following the first card’s suit if you can. Otherwise play any card. Highest spade wins, or highest card of the led suit if no spades appear. Aces are high. The winner leads next.</p>
-<h3>Score and deal again</h3><p>Earn one point per trick plus 10 for an exact call. Shuffle the full deck and deal one fewer card each round down to one. Highest total wins. Tied leaders play one-card rounds until one wins.</p>
-<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. On a phone, tap a card to select it, then tap the middle of the board or press Play to confirm. Tap the selected card again to deselect it. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All hands adds the actual remaining cards and dead cards. Both views ignore CPU settings and give every seat equal skill in later rounds. Select a name in the scoreboard to see when they win tricks and play spades.</p>`
+const rules = `<h3>Goal</h3>
+<p>Have the most points when the game ends. You earn points by winning tricks and by accurately predicting how many you will win.</p>
+<h3>Cards and rounds</h3>
+<p>A standard deck has 52 cards. Its four suits are diamonds ♦, clubs ♣, hearts ♥ and spades ♠. In each suit, 2 is lowest, then 3 through 10, Jack, Queen, King and Ace is highest. Spades are trump, a special suit that can beat the other suits.</p>
+<p>Each round everyone receives the same number of cards. The first round deals as many as fit evenly among 2–10 players. Unused cards stay out of play. Each later round deals one fewer card, down to one card each.</p>
+<h3>Make a bid</h3>
+<p>Look at your hand and predict how many tricks you will win this round. You may bid zero. Bids are hidden until everyone has locked one in. The highest bidder leads the first trick. If the highest bid is tied, the game randomly chooses a leader among those players.</p>
+<h3>Play a trick</h3>
+<ol><li>The leader plays one card. Its suit is the suit led.</li>
+<li>Play continues clockwise. Each other player plays one card. If you have a card in the suit led, you must play one. Otherwise, you may play any card.</li>
+<li>If any spades were played, the highest spade wins. Otherwise, the highest card in the suit led wins. Cards from other suits cannot win the trick.</li>
+<li>The winner takes the trick and leads the next one. Continue until every card has been played.</li></ol>
+<h3>Score and win</h3>
+<p>Earn one point for each trick won, plus 10 points if your trick total exactly matches your bid. For example, bid 2 and win 2 for 12 points. Bid 0 and win 0 for 10 points. Bid 2 and win 3 for 3 points.</p>
+<p>After the one-card round, the highest total wins. If players tie for the lead, only those players play one-card playoff rounds until one player leads.</p>
+<h3>Using the coach</h3>
+<p>The coach estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Compare for more detail. The coach is an estimate, so you can make a good decision and still miss your bid.</p>`
 
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-do]')
@@ -745,15 +760,16 @@ document.addEventListener('click', async (event) => {
       return
     case 'play':
       if (smallScreen.matches) {
-        preview = value === preview ? undefined : value
+        if (value === preview) return $('.tap-play button')?.click()
+        preview = value
         for (const card of root.querySelectorAll('.held:enabled'))
           card.setAttribute('aria-pressed', String(preview === Number(card.dataset.id)))
         const confirm = $('.tap-play button')
         confirm.disabled = preview === undefined
         confirm.textContent = confirm.disabled ? 'Play card' : 'Play ' + label(preview)
         $('.tap-play span').textContent = confirm.disabled
-          ? 'Swipe for cards · Tap to select'
-          : 'Tap board or Play to confirm'
+          ? 'Tap a card to select'
+          : 'Tap card again or board to play'
         return refreshCoach()
       }
       preview = undefined

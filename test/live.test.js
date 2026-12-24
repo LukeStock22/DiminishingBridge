@@ -7,7 +7,7 @@ import { legal } from '../public/rules.js'
 
 test(
   'private multiplayer, reconnect, hidden calls, full game and review',
-  { timeout: 60000 },
+  { timeout: 120000 },
   async (t) => {
     const server = spawn(process.execPath, ['server.js'], {
       env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
@@ -78,6 +78,10 @@ test(
         continue
       }
       if (v.phase === 'play') {
+        if (host.state.bidReveal) {
+          await waitFor(host, (s) => !s.bidReveal)
+          continue
+        }
         const current = active[v.turn]
         await waitFor(current, (s) => s.version === version)
         const card = legal(current.state.view.hand, v.trick)[0]
@@ -180,3 +184,56 @@ test(
     }
   },
 )
+
+test('tied bids reveal together and play waits for the chosen leader', { timeout: 15000 }, async (t) => {
+  const server = spawn(process.execPath, ['server.js'], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+  })
+  t.after(() => server.kill())
+  const [start] = await once(server.stdout, 'data')
+  const url = 'ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1)
+  async function connect(fields) {
+    const ws = new WebSocket(url)
+    t.after(() => ws.terminate())
+    ws.on('message', (raw) => {
+      const message = JSON.parse(raw)
+      if (message.error) ws.errorMessage = message.error
+      else ws.state = message
+    })
+    await once(ws, 'open')
+    const received = once(ws, 'message')
+    ws.send(JSON.stringify(fields))
+    await received
+    return ws
+  }
+  const host = await connect({ type: 'create', name: 'Host' })
+  const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest' })
+  async function waitFor(ws, predicate) {
+    while (!predicate(ws.state)) await once(ws, 'message')
+  }
+  await waitFor(host, (s) => s.players.length === 2)
+  host.send(JSON.stringify({ type: 'start', version: host.state.version }))
+  await waitFor(host, (s) => s.view?.phase === 'call')
+  await waitFor(guest, (s) => s.view?.phase === 'call')
+  const round = host.state.view.round
+  host.send(JSON.stringify({ type: 'call', value: { round, call: 1 }, version: host.state.version }))
+  await waitFor(guest, (s) => s.view.called[0])
+  assert.equal(guest.state.view.calls[0], null)
+  guest.send(JSON.stringify({ type: 'call', value: { round, call: 1 }, version: guest.state.version }))
+  await waitFor(host, (s) => s.bidReveal)
+  assert.deepEqual(host.state.view.calls, [1, 1])
+  assert.ok([0, 1].includes(host.state.view.turn))
+  assert.equal(host.state.bidReveal.duration, 4800)
+  const current = host.state.view.turn === 0 ? host : guest
+  await waitFor(current, (s) => s.bidReveal)
+  const earlyReply = once(current, 'message')
+  current.send(JSON.stringify({ type: 'play', value: current.state.view.hand[0], version: current.state.version }))
+  await earlyReply
+  assert.match(current.errorMessage, /Wait for the bids/)
+  assert.equal(current.state.view.trick.length, 0)
+  await waitFor(current, (s) => !s.bidReveal)
+  const next = once(current, 'message')
+  current.send(JSON.stringify({ type: 'play', value: current.state.view.hand[0], version: current.state.version }))
+  await next
+  assert.equal(current.state.view.trick.length, 1)
+})
