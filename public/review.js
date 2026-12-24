@@ -34,14 +34,10 @@ export function grade(stats, action) {
 // outcomes are shared across alternatives, never read from the actual game.
 export function reviewer() {
   let key, pool, rng
-  return ({ before, action }, roster) => {
+  return ({ before, action }) => {
     const { known, ...view } = before
-    const levels = view.active.map((i) => roster[i])
-    const next = JSON.stringify([
-      levels,
-      view.size,
-      view.profiles?.map((p, i) => (levels[i] ? null : p)),
-    ])
+    const levels = view.calls.map(() => null)
+    const next = view.size + '-' + levels.length
     if (next !== key) {
       key = next
       pool = []
@@ -52,7 +48,7 @@ export function reviewer() {
     let n = 0
     function score(limit) {
       while (n < limit) {
-        pool[n] ??= futureScores(view.size, levels, rng, view.profiles)
+        pool[n] ??= futureScores(view.size, levels, rng)
         search.add(pool[n++])
         if (search.finished) break
       }

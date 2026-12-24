@@ -143,6 +143,7 @@ export function finish(
     ctx.seat = turn
     const hand = hands[turn]
     const choose = () => {
+      if (policy?.lineup) return neuralPlay(hand, trick, ctx, policy.lineup[turn])
       const profile = policy?.styles[turn]
       const human = profile && !levels[turn]
       const need = calls[turn] - won[turn]

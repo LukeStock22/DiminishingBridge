@@ -85,3 +85,38 @@ test(
     assert.deepEqual(host.state.history[1].before.calls, Array(10).fill(null))
   },
 )
+
+test(
+  'a Mystery bot never sends its underlying profile, even at an open table',
+  { timeout: 20000 },
+  async (t) => {
+    const server = spawn(process.execPath, ['server.js'], {
+      env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+    })
+    t.after(() => server.kill())
+    const [start] = await once(server.stdout, 'data')
+    const ws = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1))
+    t.after(() => ws.terminate())
+    await once(ws, 'open')
+    let version
+    async function send(type, value) {
+      const reply = once(ws, 'message')
+      ws.send(JSON.stringify({ type, value, name: 'Player', open: true, version }))
+      const [raw] = await reply
+      const next = JSON.parse(raw)
+      assert.equal(next.error, undefined)
+      version = next.version
+      return next
+    }
+    await send('create')
+    for (const profile of ['Random', 'Cautious', 'Bold', 'Mystery']) await send('cpu', profile)
+    const game = await send('start')
+    assert.deepEqual(
+      game.players.map((p) => p.level),
+      [undefined, 'Random', 'Cautious', 'Bold', 'Mystery'],
+    )
+    assert.equal(game.view.known.length, 5)
+    for (const player of game.players) assert.ok(!('strategy' in player))
+    assert.ok(game.view.profiles.every((p) => p.rounds === 0 && !('strategy' in p)))
+  },
+)

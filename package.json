@@ -19,7 +19,9 @@
     "calibrate": "node scripts/calibrate.js",
     "calibrate:mixed": "node scripts/calibrate.js 4000 128 --mixed",
     "train:style": "node scripts/train-style.js",
-    "calibrate:confirm": "node scripts/calibrate.js 4000 128 --mixed --confirm"
+    "calibrate:confirm": "node scripts/calibrate.js 4000 128 --mixed --confirm",
+    "train:selfplay": "node scripts/selfplay.js",
+    "calibrate:balanced": "node scripts/calibrate.js 4000 128 --balanced --confirm"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",

@@ -4,3 +4,4 @@ node_modules/
 scripts/candidate.js
 scripts/play-candidate.js
 scripts/style-candidate.js
+experiments/

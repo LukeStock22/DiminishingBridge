@@ -39,7 +39,12 @@ export function renderReview(data, index, escape) {
     const items = moves.filter((m) => !scores.has(m.index))
     worker = new Worker('/review-worker.js', { type: 'module' })
 
-    worker.postMessage({ items, roster: data.players.map((p) => p.level) })
+    worker.postMessage({
+      items: items.map(({ index, move }) => ({
+        index,
+        move: { action: move.action, before: { ...move.before, known: undefined } },
+      })),
+    })
   }
   // Redraw in the current selection even if analysis started on a different move.
   redraw = draw

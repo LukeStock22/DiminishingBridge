@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
 import { Worker } from 'node:worker_threads'
 import { Game } from './game.js'
+import { cpuProfiles, resolveProfile } from './public/opponents.js'
 import { botMove } from './public/model.js'
 
 const fonts = {
@@ -38,7 +39,11 @@ const server = createServer(async (req, res) => {
 const rooms = new Map()
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const cpuNames = ['Atlas', 'Felix', 'Olive', 'Bruno', 'Pip', 'Luna', 'Jasper', 'Otis', 'Nora', 'Oscar']
-const levels = ['Easy', 'Medium', 'Hard']
+const levels = Object.keys(cpuProfiles)
+function startGame(room) {
+  for (const p of room.players) p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
+  room.game = new Game(room.players.length)
+}
 const send = (ws, payload) => ws.send(JSON.stringify(payload))
 function createRoom(open) {
   let code
@@ -76,7 +81,7 @@ botWorker.on('message', ({ id, value, error }) => {
   if (!job || job.room.version !== job.version) return
   if (error) {
     console.warn('CPU search failed, using the strategic policy')
-    const fallback = job.levels.map(() => 'Medium')
+    const fallback = job.view.calls.map(() => 'Medium')
     value = botMove(job.view, fallback)
   }
   job.apply(value)
@@ -109,7 +114,7 @@ function update(room) {
   clearTimeout(room.timer)
   if (!game || !players.some((p) => p.ws)) return
   const active = game.active.map((i) => players[i])
-  const bots = active.map((p) => p.level)
+  const bots = active.map((p) => p.strategy)
   if (game.phase === 'trick') {
     room.timer = setTimeout(() => {
       game.collect()
@@ -126,8 +131,8 @@ function update(room) {
       const view = game.view(seat)
       if (bots[seat] === 'Hard') {
         const id = ++nextJob
-        jobs.set(id, { room, version: room.version, view, levels: bots, apply })
-        botWorker.postMessage({ id, view, levels: bots })
+        jobs.set(id, { room, version: room.version, view, apply })
+        botWorker.postMessage({ id, view })
       } else {
         apply(botMove(view, bots))
         update(room)
@@ -176,7 +181,7 @@ sockets.on('connection', (ws, request) => {
           member = add(next, name, ws)
           if (type === 'practice') {
             for (const level of ['Medium', 'Hard', 'Easy']) add(next, null, null, level)
-            next.game = new Game(4)
+            startGame(next)
           }
         }
         if (room && room !== next) leave(room, player, ws)
@@ -214,9 +219,9 @@ sockets.on('connection', (ws, request) => {
         const [removed] = players.splice(value, 1)
         removed.ws?.close(4002)
       } else if (type === 'replace' && Number.isInteger(value) && players[value] && !players[value].ws) {
-        players[value].level = 'Medium'
+        players[value].level = players[value].strategy = 'Medium'
       } else if (type === 'start' && !game && players.every((p) => p.level || p.ws)) {
-        room.game = new Game(players.length)
+        startGame(room)
       } else if (type === 'next' && game?.phase === 'round') {
         game.nextRound()
       } else if (type === 'rematch' && game?.phase === 'over') {

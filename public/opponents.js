@@ -56,12 +56,11 @@ export function playEvidence(view, levels, styles) {
       const trumping = suit(card) !== suit(before[0].card) && suit(before[0].card) !== 3
       const profile = styles[seat]
       const chance = need === 0 ? profile.push : trumping ? 0.4 + 0.55 * profile.ruff : 0.78
-      const rate = levels[seat] === 'Easy' ? 0.5 + 0.65 * (chance - 0.5) : chance
       const later = history
         .slice(start + i + 1)
         .filter((p) => p.seat === seat)
         .map((p) => p.card)
-      clues.push({ seat, card, before, best, later, prob: beats(card, best) ? rate : 1 - rate })
+      clues.push({ seat, card, before, best, later, prob: beats(card, best) ? chance : 1 - chance })
     }
     end = start
   }
@@ -73,4 +72,54 @@ export function playEvidence(view, levels, styles) {
     }
     return Math.sqrt(likelihood)
   }
+}
+
+// Actual CPU settings are used only to run the table. A Mystery seat draws
+// once when the game starts and keeps its public label for the whole game.
+export const cpuProfiles = {
+  Easy: 'Occasionally takes a random legal move and varies its call.',
+  Medium: 'Uses hand strength to call and plays toward its target.',
+  Hard: 'Searches legal choices for the best chance to win the game.',
+  Cautious: 'Calls one below its hand estimate, then tries to hit that target.',
+  Bold: 'Calls one above its hand estimate, then tries to hit that target.',
+  Random: 'Chooses uniformly among legal calls and legal cards.',
+  Mystery: 'Draws one hidden CPU profile at the start of each game.',
+}
+
+export function resolveProfile(level, random) {
+  if (level !== 'Mystery') return level
+  const choices = Object.keys(cpuProfiles).filter((p) => p !== 'Mystery')
+  return choices[Math.floor(random() * choices.length)]
+}
+
+export function callRecord(profile) {
+  const { rounds, exact, miss } = profile
+  return { under: (rounds - exact - miss) / 2, over: (rounds - exact + miss) / 2, exact, rounds }
+}
+
+export function playerTags(profile) {
+  if (!profile) return []
+  const { under, over, exact, rounds } = callRecord(profile)
+  const tags = []
+  const add = (label, detail) => tags.push({ label, detail })
+  if (rounds >= 3) {
+    if (under - over >= 2 && under * 2 >= rounds)
+      add('Undercalls', `Won more tricks than called in ${under} of ${rounds} rounds.`)
+    if (over - under >= 2 && over * 2 >= rounds)
+      add('Overcalls', `Won fewer tricks than called in ${over} of ${rounds} rounds.`)
+    if (exact >= rounds * 0.75)
+      add('Accurate caller', `Hit the exact call in ${exact} of ${rounds} rounds.`)
+  }
+  const { ruffs, voidPlays, onTarget, overtakes } = profile
+  if (voidPlays >= 5) {
+    if (ruffs >= 0.75 * voidPlays)
+      add('Trumps often', `Played a spade on ${ruffs} of ${voidPlays} off-suit opportunities.`)
+    if (ruffs <= 0.2 * voidPlays)
+      add('Rarely trumps', `Played a spade on ${ruffs} of ${voidPlays} off-suit opportunities.`)
+  }
+  if (onTarget >= 5 && overtakes === 0)
+    add('Stays low', `Never overtook the winning card in ${onTarget} replies while on target.`)
+  if (onTarget >= 5 && overtakes >= onTarget / 2)
+    add('Overtakes', `Took the lead on ${overtakes} of ${onTarget} replies while on target.`)
+  return tags
 }

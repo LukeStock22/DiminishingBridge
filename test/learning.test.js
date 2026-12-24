@@ -72,7 +72,7 @@ test('tree learning is separate from evaluation and unseen hands cannot influenc
   assert.equal(stats.trials, 512)
   assert.equal(stats.tree.trained, 4096)
   assert.ok(stats.tree.revisits > 0)
-  assert.ok(stats.rows.every((r) => Math.abs(r.neutral.reduce((a, b) => a + b, 0) - 1) < 1e-10))
+  assert.ok(stats.rows.every((r) => Math.abs(r.lead.reduce((a, b) => a + b, 0) - 1) < 1e-10))
   assert.ok(stats.playedGap.margin >= 0)
 })
 

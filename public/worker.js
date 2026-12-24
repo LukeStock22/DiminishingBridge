@@ -28,8 +28,8 @@ function refine() {
       const n = job.n++
       const future =
         n < 100000
-          ? (pool[n] ??= futureScores(view.size, levels, rng, view.profiles))
-          : futureScores(view.size, levels, job.extra, view.profiles)
+          ? (pool[n] ??= futureScores(view.size, levels, rng))
+          : futureScores(view.size, levels, job.extra)
       search.add(future)
     }
     if (job.n >= job.next || job.n === job.limit) {
@@ -50,12 +50,13 @@ self.onmessage = ({ data }) => {
   clearTimeout(timer)
   id = data.id
   active = null
-  const { view, levels, open } = data
+  const { view, open } = data
   if (!view) {
     jobs.clear()
     return
   }
-  const key = JSON.stringify([view.size, levels, view.profiles?.map((p, i) => (levels[i] ? null : p))])
+  const levels = view.calls.map(() => null)
+  const key = view.size + '-' + levels.length
   if (key !== poolKey) {
     pool = []
     poolKey = key

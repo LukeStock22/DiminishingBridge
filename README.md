@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3102 npm start` and open [port 3102](http://127.0.0.1:3102). The first visit deals a four-player practice game. **New game** creates a lobby where you can name yourself, invite friends, and add Easy, Medium or Hard CPUs individually. Two players can start immediately. Pick **Join table** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
+Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3103 npm start` and open [port 3103](http://127.0.0.1:3103). The first visit deals a four-player practice game. **New game** creates a lobby where you can name yourself, invite friends, and choose a profile for each CPU. Two players can start immediately. Pick **Join table** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
 
 The default server listens only on this computer. For a trusted local network, start it with `HOST=0.0.0.0 PORT=3000 npm start` and open the computer’s LAN address on the host browser before copying the invite. A link to 127.0.0.1 only works on the host computer.
 
@@ -36,7 +36,11 @@ The switch hides or shows analysis. Use the call stepper or hover a legal card t
 
 In **Game win by choice**, each column is one possible action by the acting player. The player rows divide 100% of game wins, subject to rounding. In **Exact call by choice**, those same rows are each player's chance to match their own bid for the round. Multiple players can succeed. During bidding the model estimates opponents' simultaneous calls independently of your choice. Changing your bid can still change the lead, the way you play and their results.
 
-**How much does skill matter?** compares the modeled result to a sensitivity check. The check rotates the simulated scores of later rounds among seats, keeping the current choice, current round results and scoreboard fixed. That gives every seat the same marginal distribution of future performance over many draws. It is an approximation to equal skill. It does not replay the whole game with identical players. A large difference means the estimate depends heavily on which strategies the simulator assigns to seats.
+**Round lead and game win** separates the chance of leading on cumulative points after this round from the chance of winning the whole game. Tied leaders split the credit. Both views ignore configured CPU profiles. This round uses public observations up to the decision. Each later round draws a fresh deal and uses one common strategy for everyone, with an even draw between formula and learned policies and the original card policy for two seats. This is an equal-skill forecast. It can underestimate an advantage over weaker opponents.
+
+**Public clues** shows confirmed voids and cards left. In Personal, **Unseen cards** separates the known number of cards held by rivals from the number out of play. Hover a rank for its estimated chance of still being in someone's hand. When sampling, **Estimated trump risk** gives the chance that a player is void in a suit and holds at least one spade now. They may still choose to discard. In All hands the card counts are known.
+
+Select a scoreboard name for that seat's history at the displayed position. Calling tags require three completed rounds. **Undercalls** means the player won more than they called in at least half their rounds, with at least two more undercalls than overcalls. **Overcalls** reverses that test. **Accurate caller** requires at least 75% exact. Trump and overtaking tags need five relevant plays. These are descriptions, and some plays may have been forced. Tags update as evidence changes and reset each game.
 
 Switching between Personal and All hands pauses the previous analysis. Returning to a perspective in the same position resumes it, including extended searches. Changing the position, refreshing the page, or turning analysis off clears the two searches.
 
@@ -52,17 +56,20 @@ During bidding, **Can everyone follow suit?** counts all ways to distribute the 
 
 The selected call or card determines the percentages and histogram. Recommendations are ranked separately for game win and round score. **Compare** reports approximate 95% sampling margins and the gap between the top two choices using matched deals. “Close” indicates the paired margin includes zero. Weighted deals reduce effective sample size. Results are exploratory and can change with more samples. The margins do not account for model assumptions, multiple comparisons or continuously checking results. A gap in pp means percentage points.
 
-### CPU levels
+### CPU profiles
 
 - Easy perturbs the formula call by −1, 0 or +1 within bounds. When multiple moves are legal, it chooses uniformly at random 35% of the time and follows Medium otherwise. The random branch can pick the strategic card too.
 - Medium uses the hand-strength formula and the target-aware card policy.
 - Hard ranks choices by game win probability with round score as a tiebreaker. It uses 384 simulations per action for deals above 16 cards, 1,024 for 9–16 and 2,048 otherwise. A separate Node worker keeps search off the WebSocket event loop. Every CPU gets a private view.
+- Cautious and Bold adjust the formula bid by −1 and +1 respectively, bounded by the legal range. Both use Medium card play.
+- Random draws uniformly among legal calls and among legal cards.
+- Mystery draws one of the six other profiles uniformly at game start. It stays fixed for the game. Only the server knows the selection.
 
 ### Training and evidence
 
 The included second-generation bidder trained locally on **1,000,000 seeded deals** across 2–10 players, evaluating **4,715,717 calls**. No user data was used. Each deal tests all legal bids within three of the formula on the same cards and random seed. Training opponents mix Easy, formula and previous-network bids. The network learns the expected difference between round points and the bid, divided by ten. Its 16 hidden units use 30 hand and table features plus five call features. New features include consecutive top cards, exposed honors, potential trump opportunities and whether the full deck is in play. Inference compares only bids in the training range.
 
-The network estimates bids for simulated Hard players and some simulated humans. It also helps weight hidden deals after calls. The coach and Hard search all legal root actions. Simulated Hard continuations use the learned bidding and card policies without recursively invoking Hard. Unmodeled play styles, deliberate denial and bluffing can bias the results.
+The network helps estimate hidden bids and weight hidden deals after calls. Current-round simulations draw each seat's style from a mixture informed by public history. The coach and Hard search all legal root actions. Simulated players use inexpensive policies to finish the round. Unmodeled play styles, deliberate denial and bluffing can bias the results.
 
 The following commands use fixed evaluation seeds separate from training. The bidding benchmarks vary only one seat’s calls. All four seats use the same Medium card policy, the three opponents always use Medium bids, and paired games use the same deals and play out tiebreakers.
 
@@ -74,23 +81,33 @@ To reproduce training, run `npm run train` (up to six CPU workers). The candidat
 
 ### Card play and opponent inference
 
-- `npm run train:play` produces `scripts/play-candidate.js`. The card network learns relative action values from 600,000 pairs on 109,764 simulated deals. Each pair compares a policy move with another legal card under matched continuations. The target is the change in your points less 35% of the change in opponents’ mean points, divided by ten. It uses 32 public and own-hand inputs and 16 hidden units. This is one step of policy improvement with simulated players. Further generations of self-play could change the policy.
+- `npm run train:play` produces `scripts/play-candidate.js`. The card network learns relative action values from 600,000 pairs on 109,764 simulated deals. Each pair compares a policy move with another legal card under matched continuations. The target is the change in your points less 35% of the change in opponents’ mean points, divided by ten. It uses 32 public and own-hand inputs and 16 hidden units. This is one step of policy improvement with simulated players.
 - `node scripts/check-play.js 20000 --candidate` compares the candidate against the Medium play policy. `npm run validate:play` runs the same test using `public/play-weights.js`. For each seat count, the focal seat uses identical learned bids and the others play Medium. Across 20,000 four-seat deals of two or more cards, the new policy made 66.725% of calls versus 60.32% and earned 0.574 ± 0.061 more round points. In heads-up games the rival gained more points than the focal player, so heads-up rollouts keep the original card policy. Live Easy and Medium are unchanged.
-- `npm run train:style` generates `scripts/style-candidate.js` from 106,500 paired deals at 3–10 seats. The active table in `public/style-weights.js` estimates how much a public bid and its success favor one simulated style over another for the given deal size and player count. A human starts at an even mix. Damped log likelihoods update the mixture after each round. The model separately tracks overcalls, undercalls, overtaking while on target and trumping while void. It uses smoothed estimates because public observations can include forced plays. Profiles last one game and follow seats into playoffs. No hidden cards or future moves enter a profile.
+- `npm run train:style` generates `scripts/style-candidate.js` from 106,500 paired deals at 3–10 seats. The active table in `public/style-weights.js` estimates how much a public bid and its success favor one simulated style over another for the given deal size and player count. Every seat starts at an even mix. Damped log likelihoods update the mixture after each round. The model separately tracks overcalls, undercalls, overtaking while on target and trumping while void. It uses smoothed estimates because public observations can include forced plays. Profiles last one game and follow seats into playoffs. No hidden cards or future moves enter a profile.
 - The hidden-hand sampler still enforces voids and available card counts. It now also reconstructs recent choices for each proposed deal and softly discounts unlikely wins or ducks when alternatives existed. With three to six cards left in unsolved Personal play, bounded information-set search explores up to two later decisions by the acting player. The tree keys on the chosen play and subsequent observable cards. It uses a balance of exploration and estimated return for up to 4,096 nodes. A warmup of 1,024 sampled layouts in the coach or up to 512 for Hard trains the follow-ups before separate evaluation trials. Sparse branches fall back to the rollout policy. This is a limited lookahead. It cannot prove optimality.
+
+### Iterative card self-play
+
+Run `npm run train:selfplay` to train 12 generations locally. The optional arguments are generations, comparison pairs per generation, evaluation deals per generation and seed. Defaults are `12 600000 40000 31957773`. A short smoke test is `npm run train:selfplay -- 2 2048 256 297321`. Rerunning with the same seed and sample counts resumes from completed generations under `experiments/`. Use a new seed when the training code or starting weights change. Avoid concurrent writers to the same run.
+
+Each network starts from its immediate parent. Seats draw the parent 75% of the time and a random archived network otherwise. Training explores a random legal move 8% of the time when alternatives exist. Matched action comparisons keep the lineup fixed and use the same round objective as train:play. This experiment covers 3–10 seats and rounds of at least two cards.
+
+Each generation plays fresh paired deals against the experiment's current champion. Only one seat changes, with the same opponents, calls and opening leader. The primary metric is that seat’s points minus mean rival points. A challenger advances when its average gain exceeds its approximate 95% paired margin, its own average points do not drop, and no seat count loses by more than its margin. This is a screening test across repeated comparisons. The selected model stays in the experiment directory. Live weights remain unchanged.
+
+Check an experimental model over complete four-player games with `node scripts/check-selfplay.js experiments/selfplay-31957773-600000-40000/generation-2.json 10000 14288817`. It changes one seat’s card policy, keeps the active learned bidder and three active card networks fixed, and plays through one-card playoffs. With the command above, generation two won 3,062 of 10,000 games versus 2,484 for the starting network, a paired gain of 5.78 ± 0.90 percentage points (approximate 95% margin). This measures card play against one fixed field. It does not measure coach calibration or the strength of Hard search. Reserve fresh seeds for confirmation.
 
 ### Calibration and review
 
-`npm run calibrate` evaluates a formula player, alternately identified as Medium or as an unknown human. `npm run calibrate:mixed` alternates the formula and neural styles behind the human label. `npm run calibrate:confirm` uses a separate confirmation seed. Each samples one decision per complete 3–6 player game, uses 128 forecast trials and independent game randomness, and plays through tiebreaks. Reports include ten reliability bins with Wilson intervals, Brier score, clipped log loss and expected calibration error (ECE). The default opponents are Medium and Easy. `node scripts/calibrate.js 100 128 --hard` adds an actual Hard opponent and is considerably slower.
+`npm run calibrate:balanced` uses all Medium seats. `npm run calibrate:confirm` alternates the focal seat between formula and learned play against Medium and Easy opponents. Both use the same confirmation seeds. Each samples one decision per complete 3–6 player game, uses 128 forecast trials with independent randomness and plays through tiebreaks. Reports include ten reliability bins with Wilson intervals, Brier score, clipped log loss and expected calibration error (ECE). `npm run calibrate:mixed` uses separate seeds. `node scripts/calibrate.js 100 128 --hard` adds a Hard opponent and is considerably slower.
 
-| Confirmation run | Mean forecast | Observed | Brier | ECE |
+| Forecast across 4,000 games per table mix | Mean forecast | Observed | Brier | ECE |
 | --- | ---: | ---: | ---: | ---: |
-| Win, 4,000 games | 46.77% | 47.43% | 0.1458 | 1.64 pp |
-| Exact call, 4,000 games | 60.75% | 61.63% | 0.1463 | 1.68 pp |
-| Win, neural style | 59.69% | 65.85% | 0.1516 | 6.23 pp |
-| Win, formula style | 33.86% | 29.00% | 0.1401 | 5.26 pp |
+| Win, balanced | 24.30% | 23.18% | 0.1240 | 2.43 pp |
+| Exact call, balanced | 50.99% | 51.43% | 0.1605 | 1.30 pp |
+| Win, mixed | 37.15% | 47.43% | 0.1684 | 10.33 pp |
+| Exact call, mixed | 60.07% | 61.63% | 0.1475 | 2.07 pp |
 
-The aggregate hides errors in opposite directions for different skill levels. These results validate a synthetic population only. They do not establish accuracy against real people or the full Hard search. Recheck on fresh seeds after tuning.
+Against the mixed field the forecast substantially underestimates the focal seat's wins. Equal future skill deliberately omits persistent skill differences. More simulation trials alone cannot correct that assumption. These benchmarks cover simulated players only. Human games need separate calibration.
 
 After the game, **Review game** analyzes the selected player's decisions with only information available at the time. Choose another player, a timeline bar or a missed opportunity to replay a position. The overview runs 256 trials per move, extending apparent losses of at least 2.5 percentage points to 1,024. Deeper Personal results for the selected decision replace earlier grades. **All hands** stays separate from the overview. The top estimate is labeled Top choice. Other choices within the approximate paired sampling margin are Close. Larger losses are Inaccuracy below four percentage points, Mistake from four to under ten, or Blunder at ten or more. These are display thresholds. Forced moves are excluded from averages. The bar height is estimated win probability conditional on the chosen action. Changes between adjacent bars can reflect cards and opponents' decisions too.
 

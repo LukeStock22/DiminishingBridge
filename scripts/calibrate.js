@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 const games = Number(process.argv[2] ?? 4000)
 const trials = Number(process.argv[3] ?? 128)
 const hard = process.argv.includes('--hard')
+const balanced = process.argv.includes('--balanced')
 const confirm = process.argv.includes('--confirm')
 const mixed = process.argv.includes('--mixed')
 assert(Number.isSafeInteger(games) && games >= 10 && Number.isSafeInteger(trials) && trials >= 16)
@@ -20,11 +21,12 @@ for (let i = 0; i < games; i++) {
     simulation = seeded((confirm ? 4492123 : mixed ? 571289 : 3250112) + Math.imul(i, 532033))
   const count = 3 + (i % 4)
   const game = new Game(count, actual)
-  const roster = game.active.map((j) => (j === 1 && hard ? 'Hard' : j % 3 === 2 ? 'Easy' : 'Medium'))
+  const roster = game.active.map((j) =>
+    j === 1 && hard ? 'Hard' : !balanced && j % 3 === 2 ? 'Easy' : 'Medium',
+  )
   const size = 1 + Math.floor(actual() * game.rounds)
   const atCall = !!(i & 4)
   const target = atCall ? 0 : Math.floor(actual() * size)
-  const proxy = mixed || !!(i & 8)
   const strong = mixed && !!(i & 8)
   let row
   while (game.phase !== 'over') {
@@ -65,22 +67,19 @@ for (let i = 0; i < games; i++) {
       calling === atCall &&
       view.played.length === target * count
     ) {
-      if (proxy) levels[0] = null
       const search = createSearch(view, levels, simulation, action)
       if (search.warmup) for (let t = 0; t < 512; t++) search.warmup()
       for (let t = 0; t < trials; t++) {
-        search.add(futureScores(size, levels, simulation, view.profiles))
+        search.add(futureScores(size, levels, simulation))
         if (search.finished) break
       }
       const result = search.results().rows[0]
       row = {
         count,
         atCall,
-        proxy,
         strong,
         size,
         win: result.win,
-        neutral: result.neutral[0],
         exact: result.exact,
       }
     }
@@ -132,19 +131,15 @@ function measure(set, key, bins = false) {
     ece: groups.reduce((s, g) => s + Math.abs(g.sum - g.hits), 0) / n,
   }
 }
-console.log({ games, trials, hard, mixed })
-for (const key of ['win', 'exact', 'neutral']) {
-  console.log(key, measure(rows, key, key !== 'neutral'))
+console.log({ games, trials, hard, mixed, balanced })
+for (const key of ['win', 'exact']) {
+  console.log(key, measure(rows, key, true))
   const slices = {
     bidding: (r) => r.atCall,
     play: (r) => !r.atCall,
-    knownCPU: (r) => !r.proxy,
-    humanProxy: (r) => r.proxy,
     late: (r) => r.size <= 3,
   }
   if (mixed) {
-    delete slices.knownCPU
-    delete slices.humanProxy
     slices.learned = (r) => r.strong
     slices.formula = (r) => !r.strong
   }

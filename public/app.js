@@ -1,3 +1,4 @@
+import { callRecord, cpuProfiles, playerTags } from './opponents.js'
 import { renderReview, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { file, label, legal, suit, winner } from './rules.js'
@@ -286,9 +287,10 @@ function board() {
     <tbody>${current
       .map((i) => {
         const p = player(i)
+        const tag = playerTags(view.profiles?.[i])[0]
         return `<tr class="${i === view.me ? 'mine' : ''}">
-      <td><div class="identity">${avatar(p)}<div><strong>${selfName(i)}</strong>
-      <small>${p.level ? p.level + ' CPU' : !p.online ? 'Offline' : i === view.me ? 'Human' : 'Online'}</small></div></div></td>
+      <td><button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${i === view.me && review < 0 ? 'your' : selfName(i)} profile">${avatar(p)}<span><strong>${selfName(i)}</strong>
+      ${tag ? `<small class="tendency" title="${tag.detail}">${tag.label}</small>` : `<small>${p.level ? p.level + ' CPU' : !p.online ? 'Offline' : i === view.me ? 'Human' : 'Online'}</small>`}</span></button></td>
       <td>${calls[i] ?? (called[i] ? icon('lock') : '–')}</td>
       <td>${phase === 'call' ? '–' : won[i]}</td><td>${scores[i]}</td></tr>`
       })
@@ -297,12 +299,10 @@ function board() {
 
 function refreshCoach() {
   if (!$('#coach')) return
-  const levels = view.active.map((_, i) => player(i).level)
   const choice = review >= 0 ? data.history[review].action : view.phase === 'call' ? bid : preview
   $('#coach').innerHTML = coachPanel(
     {
       view,
-      levels,
       choice,
       review: review >= 0,
       onGrade: (stats, action) => updateGrade(review, stats, action),
@@ -370,8 +370,11 @@ function lobby() {
     ${
       host
         ? `<div class="addcpu"><select id="difficulty" aria-label="CPU difficulty">
-    ${['Easy', 'Medium', 'Hard'].map((level) => `<option ${level === 'Medium' ? 'selected' : ''}>${level}</option>`).join('')}
+    ${Object.keys(cpuProfiles)
+      .map((level) => `<option ${level === 'Medium' ? 'selected' : ''}>${level}</option>`)
+      .join('')}
     </select><button class="outline" data-do="cpu" ${players.length === 10 ? 'disabled' : ''}>${icon('plus')}Add CPU</button></div>
+    <p class="profile-hint" id="profile-hint">${cpuProfiles.Medium}</p>
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
@@ -450,8 +453,44 @@ function showJoin(code = '') {
     root.innerHTML = '<p class="loading">Enter a name to join, or <a href="/">play against CPUs</a>.</p>'
   roomForm(code)
 }
+function showProfile(i) {
+  const info = view.profiles?.[i]
+  if (!info) return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
+  const { under, over, exact, rounds } = callRecord(info)
+  const tags = playerTags(info)
+  const rows = data.results.slice(0, rounds).flatMap((result, j) => {
+    const seat = result.active.indexOf(view.active[i])
+    if (seat < 0) return []
+    const call = result.calls[seat],
+      won = result.won[seat]
+    return [
+      `<tr><td>${j + 1}</td><td>${call}</td><td>${won}</td><td>${call === won ? 'Exact' : won > call ? 'Undercall' : 'Overcall'}</td></tr>`,
+    ]
+  })
+  dialog(
+    selfName(i) + ' · Player history',
+    `<p>Based on this game through the selected position.</p>
+ <div class="risk">${[
+   ['Undercalls', under],
+   ['Exact', exact],
+   ['Overcalls', over],
+ ]
+   .map(([name, n]) => `<div>${name}<b>${n}</b></div>`)
+   .join('')}</div>
+ <div class="points-breakdown">${rounds} completed ${rounds === 1 ? 'round' : 'rounds'}</div>
+ <h3>Observed patterns</h3>
+ ${tags.map((t) => `<p><b class="tendency">${t.label}</b> · ${t.detail}</p>`).join('') || '<p>No clear pattern yet. Calling tags need at least three rounds. Play tags need at least five opportunities.</p>'}
+ <p>Played a spade when void in a plain suit · ${info.ruffs}/${info.voidPlays}<br>Overtook while on target · ${info.overtakes}/${info.onTarget}</p>
+ ${rows.length ? `<table><thead><tr><th>Round</th><th>Call</th><th>Won</th><th>Result</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
+ <p>These patterns can change as you play. Some cards may have been forced.</p>`,
+  )
+}
 function showScores() {
-  const { results, players, scores } = data
+  const { players } = data
+  const results = review < 0 ? data.results : data.results.slice(0, view.round - 1)
+  const scores = players.map((_, i) =>
+    results.reduce((total, r) => total + (r.earned[r.active.indexOf(i)] ?? 0), 0),
+  )
   dialog(
     'Scoreboard',
     `<div class="scroll"><table><thead><tr><th>Round</th>${players.map((p) => '<th>' + escape(p.name) + '</th>').join('')}</tr></thead><tbody>
@@ -477,7 +516,7 @@ function showHistory() {
 const rules = `<h3>Call your tricks</h3><p>Split a shuffled 52-card deck equally among 2–10 players. Set leftover cards aside unseen. A trick is one card from each player. Predict exactly how many tricks you’ll win, including zero. Calls stay hidden until everyone locks in.</p>
 <h3>Follow suit</h3><p>The highest caller leads. A random draw breaks ties. Play clockwise, following the first card’s suit if you can. Otherwise play any card. Highest spade wins, or highest card of the led suit if no spades appear. Aces are high. The winner leads next.</p>
 <h3>Score and deal again</h3><p>Earn one point per trick plus 10 for an exact call. Shuffle the full deck and deal one fewer card each round down to one. Highest total wins. Tied leaders play one-card rounds until one wins.</p>
-<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All-hands mode also knows opponents’ cards and which cards are out.</p>`
+<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All hands adds the actual remaining cards and dead cards. Both views ignore CPU settings and give every seat equal skill in later rounds. Select a name in the scoreboard to see patterns from public play.</p>`
 
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-do]')
@@ -537,6 +576,8 @@ document.addEventListener('click', async (event) => {
         'Decision analysis',
         '<div id="comparison">' + comparison(view.active.map((_, i) => selfName(i))) + '</div>',
       )
+    case 'profile':
+      return showProfile(value)
     case 'scores':
       return showScores()
     case 'history':
@@ -562,6 +603,7 @@ document.addEventListener('click', async (event) => {
   render()
 })
 document.addEventListener('change', (event) => {
+  if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
   if (event.target.id === 'review-player') {
     review = data.history.findIndex(({ before: v }) => v.active[v.me] === Number(event.target.value))
     render()

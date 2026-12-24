@@ -114,59 +114,49 @@ export function sampler(view) {
   }
 }
 
-function expectedCall(hand, level, count) {
-  return level === 'Easy' || level === 'Medium' ? estimateCall(hand, count) : learnedCall(hand, count)
+function policyFor(styles, random) {
+  return { styles, strong: styles.map((p) => random() < p.strong) }
 }
-
-function policyFor(levels, styles, random) {
-  return { styles, strong: levels.map((level, i) => !level && random() < styles[i].strong) }
-}
-export function predictCalls(hands, levels, random, me = -1, policy) {
+function predictCalls(hands, random, me, policy) {
   return hands.map((hand, i) => {
     if (i === me) return null
-    if (!levels[i] && policy) {
-      const shift = policy.styles[i].shift
-      const bid = policy.strong[i] ? learnedCall(hand, hands.length) : estimateCall(hand, hands.length)
-      return Math.min(
-        hand.length,
-        Math.max(0, bid + (random() < Math.abs(shift) ? Math.sign(shift) : 0)),
-      )
-    }
-    const call = expectedCall(hand, levels[i], hands.length)
-    return levels[i] === 'Easy'
-      ? Math.min(hand.length, Math.max(0, call + Math.floor(random() * 3) - 1))
-      : call
+    const shift = policy.styles[i].shift
+    const bid = policy.strong[i] ? learnedCall(hand, hands.length) : estimateCall(hand, hands.length)
+    return Math.min(hand.length, Math.max(0, bid + (random() < Math.abs(shift) ? Math.sign(shift) : 0)))
   })
 }
 
 // Calls are soft evidence about the original hand. Keep support for off-model
 // bids and avoid collapsing the effective sample size at large tables.
-export function bidWeight(hands, playedBy, calls, levels, me, styles) {
+export function bidWeight(hands, playedBy, calls, seats, me, styles) {
   let penalty = 0
   for (let i = 0; i < hands.length; i++) {
     if (i === me || calls[i] === null) continue
     const hand = hands[i].concat(playedBy[i])
-    let predicted = expectedCall(hand, levels[i], hands.length)
-    if (!levels[i] && styles) {
+    let predicted = learnedCall(hand, hands.length)
+    if (styles) {
       const profile = styles[i]
       predicted =
         profile.strong * predicted +
         (1 - profile.strong) * estimateCall(hand, hands.length) +
         profile.shift
     }
-    const noise = levels[i] === 'Medium' ? 0.7 : levels[i] === 'Easy' ? 1.15 : 1.5
+    const noise = 1.5
     penalty += Math.log1p(((calls[i] - predicted) / noise) ** 2)
   }
   return Math.exp(-penalty / Math.max(1, (hands.length - 1) / 4))
 }
 
-export function futureScores(size, levels, random, profiles) {
-  const styles = levels.map((_, i) => style(profiles?.[i]))
-  const policy = policyFor(levels, styles, random)
+// Apply one common policy to every seat in each new round. No roster
+// identities, observed tendencies or actual future outcomes cross this boundary.
+export function futureScores(size, seats, random) {
+  const levels = Array(seats.length).fill(null)
+  const styles = levels.map(() => style())
   const scores = levels.map(() => 0)
   for (let n = size - 1; n > 0; n--) {
     const hands = deal(levels.length, n, random)
-    const calls = predictCalls(hands, levels, random, -1, policy)
+    const policy = { styles, strong: Array(levels.length).fill(random() < 0.5) }
+    const calls = predictCalls(hands, random, -1, policy)
     const won = finish(
       hands,
       calls,
@@ -188,7 +178,9 @@ export function futureScores(size, levels, random, profiles) {
 
 // Incremental, paired Monte Carlo. Candidates share deals, sampled future
 // scores, and random seeds. Never show a simulated actor the other hands.
-export function createSearch(view, levels, random = Math.random, onlyAction) {
+export function createSearch(view, seats, random = Math.random, onlyAction) {
+  // This round may use public history, never the actual policy behind a seat.
+  const levels = Array(seats.length).fill(null)
   const { me, size, trick, phase, turn } = view
   const calling = phase === 'call'
   const actions =
@@ -204,7 +196,7 @@ export function createSearch(view, levels, random = Math.random, onlyAction) {
     action,
     score: 0,
     scoreSq: 0,
-    neutral: levels.map(() => 0),
+    lead: levels.map(() => 0),
     equity: levels.map(() => 0),
     hits: levels.map(() => 0),
     distribution: Array(size + 1).fill(0),
@@ -223,6 +215,25 @@ export function createSearch(view, levels, random = Math.random, onlyAction) {
   for (const { seat, card } of history) playedBy[seat].push(card)
   const observed = observations(levels.length, history)
   const styles = levels.map((_, i) => style(view.profiles?.[i]))
+  const holdings = levels.map(() => ({ spades: 0, noTrump: 0, ruff: [0, 0, 0] }))
+  const unseen = deck.filter((c) => !observed.seen[c] && !view.hand.includes(c))
+  const owners = new Float64Array(52)
+  function track(hands, weight) {
+    for (let seat = 0; seat < hands.length; seat++) {
+      if (seat === me) continue
+      let mask = 0,
+        trumps = 0
+      for (const c of hands[seat]) {
+        mask |= 1 << suit(c)
+        if (suit(c) === 3) trumps++
+        owners[c] += weight
+      }
+      const h = holdings[seat]
+      h.spades += weight * trumps
+      if (!trumps) h.noTrump += weight
+      else for (let s = 0; s < 3; s++) if (!(mask & (1 << s))) h.ruff[s] += weight
+    }
+  }
   const evidence = calling || view.known || solved ? null : playEvidence(view, levels, styles)
   const tree =
     !calling && !view.known && !solved && me === turn && view.hand.length >= 3 && view.hand.length <= 6
@@ -237,8 +248,8 @@ export function createSearch(view, levels, random = Math.random, onlyAction) {
   function add(future, train = false) {
     if (future) hasFuture = true
     const hands = sample?.(random)
-    const policy = policyFor(levels, styles, random)
-    const calls = calling ? predictCalls(hands, levels, random, me, policy) : view.calls
+    const policy = policyFor(styles, random)
+    const calls = calling ? predictCalls(hands, random, me, policy) : view.calls
     const weight =
       solved || calling || view.known
         ? 1
@@ -246,6 +257,7 @@ export function createSearch(view, levels, random = Math.random, onlyAction) {
           evidence(hands)
     if (train) trained++
     else {
+      if (hands) track(hands, weight)
       total += weight
       squared += weight * weight
       trials++
@@ -303,14 +315,11 @@ export function createSearch(view, levels, random = Math.random, onlyAction) {
         policy.path.update(share + 0.1 * (earned / 10) + 0.2 * Math.tanh((scores[me] - rival) / 10))
         continue
       }
-      // Rotate the same future scores between seats to isolate the effect of
-      // skill assumptions without changing the current deal or scoreboard.
-      if (future) {
-        const neutral = scores.map((s, i) => s - future[i] + future[(i + trials) % levels.length])
-        const top = Math.max(...neutral),
-          part = weight / neutral.filter((s) => s === top).length
-        for (let i = 0; i < levels.length; i++) if (neutral[i] === top) row.neutral[i] += part
-      }
+      // End-of-round standings, with tied leaders sharing the lead.
+      const standing = scores.map((s, i) => s - (future?.[i] ?? 0))
+      const top = Math.max(...standing),
+        part = weight / standing.filter((s) => s === top).length
+      for (let i = 0; i < levels.length; i++) if (standing[i] === top) row.lead[i] += part
       row.score += weight * earned
       row.scoreSq += weight * earned * earned
       row.distribution[won[me]] += weight
@@ -353,7 +362,7 @@ export function createSearch(view, levels, random = Math.random, onlyAction) {
         win,
         exact,
         equity,
-        neutral: hasFuture ? average(r.neutral) : equity,
+        lead: average(r.lead),
         hits,
         distribution: average(r.distribution),
         cards: line
@@ -397,6 +406,14 @@ export function createSearch(view, levels, random = Math.random, onlyAction) {
       rows,
       tree: tree && { ...tree.stats(), trained },
       coverage,
+      holdings: solved
+        ? null
+        : holdings.map((h, i) =>
+            i === me
+              ? null
+              : { spades: h.spades / total, noTrump: h.noTrump / total, ruff: average(h.ruff) },
+          ),
+      unseen: unseen.map((card) => ({ card, inPlay: solved ? null : owners[card] / total })),
       trials,
       effective,
       leaves: solved?.leaves,
@@ -429,7 +446,7 @@ export function hardDecision(view, levels, random = Math.random, budget, futures
   const trials = budget ?? (view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048)
   if (search.warmup) for (let i = 0; i < Math.min(trials, 512); i++) search.warmup()
   for (let t = 0; t < trials; t++) {
-    futures[t] ??= futureScores(view.size, levels, random, view.profiles)
+    futures[t] ??= futureScores(view.size, levels, random)
     search.add(futures[t])
     if (search.finished) break
   }
@@ -439,9 +456,16 @@ export function hardDecision(view, levels, random = Math.random, budget, futures
 export function botMove(view, levels, random = Math.random) {
   const { me, hand, calls, trick, won } = view
   const level = levels[me]
+  if (level === 'Random') {
+    if (view.phase === 'call') return Math.floor(random() * (view.size + 1))
+    const choices = legal(hand, trick)
+    return choices[Math.floor(random() * choices.length)]
+  }
   if (level === 'Hard') return hardDecision(view, levels, random)
   if (view.phase === 'call') {
     const prediction = estimateCall(hand, levels.length)
+    if (level === 'Cautious') return Math.max(0, prediction - 1)
+    if (level === 'Bold') return Math.min(view.size, prediction + 1)
     return level === 'Easy'
       ? Math.max(0, Math.min(view.size, prediction + Math.floor(random() * 3) - 1))
       : prediction

@@ -1614,3 +1614,54 @@ dialog:has(#comparison) {
 .timeline i {
   left: 0;
 }
+.player-link {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 500;
+}
+.player-link:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.player-link strong {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.player-link > span {
+  min-width: 0;
+}
+.tendency,
+.identity .tendency {
+  color: var(--mint);
+  font-weight: 700;
+  font-size: 11px;
+}
+.identity .tendency {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#comparison .suit-track {
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  max-width: 195px;
+}
+#comparison .suit-track span {
+  display: inline-block;
+  padding: 1px 2px;
+}
+.lobby .profile-hint {
+  font-size: 13px;
+  margin-top: 8px;
+  min-height: 42px;
+}
+.addcpu select {
+  min-width: 0;
+}

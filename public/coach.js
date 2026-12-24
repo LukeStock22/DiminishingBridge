@@ -1,3 +1,4 @@
+import { tableEvidence } from './insights.js'
 import { intent } from './strategy.js'
 import { deck, label, suit, winner } from './rules.js'
 import { icon } from './icons.js'
@@ -57,7 +58,7 @@ function bestPoints(rows) {
 export function coachPanel(context, onUpdate) {
   state = context
   refresh = onUpdate
-  const { view, levels, review, choice } = state
+  const { view, review, choice } = state
   const { phase, me, known } = view
   const full = open && !!known
   const header = `<div class="paneltitle"><h2>${icon('activity')}${review ? 'Move analysis' : 'Live analysis'}</h2>
@@ -84,7 +85,6 @@ export function coachPanel(context, onUpdate) {
     view.played,
     view.scores,
     view.calls,
-    levels,
     phase,
     full && known,
     review ? choice : null,
@@ -93,7 +93,12 @@ export function coachPanel(context, onUpdate) {
     inspected = undefined
     key = nextKey
     prediction = null
-    worker.postMessage({ view, levels, open: full, id: ++id, played: review ? choice : undefined })
+    worker.postMessage({
+      view: full ? view : { ...view, known: undefined },
+      open: full,
+      id: ++id,
+      played: review ? choice : undefined,
+    })
   }
   const scope = known
     ? `<div class="tabs"><button title="Your cards and public clues" data-do="scope" ${full ? '' : 'disabled'}>Personal</button><button title="Every remaining hand and all out-of-play cards" data-do="scope" ${full ? 'disabled' : ''}>All hands</button></div>`
@@ -213,7 +218,7 @@ export function comparison(names) {
   const spacing = selected.winError ? ' ± ' + (100 * selected.winError).toFixed(2) + ' pp' : ''
   const metrics = leaves
     ? `Searched ${leaves.toLocaleString()} legal continuations. ${selected.method === 'forced' ? 'Every reply to this choice leads to the same round totals.' : 'Replies maximize each player’s own round points, then minimize the leading rival’s score.'} ${view.size > 1 ? 'Later deals remain simulated.' : ''}`
-    : `${trials.toLocaleString()} simulations using ${open && view.known ? 'all current hands' : 'the acting hand and public information'}. ${effective < trials - 1 ? 'After weighting by revealed calls, about ' + Math.round(effective).toLocaleString() + ' samples are effective.' : ''}`
+    : `${trials.toLocaleString()} simulations using ${open && view.known ? 'all current hands' : 'the acting hand and public information'}. ${effective < trials - 1 ? 'After weighting by public calls and plays, about ' + Math.round(effective).toLocaleString() + ' samples are effective.' : ''}`
   const best = visible[0],
     pointsPick = bestPoints(visible)
   function compareGap(pair, metric, scale, units) {
@@ -246,9 +251,10 @@ export function comparison(names) {
       return `<tr><td>${name}</td><td>${profile}</td><td>${rate(p?.overtakes, p?.onTarget)}</td><td>${rate(p?.ruffs, p?.voidPlays)}</td></tr>`
     })
     .join('')
-  const neutral = `<h3>How much does skill matter?</h3><p>For this choice, the first estimate uses CPU levels and a changing estimate of human skill. The second rotates future scores among seats. Current scores and this round stay the same.</p>
-  <table><thead><tr><th>Player</th><th>Modeled</th><th>Equal future skill</th></tr></thead><tbody>
-  ${names.map((name, i) => `<tr><td>${name}</td><td>${pct(selected.equity[i])}</td><td>${pct(selected.neutral[i])}</td></tr>`).join('')}</tbody></table>`
+  const outlookBySeat = `<h3>Round lead and game win</h3>
+  <p>After ${selected.action === null ? 'this position' : (call ? 'call ' : 'playing ') + format(selected)}, who finishes this round ahead on total points? Tied leaders share credit. Later rounds assume equal skill.</p>
+  <table><thead><tr><th>Player</th><th>Now</th><th>Lead after round</th><th>Win game</th></tr></thead><tbody>
+  ${names.map((name, i) => `<tr><td>${name}</td><td>${view.scores[i]}</td><td>${pct(selected.lead[i])}</td><td>${pct(selected.equity[i])}</td></tr>`).join('')}</tbody></table>`
   const targets = !call
     ? names
         .map((name, i) => {
@@ -278,7 +284,7 @@ export function comparison(names) {
     open && view.known
       ? 'All hands · All remaining cards and dead cards are known.'
       : 'Personal · Other hands and dead cards are inferred from public clues.'
-  return `<p>${scope}</p>
+  return `<p>${scope} CPU settings are ignored. All seats use the same policy in future rounds.</p>
   ${options}
   <h3>${selected.action === null ? 'Current position' : (call ? 'Call ' : 'Play ') + format(selected)}${state.review ? ' · Played ' + format(current) : ''}</h3>
   <div class="recommend"><span>Game win · ${trials.toLocaleString()} ${prediction.limit === 1 ? 'evaluation' : 'simulations'}</span><b>${pct(selected.win)}</b></div>
@@ -289,7 +295,8 @@ export function comparison(names) {
   <table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th><th>Exact</th><th>Round pts</th></tr></thead><tbody>
   ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.win)}</td><td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table>
   ${reason}
-  ${view.size > 1 ? neutral : ''}
+  ${view.size > 1 ? outlookBySeat : ''}
+  ${tableEvidence(view, names, prediction, open && view.known)}
   ${prediction.tree?.trained ? `<p>Hidden-hand search explored ${prediction.tree.nodes.toLocaleString()} public positions in ${prediction.tree.trained} practice deals. It used a learned follow-up ${prediction.tree.revisits.toLocaleString()} times in the evaluation.</p>` : ''}
   ${
     prediction.coverage
@@ -306,7 +313,7 @@ export function comparison(names) {
     .map(
       (metric, i) => `
     <h3>${i ? 'Exact call' : 'Game win'} by choice</h3>
-    <p>${visible.length > 1 ? `Each column is ${state.review ? 'the acting player’s' : 'your'} ${call ? 'call' : 'card'}. ` : ''}${i ? 'Each row shows the chance that player makes their own call this round. Several players can succeed.' : 'Each row shows the chance that player finishes first. Each column totals about 100%.'}</p>
+    <p>${visible.length > 1 ? `Each column is ${state.review ? 'the acting player’s' : 'your'} ${call ? 'call' : 'card'}. ` : ''}${i ? 'Each row shows the chance that player makes their own call this round. Several players can succeed.' : 'Each row shows the chance that player finishes first. Each column totals about 100%. Assuming equal skill in later rounds can understate a stronger player’s chances.'}</p>
     <div class="scroll choices"><table><thead><tr><th>Player</th>${visible.map((r) => `<th>${call ? 'Call ' : ''}${format(r)}</th>`).join('')}</tr></thead>
     <tbody>${names.map((name, j) => `<tr><td>${name}</td>${visible.map((r) => `<td class="${r === selected ? 'highlight' : ''}">${pct(r[metric][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
     )
