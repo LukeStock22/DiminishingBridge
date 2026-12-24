@@ -5,7 +5,7 @@ import { playerTags } from './opponents.js'
 const symbols = '♦♣♥♠'
 const pct = (x) => (100 * x).toFixed(1) + '%'
 
-export function tableEvidence(view, names, prediction, open) {
+export function tableEvidence(view, names, prediction, open, timing) {
   const history = [...view.played, ...view.trick]
   const { voids, led } = observations(names.length, history)
   const { holdings, unseen } = prediction
@@ -13,7 +13,7 @@ export function tableEvidence(view, names, prediction, open) {
   const facts = names
     .map((name, i) => {
       if (i === view.me) return ''
-      const tags = playerTags(view.profiles?.[i])
+      const tags = playerTags(view.profiles?.[i], timing?.[i])
       const missing = [3, 2, 1, 0]
         .filter((s) => voids[i] & (1 << s))
         .map((s) => symbols[s])

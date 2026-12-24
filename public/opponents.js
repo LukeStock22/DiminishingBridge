@@ -97,7 +97,7 @@ export function callRecord(profile) {
   return { under: (rounds - exact - miss) / 2, over: (rounds - exact + miss) / 2, exact, rounds }
 }
 
-export function playerTags(profile) {
+export function playerTags(profile, timing) {
   if (!profile) return []
   const { under, over, exact, rounds } = callRecord(profile)
   const tags = []
@@ -121,5 +121,5 @@ export function playerTags(profile) {
     add('Stays low', `Never overtook the winning card in ${onTarget} replies while on target.`)
   if (onTarget >= 5 && overtakes >= onTarget / 2)
     add('Overtakes', `Took the lead on ${overtakes} of ${onTarget} replies while on target.`)
-  return tags
+  return tags.concat(timing?.tags ?? [])
 }

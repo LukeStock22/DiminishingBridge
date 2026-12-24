@@ -1,3 +1,4 @@
+import { playerTiming, timingPanel } from './timing.js'
 import { callRecord, cpuProfiles, playerTags } from './opponents.js'
 import { renderReview, updateGrade } from './recap.js'
 import { icon } from './icons.js'
@@ -34,6 +35,7 @@ const getCode = () => new URLSearchParams(location.search).get('room')?.toUpperC
 let socket,
   data,
   view,
+  timing,
   bid = 0,
   review = -1,
   preview,
@@ -287,7 +289,7 @@ function board() {
     <tbody>${current
       .map((i) => {
         const p = player(i)
-        const tag = playerTags(view.profiles?.[i])[0]
+        const tag = playerTags(view.profiles?.[i], timing[i])[0]
         return `<tr class="${i === view.me ? 'mine' : ''}">
       <td><button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${i === view.me && review < 0 ? 'your' : selfName(i)} profile">${avatar(p)}<span><strong>${selfName(i)}</strong>
       ${tag ? `<small class="tendency" title="${tag.detail}">${tag.label}</small>` : `<small>${p.level ? p.level + ' CPU' : !p.online ? 'Offline' : i === view.me ? 'Human' : 'Online'}</small>`}</span></button></td>
@@ -303,6 +305,7 @@ function refreshCoach() {
   $('#coach').innerHTML = coachPanel(
     {
       view,
+      timing,
       choice,
       review: review >= 0,
       onGrade: (stats, action) => updateGrade(review, stats, action),
@@ -333,6 +336,18 @@ function render() {
     stopCoach()
     lobby()
     return renderReview(data, -1, escape)
+  }
+  timing = playerTiming(view, data.results)
+  const profile = modal.open && $('#player-history')
+  if (profile) {
+    const strips = profile.querySelector('.timelines')
+    const left = strips?.scrollLeft, top = strips?.scrollTop
+    profile.innerHTML = profileDetails(Number(profile.dataset.id))
+    const next = profile.querySelector('.timelines')
+    if (strips && next) {
+      next.scrollLeft = left
+      next.scrollTop = top
+    }
   }
   const finished = ['round', 'over'].includes(view.phase)
   const away = data.players.findIndex((p) => !p.level && !p.online)
@@ -454,10 +469,16 @@ function showJoin(code = '') {
   roomForm(code)
 }
 function showProfile(i) {
-  const info = view.profiles?.[i]
-  if (!info) return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
+  if (!view.profiles?.[i]) return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
+  dialog(
+    selfName(i) + ' · Player history',
+    `<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
+  )
+}
+function profileDetails(i) {
+  const info = view.profiles[i]
   const { under, over, exact, rounds } = callRecord(info)
-  const tags = playerTags(info)
+  const tags = playerTags(info, timing[i])
   const rows = data.results.slice(0, rounds).flatMap((result, j) => {
     const seat = result.active.indexOf(view.active[i])
     if (seat < 0) return []
@@ -467,9 +488,7 @@ function showProfile(i) {
       `<tr><td>${j + 1}</td><td>${call}</td><td>${won}</td><td>${call === won ? 'Exact' : won > call ? 'Undercall' : 'Overcall'}</td></tr>`,
     ]
   })
-  dialog(
-    selfName(i) + ' · Player history',
-    `<p>Based on this game through the selected position.</p>
+  return `<p>Based on this game through the selected position.</p>
  <div class="risk">${[
    ['Undercalls', under],
    ['Exact', exact],
@@ -479,11 +498,11 @@ function showProfile(i) {
    .join('')}</div>
  <div class="points-breakdown">${rounds} completed ${rounds === 1 ? 'round' : 'rounds'}</div>
  <h3>Observed patterns</h3>
- ${tags.map((t) => `<p><b class="tendency">${t.label}</b> · ${t.detail}</p>`).join('') || '<p>No clear pattern yet. Calling tags need at least three rounds. Play tags need at least five opportunities.</p>'}
+ ${tags.map((t) => `<p><b class="tendency">${t.label}</b> · ${t.detail}</p>`).join('') || '<p>No clear pattern yet. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>'}
  <p>Played a spade when void in a plain suit · ${info.ruffs}/${info.voidPlays}<br>Overtook while on target · ${info.overtakes}/${info.onTarget}</p>
+ ${timingPanel(view, i, timing[i])}
  ${rows.length ? `<table><thead><tr><th>Round</th><th>Call</th><th>Won</th><th>Result</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
- <p>These patterns can change as you play. Some cards may have been forced.</p>`,
-  )
+ <p>These patterns can change as you play. Some cards may have been forced.</p>`
 }
 function showScores() {
   const { players } = data
@@ -516,7 +535,7 @@ function showHistory() {
 const rules = `<h3>Call your tricks</h3><p>Split a shuffled 52-card deck equally among 2–10 players. Set leftover cards aside unseen. A trick is one card from each player. Predict exactly how many tricks you’ll win, including zero. Calls stay hidden until everyone locks in.</p>
 <h3>Follow suit</h3><p>The highest caller leads. A random draw breaks ties. Play clockwise, following the first card’s suit if you can. Otherwise play any card. Highest spade wins, or highest card of the led suit if no spades appear. Aces are high. The winner leads next.</p>
 <h3>Score and deal again</h3><p>Earn one point per trick plus 10 for an exact call. Shuffle the full deck and deal one fewer card each round down to one. Highest total wins. Tied leaders play one-card rounds until one wins.</p>
-<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All hands adds the actual remaining cards and dead cards. Both views ignore CPU settings and give every seat equal skill in later rounds. Select a name in the scoreboard to see patterns from public play.</p>`
+<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All hands adds the actual remaining cards and dead cards. Both views ignore CPU settings and give every seat equal skill in later rounds. Select a name in the scoreboard to see when they win tricks and play spades.</p>`
 
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-do]')

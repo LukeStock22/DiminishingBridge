@@ -1,3 +1,4 @@
+import { trickTiming } from './public/timing.js'
 import { emptyProfile, recordPlay, recordRound } from './public/opponents.js'
 import { randomInt } from 'node:crypto'
 import { deal, leader, legal, points, winner } from './public/rules.js'
@@ -100,7 +101,8 @@ export class Game {
     this.active.forEach((seat, i) =>
       recordRound(this.profiles[seat], this.calls[i], this.won[i], this.count, this.size),
     )
-    this.results.push({ active: this.active, calls: this.calls, won: this.won, earned })
+    const timing = trickTiming(this.played, this.count)
+    this.results.push({ active: this.active, calls: this.calls, won: this.won, earned, timing })
     earned.forEach((value, i) => {
       this.scores[this.active[i]] += value
     })

@@ -296,7 +296,7 @@ export function comparison(names) {
   ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.win)}</td><td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table>
   ${reason}
   ${view.size > 1 ? outlookBySeat : ''}
-  ${tableEvidence(view, names, prediction, open && view.known)}
+  ${tableEvidence(view, names, prediction, open && view.known, state.timing)}
   ${prediction.tree?.trained ? `<p>Hidden-hand search explored ${prediction.tree.nodes.toLocaleString()} public positions in ${prediction.tree.trained} practice deals. It used a learned follow-up ${prediction.tree.revisits.toLocaleString()} times in the evaluation.</p>` : ''}
   ${
     prediction.coverage
