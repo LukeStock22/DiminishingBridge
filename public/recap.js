@@ -4,7 +4,7 @@ import { grade } from './review.js'
 import { label } from './rules.js'
 
 let worker, game, owner, redraw
-let wholeGame = false
+let wholeGame = true
 export function toggleChart() {
   wholeGame = !wholeGame
   redraw?.()
@@ -29,7 +29,7 @@ function stopReview() {
 export function renderReview(data, nav, escape) {
   const root = document.querySelector('#recap')
   if (!root) {
-    wholeGame = false
+    wholeGame = true
     stopReview()
     return
   }

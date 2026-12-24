@@ -1,6 +1,7 @@
 import { openDaily } from './daily-game.js'
 import { bidReveal } from './bid-reveal.js'
-import { openOpportunities } from './hand-opportunities.js'
+import { standings } from './standings.js'
+import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
 import { openGuide } from './guide.js'
 import { tableMotion } from './motion.js'
 import {
@@ -106,7 +107,7 @@ function connect() {
       if (data && !next.expired) render()
       return toast(next.error)
     }
-    if (next.code !== data?.code || next.view?.round !== data?.view?.round || !next.view) {
+    if (next.code !== data?.code || next.view?.round !== data?.view?.round) {
       bid = 0
       preview = undefined
       review = -1
@@ -116,6 +117,7 @@ function connect() {
     if (next.view && $('#access')) modal.close()
     const animate = review < 0 ? tableMotion(data?.view, next.view, root) : null
     data = next
+    syncOpportunities(data)
     preview = undefined
     sessionStorage['seat-' + data.code] = data.token
     history.replaceState(null, '', '?room=' + data.code)
@@ -329,6 +331,20 @@ function panelPicker() {
 
 function board() {
   const { active, phase, calls, won, scores, called } = tableView
+  if (review < 0 && (phase === 'over' || active.length < data.players.length)) {
+    const rows = data.players.map((p, seat) => ({ p, seat, i: active.indexOf(seat), score: data.scores[seat] }))
+      .sort((a, b) => b.score - a.score || a.seat - b.seat)
+    return `<section class="panel board">
+      <div class="paneltitle"><h2>${icon('trophy')}Scoreboard</h2><button class="plain" aria-label="Full scoreboard" data-do="scores">${icon('expand')}</button></div>
+      <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Score</th></tr></thead><tbody>
+      ${rows.map(({ p, seat, i, score }) => {
+        const name = seat === data.seat ? 'You' : escape(p.name)
+        const tag = i >= 0 && playerTags(view.profiles?.[i], timing[i])[0]
+        const identity = `${avatar(p)}<span><strong>${name}</strong><small>${tag ? escape(tag.label) : i < 0 ? 'Not in playoff' : p.level ? escape(p.level) + ' CPU' : !p.online ? 'Offline' : 'Human'}</small></span>`
+        return `<tr class="${seat === data.seat ? 'mine' : ''}"><td>${i < 0 ? `<div class="identity">${identity}</div>` : `<button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${name} profile">${identity}</button>`}</td>
+          <td>${i < 0 ? '–' : calls[i] ?? (called[i] ? icon('lock') : '–')}</td><td>${i < 0 || phase === 'call' ? '–' : won[i]}</td><td>${score}</td></tr>`
+      }).join('')}</tbody></table></section>`
+  }
   const current = active.map((_, i) => i).sort((a, b) => scores[b] - scores[a])
   return `<section class="panel board">
     <div class="paneltitle"><h2>${icon('trophy')}Scoreboard</h2><button class="plain" aria-label="Full scoreboard" data-do="scores">${icon('expand')}</button></div>
@@ -493,22 +509,24 @@ function lobby() {
 function results() {
   const over = view.phase === 'over'
   const latest = data.results.at(-1)
+  if (over) {
+    const final = standings(data.players, data.scores, latest)
+    const name = (row) => row.seat === data.seat ? 'You' : escape(row.player.name)
+    const winner = final[0]
+    return `<div class="results"><h2>${name(winner)} ${winner.seat === data.seat ? 'win' : 'wins'}!</h2>
+      <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
+      <tbody>${final.map((row) => `<tr><td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table>
+      <button class="gold" data-do="review">Review game</button>${data.host ? ' <button class="outline" data-do="rematch">Play again</button>' : ''}</div>`
+  }
   const rows = latest.active.map((_, i) => i).sort((a, b) => view.scores[b] - view.scores[a])
-  const headline = over
-    ? selfName(rows[0]) + (rows[0] === view.me ? ' win!' : ' wins!')
-    : title(view) + ' complete'
+  const headline = title(view) + ' complete'
   return `<div class="results"><h2>${headline}</h2>
     <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
     <tbody>${rows.map((i) => `<tr><td>${selfName(i)}</td><td>${view.calls[i]}</td><td>${view.won[i]}</td><td>+${latest.earned[i]}</td><td>${view.scores[i]}</td></tr>`).join('')}</tbody></table>
-    ${
-      over
-        ? '<button class="gold" data-do="review">Review game</button> <button class="outline" data-do="opportunities">Hand opportunities</button>' +
-          (data.host ? ' <button class="outline" data-do="rematch">Play again</button>' : '')
-        : (data.finalists ? '<p>Tied leaders play one card each.</p>' : '') +
-          (data.host
-            ? `<button class="gold" data-do="next">${data.finalists ? 'Start playoff' : 'Next round'} ${icon('right')}</button>`
-            : 'Waiting for the host…')
-    }
+    ${(data.finalists ? '<p>Tied leaders play one card each.</p>' : '') +
+      (data.host
+        ? `<button class="gold" data-do="next">${data.finalists ? 'Start playoff' : 'Next round'} ${icon('right')}</button>`
+        : 'Waiting for the host…')}
   </div>`
 }
 
@@ -536,11 +554,12 @@ document.addEventListener('keydown', (event) => {
   goToMove(event.key === 'ArrowLeft' ? nav.previous : nav.forward, '.round-moves [aria-current="step"]')
 })
 
-modal.addEventListener('click', (event) => {
-  if (event.target !== modal || !modal.querySelector('#comparison, #guide, #decision-map, #hand-opportunities')) return
-  const { left, right, top, bottom } = modal.getBoundingClientRect()
+document.addEventListener('click', (event) => {
+  const dialog = event.target
+  if (!(dialog instanceof HTMLDialogElement) || !dialog.open) return
+  const { left, right, top, bottom } = dialog.getBoundingClientRect()
   if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
-    modal.close()
+    dialog.close()
 })
 
 function dialog(heading, html) {

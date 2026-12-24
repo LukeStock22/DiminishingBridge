@@ -1,3 +1,6 @@
+dialog:has(#hand-opportunities) {
+  width: min(950px, 96vw);
+}
 #hand-opportunities > p {
   color: var(--muted);
   line-height: 1.55;
@@ -57,5 +60,107 @@
     flex-basis: 100%;
     text-align: left;
     padding-left: 16px;
+  }
+}
+.opportunity-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.opportunity-metric {
+  flex: 1 1 250px;
+}
+.opportunity-metric button {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 8px;
+}
+.opportunity-controls > button {
+  min-height: 42px;
+}
+.opportunity-grid {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.opportunity-grid-row {
+  display: grid;
+  grid-template-columns: 130px repeat(var(--rounds), 68px);
+  gap: 5px;
+  align-items: center;
+  width: max-content;
+  margin: 5px 0;
+}
+.opportunity-grid-player,
+.opportunity-grid-head > span:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 8px;
+  background: var(--panel);
+}
+.opportunity-grid-player strong,
+.opportunity-grid-player small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.opportunity-grid-player small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.opportunity-grid-head {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.opportunity-cell {
+  position: relative;
+  width: 68px;
+  height: 42px;
+  padding: 0 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.opportunity-cell.opportunity-colored {
+  color: #10231d;
+}
+.opportunity-cell[aria-pressed='true'] {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.opportunity-cell i {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  font-size: 10px;
+  font-style: normal;
+}
+.opportunity-empty {
+  text-align: center;
+  color: var(--muted);
+}
+.opportunity-selected {
+  margin-top: 12px;
+}
+.opportunity-selected > p,
+.opportunity-legend,
+.opportunity-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.opportunity-selected .opportunity-cards {
+  margin-top: 10px;
+}
+@media (max-width: 540px) {
+  .opportunity-grid-row {
+    grid-template-columns: 100px repeat(var(--rounds), 62px);
+  }
+  .opportunity-cell {
+    width: 62px;
   }
 }

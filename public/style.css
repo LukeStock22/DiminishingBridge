@@ -2186,6 +2186,9 @@ dialog .timing-note {
   color: var(--gold);
   height: 36px;
 }
+.map-open + .map-open {
+  margin-top: 8px;
+}
 dialog:has(#decision-map) {
   width: min(890px, 96vw);
 }

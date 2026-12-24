@@ -223,7 +223,7 @@ test('tied bids reveal together and play waits for the chosen leader', { timeout
   await waitFor(host, (s) => s.bidReveal)
   assert.deepEqual(host.state.view.calls, [1, 1])
   assert.ok([0, 1].includes(host.state.view.turn))
-  assert.equal(host.state.bidReveal.duration, 4800)
+  assert.equal(host.state.bidReveal.duration, 5600)
   const current = host.state.view.turn === 0 ? host : guest
   await waitFor(current, (s) => s.bidReveal)
   const earlyReply = once(current, 'message')

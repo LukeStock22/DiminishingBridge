@@ -2,6 +2,8 @@
   position: absolute;
   z-index: 12;
   inset: 12px;
+  display: flex;
+  flex-direction: column;
   overflow: auto;
   padding: 18px;
   border: 1px solid #ffffff30;
@@ -20,11 +22,16 @@
 }
 .reveal-bids {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
+.reveal-few .reveal-bids {
+  grid-template-columns: minmax(0, 1fr);
+}
 .reveal-bids div {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
@@ -54,6 +61,7 @@
   width: 130px;
   height: 130px;
   margin: 10px auto;
+  flex: 0 0 auto;
 }
 .reveal-pointer {
   position: absolute;
@@ -94,14 +102,14 @@
     animation-delay: var(--elapsed);
   }
   .reveal-wheel {
-    animation: bid-wheel-spin 3s cubic-bezier(.15,.7,.2,1) both;
+    animation: bid-wheel-spin 3.8s cubic-bezier(.15,.7,.2,1) both;
     animation-delay: var(--elapsed);
   }
   .reveal-leader {
     animation: bid-reveal-in .4s both;
     animation-delay: calc(1s + var(--elapsed));
   }
-  .reveal-leader.spinning { animation-delay: calc(3s + var(--elapsed)); }
+  .reveal-leader.spinning { animation-delay: calc(3.8s + var(--elapsed)); }
   @keyframes bid-reveal-in {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }

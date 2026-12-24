@@ -1,0 +1,132 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { WebSocket } from 'ws'
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+test('hard bidding survives other sealed bids while faster CPUs can bid independently', { timeout: 60000 }, async (t) => {
+  const server = spawn(process.execPath, ['server.js'], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+  })
+  t.after(() => server.kill())
+  const [start] = await once(server.stdout, 'data')
+  const ws = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1))
+  t.after(() => ws.terminate())
+  await once(ws, 'open')
+  let state
+  const snapshots = []
+  ws.on('message', (raw) => {
+    const message = JSON.parse(raw)
+    if (!message.error) {
+      state = message
+      snapshots.push(message)
+    }
+  })
+  async function send(type, value, fields = {}) {
+    const response = once(ws, 'message')
+    ws.send(JSON.stringify({ type, value, name: 'Host', version: state?.version, ...fields }))
+    await response
+  }
+  await send('create')
+  await send('cpu', 'Hard')
+  await send('cpu', 'Easy')
+  await send('cpu', 'Medium')
+  await send('start')
+  assert.equal(state.view.phase, 'call')
+  const round = state.view.round
+  await send('call', { round, call: 1 })
+  while (state.view.phase === 'call') await once(ws, 'message')
+  assert.deepEqual(state.view.called, [true, true, true, true])
+  assert.ok(state.view.calls.every((call) => Number.isInteger(call)))
+  assert.ok(snapshots.some((s) => s.view?.phase === 'call' && s.view.called[0]))
+  assert.ok(state.bidReveal)
+})
+
+test('faster bids complete during one in-flight Hard search despite table updates', { timeout: 20000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'bridge-bot-scheduling-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await cp(new URL('../public', import.meta.url), join(root, 'public'), { recursive: true })
+  await cp(new URL('../server.js', import.meta.url), join(root, 'server.js'))
+  await cp(new URL('../game.js', import.meta.url), join(root, 'game.js'))
+  await writeFile(join(root, 'package.json'), '{"type":"module"}')
+  await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(root, 'node_modules'))
+  const trace = join(root, 'worker.log')
+  await writeFile(join(root, 'bot-worker.js'), `
+    import { parentPort } from 'node:worker_threads'
+    import { appendFileSync } from 'node:fs'
+    parentPort.on('message', ({ id, view }) => {
+      appendFileSync(process.env.BOT_TRACE, view.phase + '\\n')
+      setTimeout(() => parentPort.postMessage({ id, value: view.phase === 'call' ? view.size : view.hand[0] }), 1500)
+    })
+  `)
+  const server = spawn(process.execPath, ['server.js'], {
+    cwd: root, env: { ...process.env, PORT: '0', HOST: '127.0.0.1', BOT_TRACE: trace },
+  })
+  t.after(() => server.kill())
+  const [start] = await once(server.stdout, 'data')
+  const ws = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1))
+  t.after(() => ws.terminate())
+  await once(ws, 'open')
+  let state
+  ws.on('message', (raw) => {
+    const message = JSON.parse(raw)
+    if (!message.error) state = message
+  })
+  async function send(type, value, fields = {}) {
+    const response = once(ws, 'message')
+    ws.send(JSON.stringify({ type, value, name: 'Host', version: state?.version, ...fields }))
+    await response
+  }
+  await send('create')
+  await send('cpu', 'Hard')
+  await send('cpu', 'Easy')
+  await send('cpu', 'Medium')
+  await send('start')
+  await send('call', { round: state.view.round, call: 1 })
+  while (state.view.phase === 'call' && !(state.view.called[2] && state.view.called[3]))
+    await once(ws, 'message')
+  assert.equal(state.view.phase, 'call')
+  assert.equal(state.view.called[1], false)
+  while (state.view.phase === 'call') await once(ws, 'message')
+  assert.equal(state.view.called[1], true)
+  assert.deepEqual((await readFile(trace, 'utf8')).trim().split('\n'), ['call'])
+
+  ws.terminate()
+  const host = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1))
+  t.after(() => host.terminate())
+  await once(host, 'open')
+  let nextState
+  host.on('message', (raw) => {
+    const message = JSON.parse(raw)
+    if (!message.error) nextState = message
+  })
+  async function hostSend(type, value) {
+    const response = once(host, 'message')
+    host.send(JSON.stringify({ type, value, name: 'Host', version: nextState?.version }))
+    await response
+  }
+  await hostSend('create')
+  await hostSend('cpu', 'Hard')
+  await hostSend('start')
+  await hostSend('call', { round: nextState.view.round, call: 0 })
+  while (nextState.view.phase === 'call' || nextState.bidReveal) await once(host, 'message')
+  assert.equal(nextState.view.turn, 1)
+  const { code, token } = nextState
+  const resumed = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1))
+  t.after(() => resumed.terminate())
+  let resumedState
+  resumed.on('message', (raw) => {
+    const message = JSON.parse(raw)
+    if (!message.error) resumedState = message
+  })
+  await once(resumed, 'open')
+  const response = once(resumed, 'message')
+  resumed.send(JSON.stringify({ type: 'resume', code, token }))
+  await response
+  while (!resumedState.view.trick.length) await once(resumed, 'message')
+  assert.deepEqual((await readFile(trace, 'utf8')).trim().split('\n'), ['call', 'call', 'play'])
+})

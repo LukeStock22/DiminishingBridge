@@ -82,15 +82,63 @@ const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url))
 botWorker.on('message', ({ id, value, error }) => {
   const job = jobs.get(id)
   jobs.delete(id)
-  if (!job || job.room.version !== job.version) return
-  if (error) {
-    console.warn('CPU search failed, using the strategic policy')
-    const fallback = job.view.calls.map(() => 'Medium')
-    value = botMove(job.view, fallback)
+  if (!job) return
+  if (job.calling) {
+    const pending = job.room.pendingCalls?.get(job.seat)
+    if (pending?.id !== id) return
+  } else if (job.room.pendingPlay?.id !== id) return
+  const finish = () => {
+    const { room, game, seat } = job
+    if (job.calling) {
+      if (room.pendingCalls?.get(seat)?.id !== id) return
+      room.pendingCalls.delete(seat)
+    } else {
+      if (room.pendingPlay?.id !== id) return
+      room.pendingPlay = null
+    }
+    const valid = job.calling
+      ? room.game === game && game.phase === 'call' && game.results.length === job.round &&
+        game.active[seat] === job.player && game.calls[seat] === null && room.players[job.player]?.strategy === 'Hard'
+      : room.game === game && game.phase === 'play' && game.turn === seat &&
+        game.results.length === job.round && game.history.length === job.historyLength &&
+        game.active[seat] === job.player && room.players[job.player]?.strategy === 'Hard'
+    if (!valid || !room.players.some((p) => p.ws)) return
+    if (error) {
+      console.warn('CPU search failed, using the strategic policy')
+      value = botMove(job.view, job.view.calls.map(() => 'Medium'))
+    }
+    if (job.calling) submitCall(room, seat, value)
+    else game.play(seat, value)
+    update(room)
   }
-  job.apply(value)
-  update(job.room)
+  const remaining = job.readyAt - Date.now()
+  if (remaining > 0) setTimeout(finish, remaining)
+  else finish()
 })
+
+function startHardSearch(room, seat, calling) {
+  const game = room.game
+  const round = game.results.length
+  if (calling) {
+    room.pendingCalls ??= new Map()
+    const pending = room.pendingCalls.get(seat)
+    if (pending?.game === game && pending.round === round) return
+  } else {
+    const pending = room.pendingPlay
+    if (pending?.game === game && pending.round === round && pending.historyLength === game.history.length &&
+        pending.player === game.active[seat]) return
+  }
+  const id = ++nextJob
+  const view = game.view(seat)
+  const job = {
+    id, room, game, seat, view, calling, round, historyLength: game.history.length,
+    player: game.active[seat], readyAt: Date.now() + (calling ? 200 : 700),
+  }
+  if (calling) room.pendingCalls.set(seat, job)
+  else room.pendingPlay = job
+  jobs.set(id, job)
+  botWorker.postMessage({ id, view })
+}
 
 function update(room, cosmetic = false) {
   const { players, game, code, open } = room
@@ -144,22 +192,24 @@ function update(room, cosmetic = false) {
     return
   }
   const calling = game.phase === 'call'
-  const seat = calling ? bots.findIndex((level, i) => level && game.calls[i] === null) : game.turn
+  if (calling) {
+    bots.forEach((level, seat) => {
+      if (level === 'Hard' && game.calls[seat] === null) startHardSearch(room, seat, true)
+    })
+  }
+  const seat = calling ? bots.findIndex((level, i) => level && level !== 'Hard' && game.calls[i] === null) : game.turn
+  if (calling && seat < 0) return
   if (seat === null || !bots[seat]) return
-  const apply = (value) => (calling ? submitCall(room, seat, value) : game.play(seat, value))
+  if (!calling && bots[seat] === 'Hard') return startHardSearch(room, seat, false)
   room.timer = setTimeout(
     () => {
       const view = game.view(seat)
-      if (bots[seat] === 'Hard') {
-        const id = ++nextJob
-        jobs.set(id, { room, version: room.version, view, apply })
-        botWorker.postMessage({ id, view })
-      } else {
-        apply(botMove(view, bots))
-        update(room)
-      }
+      const value = botMove(view, bots)
+      if (calling) submitCall(room, seat, value)
+      else game.play(seat, value)
+      update(room)
     },
-    calling ? 380 : 1600,
+    calling ? 200 : 700,
   )
 }
 
@@ -169,7 +219,7 @@ function submitCall(room, seat, value) {
   if (game.phase !== 'play') return
   const highest = Math.max(...game.calls)
   const tied = game.calls.filter((call) => call === highest).length > 1
-  const duration = tied ? 4800 : 2600
+  const duration = tied ? 5600 : 2600
   room.bidReveal = { round: game.results.length + 1, duration, endsAt: Date.now() + duration }
 }
 
