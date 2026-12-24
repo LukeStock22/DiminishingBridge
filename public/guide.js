@@ -86,6 +86,7 @@ const pages = [
     'Compare',
     () => `
     <h3>Reading the comparison</h3>
+    <p>Open <b>Choices</b> to compare actions, <b>Players</b> for opponents’ goals and odds, <b>Cards</b> for suit information, or <b>Method</b> for assumptions and sampling error. The selected choice follows you between sections.</p>
     <p><b>Choice comparison.</b> Select any action to inspect it without playing it. Each row shows estimated game win, exact call and expected round score. Win ties are ordered by expected points, then exact-call probability.</p>
     <p><b>Where the tricks come from.</b> Wins is the chance that card eventually takes its trick under the selected plan. Trumped counts cases where it followed the non-spade lead and a spade won. Other losses include discards. These are conditional on the plan, so each card’s row can change.</p>
     <p><b>Public clues and unseen cards.</b> Left counts cards in each hand. Void means a player has failed to follow. Unseen excludes your cards and every exposed play. Led counts tricks opened in the suit. Live is the sum of the estimated probabilities that each unseen rank is held by a rival. If one spade remains and Live is 0.4, roughly 40% of the weight puts it in play.</p>
@@ -103,6 +104,8 @@ const pages = [
     'Review & error',
     () => `
     <h3>How much did the choice matter?</h3>
+    <p><b>Before play</b> shows the table at your decision. <b>Completed trick</b> reveals the cards in play order and highlights the actual winner. The analysis always starts before the decision.</p>
+    <p><b>Missed</b> shows the gap to the best expected round score and the gap to the best game win chance. Different moves can maximize these goals. Card play totals add the gaps across a round, excluding the bid. For example, two plays costing 0.5 and 1.2 expected points add to 1.7 points of missed opportunities. This sum can exceed the score available because later decisions can revisit the same opportunity.</p>
     <p><b>Bidding accuracy and card play accuracy</b> each start at 100%. For every decision, subtract the difference in percentage points between the best estimated game win chance and the chosen action’s chance. Use the information the player had at the time. Each score covers the full game for the selected player, even when browsing just one round. Forced plays are skipped. Close choices count at their estimated gap, so sampling noise can lower the score.</p>
     <div class="equation">Bid gaps of 3 pp, 0 pp and 5 pp<br>100% − 8 pp = 92% bidding accuracy</div>
     <p>This measures cumulative missed opportunities. A player can make the best bid and still miss the call. The percentages update as analysis finishes and stop at zero, even if total gaps exceed 100 pp. More decisions create more chances to lose accuracy. Use the average drop in the map to compare categories or games with different decision counts.</p>

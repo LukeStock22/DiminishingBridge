@@ -1,5 +1,23 @@
 import { label } from './rules.js'
 
+// Each metric has its own best alternative. These gaps add across decisions,
+// not across simulated game outcomes.
+export function roundMisses(moves, scores, round) {
+  const plays = moves.filter((m) => m.trick && m.round === round)
+  let points = 0,
+    gap = 0,
+    pending = 0
+  for (const { index } of plays) {
+    const score = scores.get(index)
+    if (!score) pending++
+    else if (score.grade !== 'Forced') {
+      points += score.points
+      gap += score.gap
+    }
+  }
+  return { points, gap, pending, total: plays.length }
+}
+
 export function accuracyHighlights(nav, scores, detailed = false) {
   // Use the selected player's entire game even when the timeline is filtered.
   const bids = { count: 0, loss: 0, pending: 0 }
@@ -56,22 +74,22 @@ function tile(item, score, selected) {
 export function decisionMap(nav, scores) {
   const cell = (m) => tile(m, scores.get(m.index), nav.current === m)
   const rounds = nav.allMoves.filter((m) => !m.trick)
+  const columns = Math.max(0, ...nav.allMoves.map((m) => m.trick))
   return `${accuracyHighlights(nav, scores, true)}
-  <p>Each score starts at 100%. Subtract the game win gap to the best choice at every decision, down to 0%. Forced plays are excluded. Compare average drops when the decision counts differ.</p>
   <div class="map-legend">
     <span class="points">Best round points</span><span class="win">Best game win only</span><span class="forced">Forced</span>
   </div>
   <div class="map-scale">Small win drop <i></i> Blunder</div>
-  <p>Select a tile to review it. Dark green includes choices that maximize both goals. Red starts at the round’s blunder threshold, which adjusts for table size and rounds left. Close estimates stay on the green side. Gray moves were forced.</p>
+  <p>Choose a bid or card to replay it. Green includes moves best for both goals. Red adjusts for table size and rounds left.</p>
   <h3>Bidding</h3><div class="map-bids">${rounds.map(cell).join('')}</div>
-  <h3>Card play</h3><p>One row per round, in trick order. Hover a tile for both gaps. Small differences can be sampling noise.</p>
-  <div class="map-grid">${rounds
-    .map(
-      (r) =>
-        `<div class="map-row"><b>${r.round.replace('Round ', 'R').replace('Playoff ', 'P')}</b>${nav.allMoves
-          .filter((m) => m.trick && r.round === m.round)
-          .map(cell)
-          .join('')}</div>`,
-    )
+  <h3>Card play</h3><p>Missed opportunities by round, excluding bids. Points and game win gaps are added across plays. Each column of cards is one trick.</p>
+  <div class="map-grid"><div class="map-row map-head"><div class="map-totals"><span>Rd</span><span>Pts missed</span><span>Win gap</span></div>${Array.from({ length: columns }, (_, i) => `<span>T${i + 1}</span>`).join('')}</div>${rounds
+    .map((r) => {
+      const { points, gap, pending } = roundMisses(nav.allMoves, scores, r.round)
+      return `<div class="map-row"><div class="map-totals"><b>${r.round.replace('Round ', 'R').replace('Playoff ', 'P')}</b>${pending ? `<small>${pending} pending</small>` : `<span>${points.toFixed(2)}</span><span>${(gap * 100).toFixed(1)} pp</span>`}</div>${nav.allMoves
+        .filter((m) => m.trick && r.round === m.round)
+        .map(cell)
+        .join('')}</div>`
+    })
     .join('')}</div>`
 }

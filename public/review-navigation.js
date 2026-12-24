@@ -1,5 +1,24 @@
-import { label } from './rules.js'
+import { label, winner } from './rules.js'
 import { icon } from './icons.js'
+
+// The final play's snapshot contains every earlier card in play order,
+// even when the round ends here. Keep the decision snapshot for analysis.
+export function completedTrick(history, index) {
+  const { before, action } = history[index]
+  if (before.phase !== 'play') return before
+  const remaining = before.active.length - before.trick.length
+  const last = history[index + remaining - 1]
+  const trick = [...last.before.trick, { seat: last.before.me, card: last.action }]
+  const turn = winner(trick).seat
+  return {
+    ...before,
+    phase: 'trick',
+    trick,
+    turn,
+    won: before.won.map((n, i) => n + Number(i === turn)),
+    hand: before.hand.filter((c) => c !== action),
+  }
+}
 
 // Keep the original history index for grading, even when the lead changes
 // or the remaining seats are renumbered for a playoff.

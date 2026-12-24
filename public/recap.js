@@ -1,4 +1,4 @@
-import { accuracyHighlights, decisionMap } from './decision-map.js'
+import { accuracyHighlights, decisionMap, roundMisses } from './decision-map.js'
 import { sections } from './review-navigation.js'
 import { grade } from './review.js'
 import { label } from './rules.js'
@@ -88,7 +88,7 @@ export function renderReview(data, nav, escape) {
     const scored = ready.filter((r) => r.grade !== 'Forced')
     const important = scored.filter((r) => r.gap > r.margin).sort((a, b) => b.gap - a.gap)
     const current = rows.find((r) => r.index === index)
-    const fmt = (m, a) => (m.move.before.phase === 'call' ? 'Call ' + a : label(a))
+    const fmt = (m, a) => (m.move.before.phase === 'call' ? 'Bid ' + a : label(a))
     const loss = scored.reduce((x, r) => x + r.gap, 0)
     const gradeClass = (r) => (r.gap > r.margin ? 'miss' : 'good')
     const picks = ready.filter((r) => r.grade === 'Top choice').length
@@ -98,37 +98,76 @@ export function renderReview(data, nav, escape) {
         const height = r.grade ? Math.max(2, r.win * 100) : 0
         const text =
           r.round + ' · ' + r.description + (r.grade ? ' · ' + pct(r.win) + ' · ' + r.grade : '')
-        return `<button class="${r.grade ? gradeClass(r) : ''} ${r === current ? 'chosen' : ''}" data-do="jump" data-id="${r.index}" title="${text}" aria-label="${text}"><i style="height:${height}%"></i></button>`
+        return `<button class="${r.grade ? gradeClass(r) : ''} ${r === current ? 'chosen' : ''}" aria-current="${r === current ? 'step' : 'false'}" data-do="jump" data-id="${r.index}" title="${text}" aria-label="${text}"><i style="height:${height}%"></i></button>`
       })
       .join('')
+    const totals = roundMisses(nav.allMoves, scores, current.round)
+    const round = current.round.replace('Round ', 'R').replace('Playoff ', 'P')
+    const played = fmt(current, current.move.action)
+    const forced = current.grade === 'Forced'
+    const better = current.gap > 0 && !forced
     const detail = current.grade
-      ? `<div class="verdict ${gradeClass(current)}"><b>${current.grade}</b> · ${fmt(current, current.move.action)}${current.gap > 0 ? ' → ' + fmt(current, current.best) + ' · ' + pp(current.gap) + (current.grade === 'Close' ? ' gap within uncertainty' : ' better for game win') : ''}</div>
-     <p>Game win ${pct(current.win)} · Exact ${pct(current.exact)} · Expected points missed ${current.points.toFixed(2)} · ${current.trials.toLocaleString()} trials</p>
-     <p>${current.grade === 'Forced' ? 'Only one legal card. No accuracy penalty.' : `This round · Mistake from ${pp(0.4 * current.limit)} · Blunder from ${pp(current.limit)}`}</p>`
+      ? `<div class="verdict ${gradeClass(current)}">
+          <span>${current.trick ? 'Trick ' + current.trick + ' · ' : ''}${played}${better ? ' → ' + fmt(current, current.best) : ''}</span>
+          <b>${current.grade}</b>
+        </div>
+        <div class="move-rates">Game win <b>${pct(current.win)}</b> · Exact call <b>${pct(current.exact)}</b></div>
+        ${forced ? '<p>Only legal card. No accuracy penalty.</p>' : ''}`
       : '<p>Evaluating this decision…</p>'
+    const missed = `<table class="missed-table" aria-label="Missed opportunities in ${current.round}">
+      <thead><tr><th>Missed</th><th>Expected pts</th><th>Win chance</th></tr></thead>
+      <tbody><tr><td>This ${current.trick ? 'play' : 'bid'}</td>${current.grade ? `<td>${current.points.toFixed(2)}</td><td>${pp(current.gap)}</td>` : '<td colspan="2">Analyzing…</td>'}</tr>
+      ${bidding ? '' : `<tr><td>${round} · Card plays</td>${totals.pending ? `<td colspan="2">${totals.total - totals.pending}/${totals.total} analyzed</td>` : `<td>${totals.points.toFixed(2)}</td><td>${pp(totals.gap)}</td>`}</tr>`}
+      </tbody></table>`
     if (!root.querySelector('#review-player'))
       root.innerHTML = `<div class="paneltitle"><h2>Game review</h2><select aria-label="Review player" id="review-player">${data.players.map((p, i) => `<option value="${i}" ${i === seat ? 'selected' : ''}>${i === data.seat ? 'My moves' : escape(p.name)}</option>`).join('')}</select></div>
-   <div class="review-body"></div>`
-    root.querySelector('.review-body').innerHTML =
-      `<p>${sections[section]} · ${ready.length}/${moves.length} analyzed</p>
+   <div class="review-body"></div>
+   <details class="review-help"><summary>How to read this review</summary>
+   <p>Both accuracy scores cover the full game. The chart and top choices follow your move filter. The arrow points from the actual move to the top game-win estimate. Select a bar to replay that decision. Height shows estimated game win chance. Coral marks a gap larger than sampling uncertainty.</p>
+   <p>Missed points compare each choice with the best expected round score. Win gaps use the best game win chance. One pp means one percentage point. Round totals sum card decisions only, including small uncertain gaps. Forced plays add zero. These totals measure missed opportunities and can exceed the possible score or 100 pp.</p>
+   <p>Grades use Personal information before the move, even when you show the completed trick. Estimates may change as more deals are simulated.</p>
+   <p class="review-thresholds"></p></details>`
+    const body = root.querySelector('.review-body')
+    const focused = body.contains(document.activeElement) ? document.activeElement : null
+    const focusTarget = focused?.closest('.timeline') ? '.timeline button' : '.moment'
+    root.querySelector('.review-thresholds').textContent = current.grade
+      ? current.round +
+        ' · Mistake from ' +
+        pp(0.4 * current.limit) +
+        ' · Blunder from ' +
+        pp(current.limit) +
+        ' · ' +
+        current.trials.toLocaleString() +
+        ' trials for this decision.'
+      : ''
+    body.innerHTML = `
    ${accuracyHighlights(nav, scores)}
-   ${bidding ? `<div class="bid-results"><b>${made}/${results.length} exact calls</b><span>${current.round} · Called ${current.move.action}, won ${results[nav.position].won}</span></div>` : ''}
-   <div class="recap-metrics"><div>Top choices<b>${picks}/${scored.length}</b></div><div>Close<b>${scored.filter((r) => r.grade === 'Close').length}</b></div><div>Avg. win drop<b>${scored.length ? pp(loss / scored.length) : '–'}</b></div></div>
    <button class="outline map-open" data-do="map">Bids &amp; plays by round <span aria-hidden="true">↗</span></button>
-   <div class="recap-title">${bidding ? 'Win chance after each bid' : `${wholeGame ? 'Full game' : current.round} · Win % <button class="plain" data-do="chart">${wholeGame ? 'Show round' : 'Show full game'}</button>`}</div>
-   <div class="timeline${wholeGame && !bidding ? ' whole' : ''}">${select}</div>
+   <div class="recap-title">${bidding ? 'Game win by bid' : `${wholeGame ? 'Full game' : current.round} · Game win <button class="plain" data-do="chart">${wholeGame ? 'Show round' : 'Show full game'}</button>`}</div>
+   <div class="win-chart"><div aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><div class="timeline${wholeGame && !bidding ? ' whole' : ''}">${select}</div></div>
+   ${bidding ? `<div class="bid-results"><b>${made}/${results.length} exact calls</b><span>${current.round} · Called ${current.move.action}, won ${results[nav.position].won}</span></div>` : ''}
    ${detail}
-   <div class="recap-title">Biggest opportunities <span>${section === 'all' ? 'Full game' : sections[section]}</span></div>
+   ${missed}
+   <div class="recap-title">${sections[section]} <span>${ready.length}/${moves.length} analyzed</span></div>
+   <div class="recap-metrics"><div>Top choices<b>${scored.length ? picks + '/' + scored.length : '–'}</b></div><div>Close<b>${scored.filter((r) => r.grade === 'Close').length}</b></div><div>Avg. win drop<b>${scored.length ? pp(loss / scored.length) : '–'}</b></div></div>
+   <div class="recap-title">Biggest opportunities <span>Full game</span></div>
    ${
      important
-       .slice(0, 4)
+       .slice(0, 3)
        .map(
          (r) =>
            `<button class="moment" data-do="jump" data-id="${r.index}"><span>${r.round.replace('Round ', 'R')}${r.trick ? ' · T' + r.trick : ''} · ${fmt(r, r.move.action)} → ${fmt(r, r.best)}</span><b>+${pp(r.gap)}</b></button>`,
        )
-       .join('') || '<p>No clear misses so far.</p>'
-   }
-   <p>Choose a bar to replay a move. Coral marks a missed opportunity. pp = percentage points of game win chance. Grades use Personal view and can change with more trials.</p>`
+       .join('') ||
+     (ready.length < moves.length ? '<p>Analyzing decisions…</p>' : '<p>No clear misses found.</p>')
+   }`
+    if (focused) {
+      const button =
+        focused.dataset.do === 'jump'
+          ? `${focusTarget}[data-id="${focused.dataset.id}"]`
+          : `[data-do="${focused.dataset.do}"]`
+      body.querySelector(button)?.focus({ preventScroll: true })
+    }
   }
   draw()
 }

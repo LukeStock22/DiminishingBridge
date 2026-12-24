@@ -145,10 +145,10 @@ export function coachPanel(context, onUpdate) {
     header +
     scope +
     `
-    <div class="readout"><span>${selected.action === null ? 'Current position' : (phase === 'call' ? 'Call ' + selected.action : label(selected.action)) + ' · ' + (review ? 'played' : pending ? 'locked' : 'preview')}</span><span>${selected.method === 'forced' ? 'Forced round result' : selected.method === 'search' ? 'Endgame search' : close ? 'Close for game win' : 'Estimated'}</span></div>
+    <div class="readout"><span>${selected.action === null ? 'Current position' : (phase === 'call' ? 'Call ' + selected.action : label(selected.action)) + ' · ' + (review ? (phase === 'call' ? 'bid' : 'played') : pending ? 'locked' : 'preview')}</span><span>${selected.method === 'forced' ? 'Forced round result' : selected.method === 'search' ? 'Endgame search' : close ? 'Close for game win' : 'Estimated'}</span></div>
     <div class="metrics"><div><span>Game win</span><strong>${pct(selected.win)}</strong></div>
     <div><span>Exact call</span><strong>${pct(selected.exact)}</strong></div></div>
-    ${review ? `<p class="reviewdiff">${delta < 0.00001 ? 'Top win estimate' : '−' + (100 * delta).toFixed(1) + ' pp win chance'} · ${diff < 0.00001 ? 'Top points' : '−' + diff.toFixed(2) + ' pts'}</p>` : graph(selected)}
+    ${review ? `<p class="reviewdiff">${delta < 0.00001 ? 'Top win estimate' : '−' + (100 * delta).toFixed(1) + ' pp win chance'} · ${diff < 0.00001 ? 'Top points' : '−' + diff.toFixed(2) + ' pts'}</p>` : '<div class="graph-caption">Tricks won · probability by count</div>' + graph(selected)}
     ${
       decision
         ? recommend(best, 'Best for game win') + recommend(bestPoints(rows), 'Best for round points')
@@ -169,7 +169,7 @@ function outlook(row, view, names) {
     ['Exact', row.exact],
     ['Over', over],
   ]
-  const summary = `<div class="risk">${risk.map(([name, p]) => `<div>${name}<b>${pct(p)}</b></div>`).join('')}</div>
+  const summary = `<h3>Target · ${target} ${target === 1 ? 'trick' : 'tricks'}</h3><div class="risk">${risk.map(([name, p]) => `<div>${name}<b>${pct(p)}</b></div>`).join('')}</div>
     <div class="points-breakdown">${(row.score - bonus).toFixed(2)} tricks + ${bonus.toFixed(2)} bonus ≈ <b>${row.score.toFixed(2)} expected points</b></div>`
   if (row.ending) {
     const { min, max, canForce, line } = row.ending
@@ -204,7 +204,7 @@ function outlook(row, view, names) {
     `<h3>Where the tricks come from</h3>
     <div class="card-odds"><div><span>Card</span><span>Wins</span><span>Trumped</span></div>
     ${cards.map((c) => `<div><b>${label(c.card)}</b><div><i style="width:${pct(c.win)}"></i></div><span>${pct(c.win)}</span><span>${pct(c.trumped)}</span></div>`).join('')}</div>
-    <p>Each row shows how often that card wins under this plan. Trumped means you played the led suit and a spade won. Discards and other losses account for the rest.</p>`
+    <p>Trumped means a spade beat your card while you followed the led suit. Other losses include discards.</p>`
   )
 }
 
@@ -218,7 +218,7 @@ export function inspect(action) {
   inspected = action
 }
 
-export function comparison(names) {
+export function comparison(names, section = 'choices') {
   if (!prediction) return ''
   const { view, choice } = state
   const { rows, trials } = prediction
@@ -228,7 +228,7 @@ export function comparison(names) {
     rows[0]
   const visible = rows.filter((r) => !call || !view.called[view.me] || r === current)
   const selected = visible.find((r) => r.action === inspected) ?? current
-  const format = (r) => (r.action === null ? 'Waiting' : call ? r.action : label(r.action))
+  const format = (r) => (r.action === null ? 'Now' : call ? r.action : label(r.action))
   let holdings = ''
   if (open && view.known) {
     const seen = new Set([...view.known.flat(), ...[...view.played, ...view.trick].map((p) => p.card)])
@@ -320,20 +320,41 @@ export function comparison(names) {
     open && view.known
       ? 'All hands · All remaining cards and dead cards are known.'
       : 'Personal · Other hands and dead cards are inferred from public clues.'
-  return `<p>${scope} CPU settings are ignored. All seats use the same policy in future rounds.</p>
-  ${options}
-  <h3>${selected.action === null ? 'Current position' : (call ? 'Call ' : 'Play ') + format(selected)}${state.review ? ' · Played ' + format(current) : ''}</h3>
-  <div class="recommend"><span>Game win · ${trials.toLocaleString()} ${prediction.limit === 1 ? 'evaluation' : 'simulations'}</span><b>${pct(selected.win)}</b></div>
-  ${outlook(selected, view, names)}
-  ${prediction.limit === 100000 ? '<button data-do="deepen" class="outline full">Refine to 500,000 per choice</button>' : prediction.limit === 500000 && !prediction.done ? '<p>Refining to 500,000 per choice. Changing positions stops this search.</p>' : ''}
-  <h3>Choice comparison</h3>
-  <p>${metrics}</p>
-  <table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th><th>Exact</th><th>Round pts</th></tr></thead><tbody>
-  ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.win)}</td><td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table>
-  ${reason}
+  const title =
+    selected.action === null ? 'Current position' : (call ? 'Call ' : 'Play ') + format(selected)
+  const played =
+    state.review && current !== selected ? (call ? ' · Called ' : ' · Played ') + format(current) : ''
+  const header = `<p class="scope-note">${scope}</p>
+  ${section === 'method' ? '' : options}
+  <div class="comparison-pick"><b>${title}${played}</b><span>Game win <strong>${pct(selected.win)}</strong></span></div>`
+  const refine =
+    prediction.limit === 100000
+      ? '<button data-do="deepen" class="outline full">Refine to 500,000 per choice</button>'
+      : prediction.limit === 500000 && !prediction.done
+        ? '<p>Refining to 500,000 per choice. Changing positions stops this search.</p>'
+        : ''
+  if (section === 'players')
+    return (
+      header +
+      `
+  ${targets ? `<h3>Likely targets</h3><p>${totalCalls} called · ${view.size} tricks. ${balanceText}</p><table><thead><tr><th>Player</th><th>Won/call</th><th>Goal</th><th>Exact</th></tr></thead><tbody>${targets}</tbody></table>` : ''}
   ${view.size > 1 ? outlookBySeat : ''}
+  ${['equity', 'hits']
+    .map(
+      (metric, i) => `
+    <h3>${i ? 'Exact call' : 'Game win'} by choice</h3>
+    <p>${visible.length > 1 ? `Each column is ${state.review ? 'the acting player’s' : 'your'} ${call ? 'call' : 'card'}. ` : ''}${i ? 'Each row shows the chance that player makes their own call this round. Several players can succeed.' : 'Each row shows the chance that player finishes first. Each column totals about 100%. Assuming equal skill in later rounds can understate a stronger player’s chances.'}</p>
+    <div class="scroll choices"><table><thead><tr><th>Player</th>${visible.map((r) => `<th>${call && r.action !== null ? 'Call ' : ''}${format(r)}</th>`).join('')}</tr></thead>
+    <tbody>${names.map((name, j) => `<tr><td>${name}</td>${visible.map((r) => `<td class="${r === selected ? 'highlight' : ''}">${pct(r[metric][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
+    )
+    .join('')}
+  ${view.profiles ? `<h3>Observed play</h3><table><thead><tr><th>Player</th><th>Exact</th><th>Overtakes</th><th>Ruffs</th></tr></thead><tbody>${effects}</tbody></table><p>Exact counts completed rounds. Overtakes count plays that took the lead while already on target. A ruff is a spade played because you cannot follow a non-spade lead. It can still lose to a higher spade. Some plays may have been forced.</p>` : ''}`
+    )
+  if (section === 'cards')
+    return `
+  <p class="scope-note">${scope}</p>
+  ${holdings}
   ${tableEvidence(view, names, prediction, open && view.known, state.timing)}
-  ${prediction.tree?.trained ? `<p>Hidden-hand search explored ${prediction.tree.nodes.toLocaleString()} public positions in ${prediction.tree.trained} practice deals. It used a learned follow-up ${prediction.tree.revisits.toLocaleString()} times in the evaluation.</p>` : ''}
   ${
     prediction.coverage
       ? `<h3>Can everyone follow suit?</h3>
@@ -341,21 +362,33 @@ export function comparison(names) {
   <table><thead><tr><th>Suit</th><th>At least 1</th><th>At least 2</th></tr></thead><tbody>
   ${prediction.coverage.map((r) => `<tr><td>${['♦ Diamonds', '♣ Clubs', '♥ Hearts', '♠ Spades'][r.suit]}</td><td>${pct(r.one)}</td><td>${pct(r.two)}</td></tr>`).join('')}</tbody></table>`
       : ''
-  }
+  }`
+  if (section === 'method')
+    return (
+      header +
+      `
+  <h3>How the estimate was made</h3>
+  <p>${metrics}</p>
+  <p>Each choice uses the same deals. The model ignores CPU settings, assumes equal skill in later rounds and splits win credit among tied leaders.</p>
+  ${prediction.tree?.trained ? `<p>Hidden-hand search explored ${prediction.tree.nodes.toLocaleString()} public positions in ${prediction.tree.trained} practice deals. It used a learned follow-up ${prediction.tree.revisits.toLocaleString()} times in the evaluation.</p>` : ''}
   ${spacing ? `<p>Approximate 95% sampling margins for this choice · game win${spacing}, exact call ± ${(100 * selected.exactError).toFixed(2)} pp, round score ± ${selected.scoreError.toFixed(2)}. These exclude errors in the strategy model.</p>` : ''}
   ${spacing && visible.length > 1 ? `<h3>Top two on the same deals</h3>${compareGap(prediction.winGap, 'Game win', 100, 'pp')}${compareGap(prediction.scoreGap, 'Round', 1, 'pts')}<p>Close means the estimated difference is within the paired sampling margin. Rankings can still change as more deals are simulated.</p>` : ''}
-  ${targets ? `<h3>Likely targets</h3><p>${totalCalls} called · ${view.size} tricks. ${balanceText}</p><table><thead><tr><th>Player</th><th>Won/call</th><th>Goal</th><th>Exact</th></tr></thead><tbody>${targets}</tbody></table>` : ''}
-  ${['equity', 'hits']
-    .map(
-      (metric, i) => `
-    <h3>${i ? 'Exact call' : 'Game win'} by choice</h3>
-    <p>${visible.length > 1 ? `Each column is ${state.review ? 'the acting player’s' : 'your'} ${call ? 'call' : 'card'}. ` : ''}${i ? 'Each row shows the chance that player makes their own call this round. Several players can succeed.' : 'Each row shows the chance that player finishes first. Each column totals about 100%. Assuming equal skill in later rounds can understate a stronger player’s chances.'}</p>
-    <div class="scroll choices"><table><thead><tr><th>Player</th>${visible.map((r) => `<th>${call ? 'Call ' : ''}${format(r)}</th>`).join('')}</tr></thead>
-    <tbody>${names.map((name, j) => `<tr><td>${name}</td>${visible.map((r) => `<td class="${r === selected ? 'highlight' : ''}">${pct(r[metric][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
+  ${refine}`
     )
-    .join('')}
-  ${view.profiles ? `<h3>Observed play</h3><table><thead><tr><th>Player</th><th>Exact</th><th>Overtakes</th><th>Ruffs</th></tr></thead><tbody>${effects}</tbody></table><p>Exact counts completed rounds. Overtakes count plays that took the lead while already on target. A ruff is a spade played because you cannot follow a non-spade lead. It can still lose to a higher spade. Some plays may have been forced.</p>` : ''}
-  ${holdings}
+  return (
+    header +
+    `
+  ${
+    visible.length > 1
+      ? `<h3>Choice comparison</h3>
+  <table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th><th>Exact</th><th>Round pts</th></tr></thead><tbody>
+  ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.win)}</td><td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table>`
+      : ''
+  }
+  ${reason}
+  ${outlook(selected, view, names)}
   <h3>Tricks won</h3>${graph(selected)}
-  <p>Each choice uses the same deals. Simulations approximate future play and split tied leaders’ win chances equally. Small differences may be noise.</p>`
+  <p>${trials.toLocaleString()} ${prediction.limit === 1 ? 'evaluation' : 'simulations per choice'} · See Method for details.</p>
+  ${refine}`
+  )
 }

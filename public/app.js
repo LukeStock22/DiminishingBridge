@@ -1,7 +1,13 @@
 import { openDaily } from './daily-game.js'
 import { openGuide } from './guide.js'
 import { tableMotion } from './motion.js'
-import { navigation, playerMoves, reviewTools, switchPlayer } from './review-navigation.js'
+import {
+  completedTrick,
+  navigation,
+  playerMoves,
+  reviewTools,
+  switchPlayer,
+} from './review-navigation.js'
 import { playerTiming, timingPanel } from './timing.js'
 import { callRecord, cpuProfiles, playerTags } from './opponents.js'
 import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
@@ -48,6 +54,8 @@ const getCode = () => new URLSearchParams(location.search).get('room')?.toUpperC
 let socket,
   data,
   view,
+  tableView,
+  showCompleted = false,
   timing,
   bid = 0,
   review = -1,
@@ -144,7 +152,7 @@ function fan(count) {
 }
 function seat(i, pos, j) {
   const p = player(i)
-  const { phase, turn, trick, won, calls, called, size, played } = view
+  const { phase, turn, trick, won, calls, called, size, played } = tableView
   const count = size - played.length / view.active.length - Number(trick.some((t) => t.seat === i))
   const active = turn === i
   const status =
@@ -236,7 +244,7 @@ function cardImage(c) {
   return `<img class="card" src="${file(c)}" alt="${label(c)}" draggable="false">`
 }
 function hand() {
-  const cards = rankOrder(view.hand)
+  const cards = rankOrder(tableView.hand)
   const valid = legal(cards, view.trick)
   const dense = cards.length > 14
   const lines = dense
@@ -260,7 +268,7 @@ function hand() {
 }
 
 function center() {
-  const { phase, me, calls, turn, trick, won, size } = view
+  const { phase, me, calls, turn, trick, won, size } = tableView
   if (phase === 'call') {
     if (review >= 0)
       return `<div class="call"><h2>${selfName(me)} called ${data.history[review].action}</h2></div>`
@@ -298,7 +306,7 @@ function center() {
 }
 
 function board() {
-  const { active, phase, calls, won, scores, called } = view
+  const { active, phase, calls, won, scores, called } = tableView
   const current = active.map((_, i) => i).sort((a, b) => scores[b] - scores[a])
   return `<section class="panel board">
     <div class="paneltitle"><h2>${icon('trophy')}Scoreboard</h2><button class="plain" aria-label="Full scoreboard" data-do="scores">${icon('expand')}</button></div>
@@ -332,14 +340,17 @@ function refreshCoach() {
   markCards($('.hand'))
   const details = $('#comparison')
   if (modal.open && details) {
-    const html = comparison(view.active.map((_, i) => selfName(i)))
+    const html = comparison(
+      view.active.map((_, i) => selfName(i)),
+      details.dataset.section,
+    )
     if (!html) return modal.close()
     const focused = details.contains(document.activeElement)
       ? document.activeElement.dataset.id
       : undefined
-    const offsets = Array.from(details.querySelectorAll('.choices'), (table) => table.scrollLeft)
+    const offsets = Array.from(details.querySelectorAll('.scroll'), (table) => table.scrollLeft)
     details.innerHTML = html
-    details.querySelectorAll('.choices').forEach((table, i) => {
+    details.querySelectorAll('.scroll').forEach((table, i) => {
       table.scrollLeft = offsets[i] ?? 0
     })
     if (focused !== undefined)
@@ -352,6 +363,8 @@ function render() {
   nav = review >= 0 ? navigation(data.history, review, section) : null
   if (nav) review = nav.current.index
   view = nav ? nav.current.move.before : data.view
+  const reviewingPlay = nav && view.phase === 'play'
+  tableView = reviewingPlay && showCompleted ? completedTrick(data.history, review) : view
   if (!view) {
     stopCoach()
     lobby()
@@ -380,7 +393,14 @@ function render() {
       ${finished ? results() : seats() + center() + hand()}
     </section>
     <div class="footer">
-      <span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${data.open && !practice ? ' · Open hands' : ''}</span>
+      ${
+        reviewingPlay
+          ? `<div class="review-sections trick-switch" role="group" aria-label="Trick view">
+            <button data-do="trick-view" data-id="0" aria-pressed="${!showCompleted}">Before play</button>
+            <button data-do="trick-view" data-id="1" aria-pressed="${showCompleted}">Completed trick</button>
+          </div>`
+          : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${data.open && !practice ? ' · Open hands' : ''}</span>`
+      }
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
     </div>
@@ -571,12 +591,16 @@ function showScores() {
 function showHistory() {
   const n = view.active.length
   const tricks = []
-  const plays = view.phase === 'trick' ? [...view.played, ...view.trick] : view.played
+  const plays = tableView.phase === 'trick' ? [...view.played, ...tableView.trick] : view.played
   for (let i = 0; i < plays.length; i += n) {
     const trick = plays.slice(i, i + n)
+    const winningSeat = winner(trick).seat
     tricks.unshift(
-      `<h3>Trick ${i / n + 1} · ${selfName(winner(trick).seat)} won</h3><div class="past">${trick
-        .map(({ card, seat }) => `<div>${cardImage(card)}<small>${selfName(seat)}</small></div>`)
+      `<h3>Trick ${i / n + 1} · ${selfName(winningSeat)} won</h3><div class="past">${trick
+        .map(
+          ({ card, seat }) =>
+            `<div class="${seat === winningSeat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`,
+        )
         .join('')}</div>`,
     )
   }
@@ -649,12 +673,27 @@ document.addEventListener('click', async (event) => {
     case 'inspect':
       inspect(value)
       refreshCoach()
-      return modal.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true })
+      return modal.querySelector('.inspect-options [aria-pressed=true]')?.focus({ preventScroll: true })
+    case 'compare-section': {
+      const details = $('#comparison')
+      details.dataset.section = button.dataset.page
+      for (const tab of modal.querySelectorAll('[data-page]'))
+        tab.setAttribute('aria-pressed', String(tab === button))
+      details.innerHTML = comparison(
+        view.active.map((_, i) => selfName(i)),
+        details.dataset.section,
+      )
+      details.scrollTop = 0
+      return
+    }
     case 'details':
       inspect()
       return dialog(
         'Decision analysis',
-        '<div id="comparison">' + comparison(view.active.map((_, i) => selfName(i))) + '</div>',
+        `<div class="review-sections compare-nav" role="group" aria-label="Analysis section">
+          ${['Choices', 'Players', 'Cards', 'Method'].map((title, i) => `<button data-do="compare-section" data-page="${title.toLowerCase()}" aria-pressed="${i === 0}">${title}</button>`).join('')}
+        </div>
+        <div id="comparison" data-section="choices">${comparison(view.active.map((_, i) => selfName(i)))}</div>`,
       )
     case 'profile':
       return showProfile(value)
@@ -662,6 +701,9 @@ document.addEventListener('click', async (event) => {
       return showScores()
     case 'history':
       return showHistory()
+    case 'trick-view':
+      showCompleted = Boolean(value)
+      return goToMove(review, '.trick-switch [aria-pressed="true"]')
     case 'section':
       section = button.dataset.section
       return goToMove(review, `[data-section="${section}"]`)
@@ -673,6 +715,7 @@ document.addEventListener('click', async (event) => {
       return
     case 'review':
       section = 'all'
+      showCompleted = false
       return goToMove(playerMoves(data.history, data.seat)[0]?.index)
     case 'previous':
     case 'forward':

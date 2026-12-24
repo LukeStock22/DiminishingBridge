@@ -66,7 +66,7 @@ node scripts/selfplay.js 1 600000 40000 42891283 44 32
 node scripts/compare-checkpoints.js
 ```
 
-## Strategic series snapshot
+## Strategic series results
 
 Seed 42891283. The baseline (0) is live Generation 6. 44 inputs × 16 tanh units. Each generation adds 600,000 matched training pairs. Each comparison uses 40,000 fresh paired rounds across 3–10 seats.
 
@@ -78,5 +78,54 @@ Includes public bid imbalance, remaining demand, rival targets, overtakes and re
 | 2 | 1 | 1 | 111489 | 0.0160 ± 0.0239 | 0.0038 | 0.12 | No |
 | 3 | 2 | 1 | 111502 | 0.0139 ± 0.0259 | 0.0097 | 0.27 | No |
 | 4 | 3 | 1 | 110369 | -0.0033 ± 0.0273 | -0.0119 | -0.05 | No |
+| 5 | 4 | 1 | 110899 | 0.0361 ± 0.0279 | 0.0159 | 0.29 | Yes |
+| 6 | 5 | 5 | 110901 | 0.0146 ± 0.0228 | 0.0087 | 0.12 | No |
+| 7 | 6 | 5 | 110958 | -0.0131 ± 0.0271 | -0.0143 | -0.07 | No |
+| 8 | 7 | 5 | 111362 | -0.0185 ± 0.0251 | -0.0053 | -0.03 | No |
+| 9 | 8 | 5 | 110938 | -0.0213 ± 0.0277 | -0.0138 | 0.00 | No |
+| 10 | 9 | 5 | 110226 | 0.0069 ± 0.0272 | 0.0079 | 0.12 | No |
+| 11 | 10 | 5 | 111193 | 0.0083 ± 0.0261 | 0.0130 | 0.21 | No |
+| 12 | 11 | 5 | 110988 | -0.0034 ± 0.0259 | 0.0054 | 0.08 | No |
 
-The complete local log updates after every generation in `experiments/selfplay-g6-44x16-42891283-600000-40000/history.md`. Each numbered JSON checkpoint also includes a breakdown by player count. The planned 12 generations total 7.2 million pairs and 480,000 evaluation rounds. A separate 10,000-game holdout with seed 82563091 is queued for the selected challenger. Live weights stay fixed during training.
+This series completed 7.2 million training pairs and 480,000 paired round evaluations. The strategic series starts numbering from 1 again. Its Generation 5 is the champion. It inherited the 12 new inputs from Generation 1, with four more steps of self-play. Later candidates never passed the screen. Further training alone showed no reliable gain in those seven tests.
+
+### Direct comparison against the live policy
+
+On fresh matched four-player games, changing only seat zero from original Generation 6 to strategic Generation 5 improved its chance of finishing first in two tests.
+
+| Seed | Live wins | Challenger wins | Gain ± approximate 95% margin |
+| ---: | ---: | ---: | ---: |
+| 111467861 | 2,446 / 10,000 | 2,654 / 10,000 | +2.08 ± 0.90 pp |
+| 82563091 | 2,540 / 10,000 | 2,752 / 10,000 | +2.12 ± 0.89 pp |
+
+On another 80,000 paired rounds (seed 101164247) with original Generation 6 opponents, strategic Generation 5 gained 0.0860 ± 0.0212 relative points, 0.0643 own points and 0.81 pp of exact calls. Each row below uses 10,000 pairs. Margins are approximate and unadjusted for multiple comparisons. Evidence is strongest at smaller tables. Heads-up play was outside this experiment.
+
+| Players | Relative points ± 95% margin | Exact call Δ (pp) |
+| ---: | ---: | ---: |
+| 3 | +0.3241 ± 0.1110 | +2.73 |
+| 4 | +0.1445 ± 0.0809 | +1.24 |
+| 5 | +0.0877 ± 0.0607 | +0.81 |
+| 6 | +0.0445 ± 0.0467 | +0.51 |
+| 7 | +0.0188 ± 0.0397 | +0.31 |
+| 8 | +0.0361 ± 0.0307 | +0.44 |
+| 9 | +0.0185 ± 0.0260 | +0.25 |
+| 10 | +0.0141 ± 0.0272 | +0.18 |
+
+### Forecast checks
+
+The challenger was loaded only inside the evaluation processes. Each condition used 4,000 games with 128 trials at one sampled decision. The confirmation seeds match the live results in the [README](README.md#calibration-and-review). In mixed games, changing the network also changes the simulated learned player's actual moves, so differences in calibration there cannot be attributed to forecast quality alone.
+
+| Challenger forecast | Mean | Observed | Brier | Calibration error |
+| --- | ---: | ---: | ---: | ---: |
+| Win, balanced | 24.34% | 23.18% | 0.1244 | 2.65 pp |
+| Exact call, balanced | 51.37% | 51.43% | 0.1612 | 1.36 pp |
+| Win, mixed | 37.09% | 47.28% | 0.1681 | 10.18 pp |
+| Exact call, mixed | 60.28% | 60.63% | 0.1487 | 0.75 pp |
+
+**Next test.** Strategic Generation 5 inside Hard's full search. The head-to-head gains above measure direct network play. Balanced win forecasting is essentially unchanged, and the shared equal-skill assumption still underestimates the focal seat in mixed games. For forecast improvements, compare predictions on the same fixed game histories, with public observations as the only source of information about player tendencies. Keep this separate from experiments measuring playing strength.
+
+Run artifacts are local under `experiments/selfplay-g6-44x16-42891283-600000-40000/`. Reproduce them with `npm run train:selfplay` followed by `node scripts/check-selfplay.js experiments/selfplay-g6-44x16-42891283-600000-40000/generation-5.json 10000 82563091`.
+
+### Hard CPU benchmark
+
+Run `node scripts/check-hard.js experiments/selfplay-g6-44x16-42891283-600000-40000/generation-5.json 1000 93618253` to start or resume the separate full-search test. One Hard seat faces three Medium seats in 1,000 pairs of four-player games. Both versions use the production decision budgets, bidding and card play, independent randomness for dealing, and matched search seeds. Only the rollout network changes. Results update after each pair in `generation-5.hard-93618253.json` next to the checkpoint. Do not run two writers on the same report. The predefined endpoint is the paired change in game win rate over all 1,000 pairs. Small differences may remain inconclusive.

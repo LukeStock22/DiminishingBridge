@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { deck, legal, winner } from '../public/rules.js'
 import { trickOutcomes, playRanks } from '../public/trick-outcomes.js'
 import { endingLab, endings, networkValues, networkLab, sampleLeads } from '../public/labs.js'
-import { accuracyHighlights, decisionMap } from '../public/decision-map.js'
+import { accuracyHighlights, decisionMap, roundMisses } from '../public/decision-map.js'
 
 const position = {
   me: 0,
@@ -117,6 +117,33 @@ test('deal lesson uses reproducible valid hands and scores all three alternative
   )
   for (const r of sample.rows)
     assert.ok(r.hits <= 100 && r.total >= 12 * r.hits && r.total <= 300 + 10 * r.hits)
+})
+
+test('round totals sum separate card regrets and exclude bids, forced moves and other rounds', () => {
+  const allMoves = [0, 1, 2, 3, 4, 0, 1].map((trick, index) => ({
+    trick,
+    index,
+    round: index < 5 ? 'Round 1' : 'Round 2',
+    move: { action: index },
+  }))
+  const scores = new Map([
+    [0, { grade: 'Mistake', gap: 0.05, points: 6 }],
+    [1, { grade: 'Top choice', gap: 0, points: 1.25 }],
+    [2, { grade: 'Mistake', gap: 0.034, points: 0 }],
+    [3, { grade: 'Forced', gap: 0, points: 0 }],
+    [6, { grade: 'Blunder', gap: 0.21, points: 8 }],
+  ])
+  const nav = { allMoves, current: allMoves[2] }
+  assert.deepEqual(roundMisses(allMoves, scores, 'Round 1'), {
+    points: 1.25,
+    gap: 0.034,
+    total: 4,
+    pending: 1,
+  })
+  assert.match(decisionMap(nav, scores), /1 pending/)
+  scores.set(4, { grade: 'Close', gap: 0.003, points: 0.5 })
+  assert.match(decisionMap(nav, scores), /R1<\/b><span>1.75<\/span><span>3.7 pp/)
+  assert.equal(roundMisses(allMoves, scores, 'Round 2').gap, 0.21)
 })
 
 test('accuracy accumulates game win gaps by category across the selected player’s full game', () => {

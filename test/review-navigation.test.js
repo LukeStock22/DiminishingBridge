@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { navigation, playerMoves, reviewTools, switchPlayer } from '../public/review-navigation.js'
+import {
+  completedTrick,
+  navigation,
+  playerMoves,
+  reviewTools,
+  switchPlayer,
+} from '../public/review-navigation.js'
+import { Game } from '../game.js'
 
 const history = []
 function round(n, active, orders) {
@@ -26,6 +33,56 @@ round(
 )
 round(2, [0, 1, 2], [[0, 1, 2]])
 round(3, [1, 2], [[2, 1]])
+
+test('replay the same trick from every seat without changing the position used for grading', () => {
+  const game = new Game(4)
+  game.hands = [
+    [46, 39, 17, 11],
+    [29, 12, 10, 9],
+    [48, 42, 44, 15],
+    [1, 0, 3, 2],
+  ]
+  game.calls = [3, 3, 4, 5]
+  game.won = [1, 3, 1, 4]
+  game.phase = 'play'
+  game.turn = 0
+  const cards = [46, 29, 48, 1] // 9♠, 5♥, J♠, 3♦
+  cards.forEach((card, seat) => game.play(seat, card))
+  const original = structuredClone(game.history)
+  for (const seat of game.active) {
+    const replay = completedTrick(game.history, seat)
+    assert.equal(replay.me, seat)
+    assert.equal(replay.phase, 'trick')
+    assert.equal(replay.turn, 2)
+    assert.deepEqual(replay.trick, game.trick)
+    assert.deepEqual(replay.hand, game.hands[seat])
+    assert.deepEqual(replay.won, [1, 3, 2, 4])
+  }
+  assert.deepEqual(game.history, original)
+})
+
+test('the final playoff trick needs no following snapshot and keeps local seat numbers', () => {
+  const game = new Game(3)
+  game.results = Array(game.rounds).fill({})
+  game.finalists = [0, 2]
+  game.phase = 'round'
+  game.nextRound()
+  game.hands = [[39], [12]]
+  game.call(0, 0)
+  game.call(1, 1)
+  game.play(1, 12)
+  game.play(0, 39)
+  game.collect()
+  const replay = completedTrick(game.history, 3)
+  assert.deepEqual(replay.active, [0, 2])
+  assert.deepEqual(replay.trick, [
+    { seat: 1, card: 12 },
+    { seat: 0, card: 39 },
+  ])
+  assert.deepEqual(replay.hand, [])
+  assert.equal(replay.turn, 0)
+  assert.equal(completedTrick(game.history, 0).phase, 'call')
+})
 
 test('step across changing leaders, round boundaries and playoffs without switching players', () => {
   const indices = [1, 3, 8, 10, 13, 16, 18]
