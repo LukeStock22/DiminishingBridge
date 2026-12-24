@@ -424,7 +424,7 @@ function render() {
       <div class="felt"></div>
       ${finished ? results() : seats() + center() + hand()}
     </section>
-    ${isTurn() ? '<div class="tap-play"><span>Tap a card to select</span><button class="gold" data-do="confirm-play" disabled>Play card</button></div>' : ''}
+    ${isTurn() ? '<div class="tap-play"><span>Swipe for cards · Tap to select</span><button class="gold" data-do="confirm-play" disabled>Play card</button></div>' : ''}
     <div class="footer">
       ${
         reviewingPlay
@@ -752,7 +752,7 @@ document.addEventListener('click', async (event) => {
         confirm.disabled = preview === undefined
         confirm.textContent = confirm.disabled ? 'Play card' : 'Play ' + label(preview)
         $('.tap-play span').textContent = confirm.disabled
-          ? 'Tap a card to select'
+          ? 'Swipe for cards · Tap to select'
           : 'Tap board or Play to confirm'
         return refreshCoach()
       }

@@ -157,12 +157,12 @@ export function openDaily(mode = 'daily') {
     const resume = game.bids.length > 0
     const range = (low, high) => (low === high ? low : low + '–' + high)
     show(`<div class="daily-intro">
-      <div class="daily-date">${date} · UTC</div>
+      <div class="daily-date">${standard ? date + ' · UTC' : 'Unlimited practice'}</div>
       ${cards([51, 37, 23, 9])}
       <h3>${resume ? 'Ready for the next hand?' : 'How well can you bid?'}</h3>
       <div class="daily-facts"><b>${handCount} ${handCount === 1 ? 'hand' : 'hands'}</b><b>${activeSettings.timeLimit ? activeSettings.timeLimit + 's each' : 'No time limit'}</b><b>${range(activeSettings.minPlayers, activeSettings.maxPlayers)} players</b><b>${range(activeSettings.minCards, activeSettings.maxCards)} ${activeSettings.maxCards === 1 ? 'card' : 'cards'}</b></div>
       <p>Choose the bid most likely to be exactly right. Each hand starts at 100 points. Lose one point per percentage point below the best exact-call chance.  ${activeSettings.timeLimit ? 'Timeouts score zero.' : ''}</p>
-      <button class="gold" data-daily="start">${resume ? 'Resume · Hand ' + (game.bids.length + 1) : 'Start today’s challenge'} ${icon('right')}</button>
+      <button class="gold" data-daily="start">${resume ? 'Resume · Hand ' + (game.bids.length + 1) : standard ? 'Start today’s challenge' : 'Play'} ${icon('right')}</button>
       ${customize}<small>${standard ? 'One daily run on this browser.' : 'Play as often as you like.'} ${activeSettings.timeLimit ? 'The current timer continues if you leave.' : 'There is no time limit.'} Your table stays live.</small></div>`)
   }
   function startHand() {
@@ -224,7 +224,7 @@ export function openDaily(mode = 'daily') {
     const lostPoints = maxPoints - earnedPoints
     const callScore = total / handCount
     const pointsScore = maxPoints ? (earnedPoints / maxPoints) * 100 : 100
-    show(`<div class="daily-result"><span class="daily-date">${date} · UTC</span>
+    show(`<div class="daily-result"><span class="daily-date">${standard ? date + ' · UTC' : 'Unlimited practice'}</span>
       <div class="daily-result-stats">
         <div><h3 style="color:${scoreColor(callScore)}">${percent(total / (100 * handCount))}</h3><b>Exact call score</b><small>${total.toFixed(1)} / ${100 * handCount} points</small></div>
         <div><h3 style="color:${scoreColor(pointsScore, lostPoints === 0)}">${maxPoints ? percent(lostPoints / maxPoints) : '0.0%'}</h3><b>Expected points lost</b><small>${lostPoints.toFixed(1)} / ${maxPoints.toFixed(1)} points</small></div>
