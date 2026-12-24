@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dailyHands, dailyTrials, handCount, handTime, lockBid, prepareAnalysis, scoreBid, trials } from '../public/daily.js'
+import { dailyHands, dailyTrials, handCount, handTime, lockBid, prepareAnalysis, scoreBid, scoreColor, trials } from '../public/daily.js'
 import { bidAnalysis, bidRates } from '../public/daily-worker.js'
 
 test('daily deals repeat by UTC date, cover every legal size and follow the seat mix', () => {
@@ -55,6 +55,16 @@ test('daily score uses exact-call gaps and gives full credit for ties', () => {
   assert.equal(scoreBid([0.25, 0.5, 0.5], 2).score, 100)
   assert.equal(scoreBid([0.25, 0.5, 0.5], null).score, 0)
   assert.equal(scoreBid([1, 0], 1).score, 0)
+})
+
+test('score colors distinguish perfect results and interpolate between performance cutoffs', () => {
+  assert.equal(scoreColor(100), '#cfb8ff')
+  assert.equal(scoreColor(95), 'rgb(129 217 169)')
+  assert.equal(scoreColor(90), 'rgb(241 206 115)')
+  assert.equal(scoreColor(80), 'rgb(255 142 129)')
+  assert.equal(scoreColor(0), scoreColor(80))
+  assert.equal(scoreColor(92.5), 'rgb(185 212 142)')
+  assert.notEqual(scoreColor(100, false), scoreColor(100))
 })
 
 test('daily worker evaluates every legal bid with stable personal simulations', () => {

@@ -1,4 +1,4 @@
-import { dailyHands, dailyTrials, defaults, lockBid, prepareAnalysis, scoreBid, trials } from './daily.js'
+import { dailyHands, dailyTrials, defaults, lockBid, prepareAnalysis, scoreBid, scoreColor, trials } from './daily.js'
 import { file, label } from './rules.js'
 import { icon } from './icons.js'
 
@@ -222,10 +222,12 @@ export function openDaily(mode = 'daily') {
     const maxPoints = game.scores.reduce((sum, scores) => sum + Math.max(...scores), 0)
     const earnedPoints = game.scores.reduce((sum, scores, i) => sum + (game.bids[i] === null ? 0 : scores[game.bids[i]]), 0)
     const lostPoints = maxPoints - earnedPoints
+    const callScore = total / handCount
+    const pointsScore = maxPoints ? (earnedPoints / maxPoints) * 100 : 100
     show(`<div class="daily-result"><span class="daily-date">${date} · UTC</span>
       <div class="daily-result-stats">
-        <div><h3>${percent(total / (100 * handCount))}</h3><b>Exact call score</b><small>${total.toFixed(1)} / ${100 * handCount} points</small></div>
-        <div><h3>${maxPoints ? percent(lostPoints / maxPoints) : '0.0%'}</h3><b>Expected points lost</b><small>${lostPoints.toFixed(1)} / ${maxPoints.toFixed(1)} points</small></div>
+        <div><h3 style="color:${scoreColor(callScore)}">${percent(total / (100 * handCount))}</h3><b>Exact call score</b><small>${total.toFixed(1)} / ${100 * handCount} points</small></div>
+        <div><h3 style="color:${scoreColor(pointsScore, lostPoints === 0)}">${maxPoints ? percent(lostPoints / maxPoints) : '0.0%'}</h3><b>Expected points lost</b><small>${lostPoints.toFixed(1)} / ${maxPoints.toFixed(1)} points</small></div>
       </div></div>
       <div class="daily-row daily-key"><span>Hand</span><span>Your bid</span><span>Best bid</span><span>Score</span></div>
       ${rows
@@ -234,7 +236,7 @@ export function openDaily(mode = 'daily') {
             row,
             i,
           ) => `<details><summary class="daily-row"><span>${i + 1} ${icon('right')}</span><span>${game.bids[i] ?? 'Time'}<small>${row.chance === null ? '—' : percent(row.chance)}</small></span>
-      <span>${row.optimal.join(' / ')}<small>${percent(row.best)}</small></span><b>${row.score.toFixed(1)}</b></summary>
+      <span>${row.optimal.join(' / ')}<small>${percent(row.best)}</small></span><b style="color:${scoreColor(row.score)}">${row.score.toFixed(1)}</b></summary>
       <div class="daily-detail">${hands[i].count} players · ${hands[i].size} ${hands[i].size === 1 ? 'card' : 'cards'} each${cards(hands[i].hand)}
       ${game.rates[i].map((p, j) => `<div><span>Bid ${j}</span><i style="width:${percent(p)}"></i><b>${percent(p)}</b></div>`).join('')}</div></details>`,
         )

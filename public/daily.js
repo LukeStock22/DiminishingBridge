@@ -6,6 +6,23 @@ export const handTime = 15000
 export const trials = 4096
 export const dailyTrials = 10000
 
+export function scoreColor(score, perfect = score === 100) {
+  if (perfect) return '#cfb8ff'
+  const stops = [
+    [80, [255, 142, 129]],
+    [90, [241, 206, 115]],
+    [95, [129, 217, 169]],
+    [100, [117, 218, 176]],
+  ]
+  const value = Math.max(80, Math.min(100, score))
+  const upper = stops.findIndex(([cutoff]) => value <= cutoff)
+  if (upper === 0) return 'rgb(255 142 129)'
+  const [low, from] = stops[upper - 1]
+  const [high, to] = stops[upper]
+  const fraction = (value - low) / (high - low)
+  return `rgb(${from.map((channel, i) => Math.round(channel + (to[i] - channel) * fraction)).join(' ')})`
+}
+
 export function prepareAnalysis(game, count) {
   if (game.analysisTrials !== count || !Array.isArray(game.scores) || game.scores.length !== game.rates.length) {
     game.rates = []
