@@ -1,4 +1,4 @@
-import { decisionMap } from './decision-map.js'
+import { accuracyHighlights, decisionMap } from './decision-map.js'
 import { sections } from './review-navigation.js'
 import { grade } from './review.js'
 import { label } from './rules.js'
@@ -110,6 +110,7 @@ export function renderReview(data, nav, escape) {
    <div class="review-body"></div>`
     root.querySelector('.review-body').innerHTML =
       `<p>${sections[section]} · ${ready.length}/${moves.length} analyzed</p>
+   ${accuracyHighlights(nav, scores)}
    ${bidding ? `<div class="bid-results"><b>${made}/${results.length} exact calls</b><span>${current.round} · Called ${current.move.action}, won ${results[nav.position].won}</span></div>` : ''}
    <div class="recap-metrics"><div>Top choices<b>${picks}/${scored.length}</b></div><div>Close<b>${scored.filter((r) => r.grade === 'Close').length}</b></div><div>Avg. win drop<b>${scored.length ? pp(loss / scored.length) : '–'}</b></div></div>
    <button class="outline map-open" data-do="map">Bids &amp; plays by round <span aria-hidden="true">↗</span></button>

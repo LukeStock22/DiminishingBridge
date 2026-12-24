@@ -1,5 +1,34 @@
 import { label } from './rules.js'
 
+export function accuracyHighlights(nav, scores, detailed = false) {
+  // Use the selected player's entire game even when the timeline is filtered.
+  const bids = { count: 0, loss: 0, pending: 0 }
+  const plays = { count: 0, loss: 0, pending: 0 }
+  for (const { index, trick } of nav.allMoves) {
+    const group = trick ? plays : bids
+    const score = scores.get(index)
+    if (!score) group.pending++
+    else if (score.grade !== 'Forced') {
+      group.count++
+      group.loss += score.gap
+    }
+  }
+
+  function card(name, { count, loss, pending }) {
+    const total = loss * 100
+    const accuracy = count ? Math.max(0, 100 - total).toFixed(1) + '%' : '—'
+    const summary = pending ? `${pending} pending` : count ? `${total.toFixed(1)} pp drop` : 'No choices'
+    const average =
+      detailed && count
+        ? `<small>${(total / count).toFixed(2)} pp per decision · ${count} scored</small>`
+        : ''
+    return `<div><span>${name} accuracy</span><strong>${accuracy}</strong><small>${summary}</small>${average}</div>`
+  }
+  return `<div class="review-accuracy" role="group" aria-label="Full game accuracy" title="100% minus the sum of game win gaps for each category, down to 0%. Forced plays excluded.">
+    ${card('Bidding', bids)}${card('Card play', plays)}
+  </div>`
+}
+
 function tile(item, score, selected) {
   const bid = !item.trick
   const text = bid ? item.round.replace('Round ', 'R').replace('Playoff ', 'P') : label(item.move.action)
@@ -12,7 +41,7 @@ function tile(item, score, selected) {
   } else if (score) {
     const win = score.gap < 1e-10,
       points = score.points < 1e-10
-    color = win && points ? 'both' : win ? 'win' : points ? 'points' : 'drop'
+    color = points ? 'points' : win ? 'win' : 'drop'
     if (color === 'drop') style = `--hue:${Math.round(112 * (1 - Math.min(1, score.gap / 0.1)))}`
     detail = `${score.grade} · ${(score.gap * 100).toFixed(2)} percentage points below best game win · ${score.points.toFixed(2)} expected points below best round score`
   }
@@ -23,11 +52,13 @@ function tile(item, score, selected) {
 export function decisionMap(nav, scores) {
   const cell = (m) => tile(m, scores.get(m.index), nav.current === m)
   const rounds = nav.allMoves.filter((m) => !m.trick)
-  return `<div class="map-legend">
-    <span class="win">Best game win</span><span class="points">Best round points</span><span class="both">Both</span><span class="forced">Forced</span>
+  return `${accuracyHighlights(nav, scores, true)}
+  <p>Each score starts at 100%. Subtract the game win gap to the best choice at every decision, down to 0%. Forced plays are excluded. Compare average drops when the decision counts differ.</p>
+  <div class="map-legend">
+    <span class="points">Best round points</span><span class="win">Best game win only</span><span class="forced">Forced</span>
   </div>
   <div class="map-scale">Small win drop <i></i> 10+ pp</div>
-  <p>Select a tile to review it. Blue and green mark the highest estimates, including ties. Other choices show the drop in game win chance. Gray means only one legal play. Outlined empty backgrounds are still being analyzed.</p>
+  <p>Select a tile to review it. Dark green includes choices that maximize both goals. Other colors along the scale show the drop in game win chance. Outlined tiles are still being analyzed.</p>
   <h3>Bidding</h3><div class="map-bids">${rounds.map(cell).join('')}</div>
   <h3>Card play</h3><p>One row per round, in trick order. Hover a tile for both gaps. Small differences can be sampling noise.</p>
   <div class="map-grid">${rounds

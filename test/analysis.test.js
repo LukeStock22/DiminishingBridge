@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { deck, legal, winner } from '../public/rules.js'
 import { trickOutcomes, playRanks } from '../public/trick-outcomes.js'
 import { endingLab, endings, networkValues, networkLab, sampleLeads } from '../public/labs.js'
-import { decisionMap } from '../public/decision-map.js'
+import { accuracyHighlights, decisionMap } from '../public/decision-map.js'
 
 const position = {
   me: 0,
@@ -119,7 +119,38 @@ test('deal lesson uses reproducible valid hands and scores all three alternative
     assert.ok(r.hits <= 100 && r.total >= 12 * r.hits && r.total <= 300 + 10 * r.hits)
 })
 
-test('map separates bids and plays, shows both goals, forced moves and the win-drop scale', () => {
+test('accuracy accumulates game win gaps by category across the selected player’s full game', () => {
+  const allMoves = [0, 1, 2, 0, 1, 0].map((trick, index) => ({ trick, index }))
+  const nav = { allMoves, moves: [allMoves[1]] }
+  const scores = new Map([
+    [0, { grade: 'Inaccuracy', gap: 0.03 }],
+    [1, { grade: 'Top choice', gap: 0 }],
+    [2, { grade: 'Forced', gap: 0 }],
+    [3, { grade: 'Top choice', gap: 0 }],
+    [4, { grade: 'Close', gap: 0.012 }],
+    [5, { grade: 'Mistake', gap: 0.05 }],
+    [6, { grade: 'Blunder', gap: 0.5 }],
+  ])
+  const html = accuracyHighlights(nav, scores, true)
+  assert.match(html, /Bidding accuracy.*92.0%.*8.0 pp drop.*2.67 pp per decision · 3 scored/)
+  assert.match(html, /Card play accuracy.*98.8%.*1.2 pp drop.*0.60 pp per decision · 2 scored/)
+  scores.set(4, { grade: 'Top choice', gap: 0 })
+  assert.match(accuracyHighlights(nav, scores), /Card play accuracy.*100.0%/)
+})
+
+test('accuracy distinguishes pending, forced-only and cumulative losses greater than 100 pp', () => {
+  const nav = { allMoves: [0, 1, 0].map((trick, index) => ({ trick, index })) }
+  const scores = new Map([[1, { grade: 'Forced', gap: 0 }]])
+  const html = accuracyHighlights(nav, scores)
+  assert.match(html, /Bidding accuracy.*—.*2 pending/)
+  assert.match(html, /Card play accuracy.*—.*No choices/)
+  scores.set(0, { grade: 'Blunder', gap: 0.8 })
+  assert.match(accuracyHighlights(nav, scores), /Bidding accuracy.*20.0%.*1 pending/)
+  scores.set(2, { grade: 'Blunder', gap: 0.6 })
+  assert.match(accuracyHighlights(nav, scores), /Bidding accuracy.*<strong>0.0%.*140.0 pp drop/)
+})
+
+test('map prioritizes points for dual optima and reserves blue for game win alone', () => {
   const allMoves = Array.from({ length: 6 }, (_, index) => ({
     index,
     trick: index,
@@ -135,7 +166,11 @@ test('map separates bids and plays, shows both goals, forced moves and the win-d
     [4, { grade: 'Forced' }],
   ])
   const html = decisionMap({ allMoves, current: allMoves[3] }, scores)
-  for (const key of ['both', 'win', 'points', 'drop', 'forced', 'pending'])
+  assert.doesNotMatch(html, /map-cell both|class="both"/)
+  assert.match(html, /map-cell points"[^>]*data-id="0"/)
+  assert.match(html, /map-cell win"[^>]*data-id="1"/)
+  assert.match(html, /map-cell points"[^>]*data-id="2"/)
+  for (const key of ['win', 'points', 'drop', 'forced', 'pending'])
     assert.ok(html.includes('map-cell ' + key))
   assert.match(html, /--hue:0.*data-id="3".*aria-current="step"/)
   assert.match(html, /Bidding.*\n.*Card play/)

@@ -1661,6 +1661,33 @@ dialog:has(#comparison) {
   margin-top: 8px;
   line-height: 1.55;
 }
+.review-accuracy {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+  font-variant-numeric: tabular-nums;
+}
+.review-accuracy > div {
+  background: #0d1819;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.review-accuracy strong {
+  display: block;
+  color: var(--mint);
+  font-size: 24px;
+  line-height: 1.4;
+}
+.review-accuracy small {
+  display: block;
+  color: #b4c5c3;
+  font-size: 11px;
+  font-weight: 500;
+}
 .recap-metrics {
   display: flex;
   justify-content: space-between;
@@ -2058,15 +2085,15 @@ dialog:has(#guide) {
   --paint: #86c4ff;
 }
 #decision-map .points {
-  --paint: #71dfaa;
+  --paint: #09663e;
 }
-#decision-map .both {
-  --paint: linear-gradient(135deg, #86c4ff 50%, #71dfaa 50%);
+.map-cell.points {
+  color: white;
 }
 #decision-map .forced {
   --paint: #96a5ae;
 }
-.map-cell:is(.win, .points, .both, .forced),
+.map-cell:is(.win, .points, .forced),
 .map-legend span::before {
   background: var(--paint);
 }
