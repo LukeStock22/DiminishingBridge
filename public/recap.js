@@ -140,6 +140,9 @@ export function renderReview(data, nav, escape) {
         current.trials.toLocaleString() +
         ' trials for this decision.'
       : ''
+    const scroll = body.querySelector(
+      wholeGame && !bidding ? '.timeline.whole' : '.timeline:not(.whole)',
+    )?.scrollLeft
     body.innerHTML = `
    ${accuracyHighlights(nav, scores)}
    <button class="outline map-open" data-do="map">Bids &amp; plays by round <span aria-hidden="true">↗</span></button>
@@ -162,6 +165,10 @@ export function renderReview(data, nav, escape) {
        .join('') ||
      (ready.length < moves.length ? '<p>Analyzing decisions…</p>' : '<p>No clear misses found.</p>')
    }`
+    const chart = body.querySelector('.timeline')
+    const chosen = chart.querySelector('.chosen')
+    if (scroll !== undefined) chart.scrollLeft = scroll
+    else if (chosen) chart.scrollLeft = chosen.offsetLeft - (chart.clientWidth - chosen.clientWidth) / 2
     if (focused) {
       const button =
         focused.dataset.do === 'jump'

@@ -137,6 +137,7 @@ export function coachPanel(context, onUpdate) {
   const { rows, trials, done } = prediction
   const best = rows[0]
   const selected = rows.find((r) => r.action === (pending ? view.calls[me] : choice)) || best
+  context.onEstimate?.(pct(selected.win), pct(selected.exact))
   const decision = !pending && best.action !== null
   const close = decision && prediction.winGap && prediction.winGap.gap <= prediction.winGap.margin
   const delta = best.win - selected.win

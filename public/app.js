@@ -64,6 +64,8 @@ let socket,
   nav,
   preview,
   messageTimer
+const smallScreen = matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 960px)')
+let mobilePanel = 'coach'
 let name = localStorage.bridgeName || 'You'
 document.querySelectorAll('[data-icon]').forEach((i) => {
   i.outerHTML = icon(i.dataset.icon)
@@ -107,6 +109,7 @@ function connect() {
       bid = 0
       preview = undefined
       review = -1
+      mobilePanel = 'coach'
       modal.close()
     }
     if (next.view && $('#access')) modal.close()
@@ -308,6 +311,21 @@ function center() {
   </div>`
 }
 
+function panelPicker() {
+  const panels =
+    review >= 0
+      ? { recap: 'Review', coach: 'Analysis', board: 'Scores' }
+      : { coach: 'Live analysis', board: 'Scores' }
+  return `<div class="review-sections panel-picker" role="group" aria-label="Table panels">
+    ${Object.entries(panels)
+      .map(
+        ([id, name]) =>
+          `<button data-do="panel" data-panel="${id}" aria-pressed="${mobilePanel === id}">${name}</button>`,
+      )
+      .join('')}
+  </div>`
+}
+
 function board() {
   const { active, phase, calls, won, scores, called } = tableView
   const current = active.map((_, i) => i).sort((a, b) => scores[b] - scores[a])
@@ -329,6 +347,8 @@ function board() {
 
 function refreshCoach() {
   if (!$('#coach')) return
+  const tapHint = smallScreen.matches && preview !== undefined && isTurn() && $('.tap-play span')
+  if (tapHint) tapHint.textContent = 'Tap board or Play to confirm'
   if (review < 0 && data.players[data.seat].analysis === false) {
     stopCoach()
     $('#coach').innerHTML =
@@ -342,6 +362,9 @@ function refreshCoach() {
       timing,
       choice,
       review: review >= 0,
+      onEstimate: (win, exact) => {
+        if (tapHint) tapHint.textContent = 'Tap board to play · Win ' + win + ' · Exact ' + exact
+      },
       onGrade: (stats, action) => updateGrade(review, stats, action),
     },
     refreshCoach,
@@ -401,6 +424,7 @@ function render() {
       <div class="felt"></div>
       ${finished ? results() : seats() + center() + hand()}
     </section>
+    ${isTurn() ? '<div class="tap-play"><span>Tap a card to select</span><button class="gold" data-do="confirm-play" disabled>Play card</button></div>' : ''}
     <div class="footer">
       ${
         reviewingPlay
@@ -413,7 +437,7 @@ function render() {
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
     </div>
-  </div><aside>${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside></div>`
+  </div><aside data-panel="${mobilePanel}">${panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside></div>`
   if (nav) {
     const strip = $('.round-moves')
     const selected = strip.querySelector('[aria-current="step"]')
@@ -631,11 +655,17 @@ function showHistory() {
 const rules = `<h3>Call your tricks</h3><p>Split a shuffled 52-card deck equally among 2–10 players. Set leftover cards aside unseen. A trick is one card from each player. Predict exactly how many tricks you’ll win, including zero. Calls stay hidden until everyone locks in.</p>
 <h3>Follow suit</h3><p>The highest caller leads. A random draw breaks ties. Play clockwise, following the first card’s suit if you can. Otherwise play any card. Highest spade wins, or highest card of the led suit if no spades appear. Aces are high. The winner leads next.</p>
 <h3>Score and deal again</h3><p>Earn one point per trick plus 10 for an exact call. Shuffle the full deck and deal one fewer card each round down to one. Highest total wins. Tied leaders play one-card rounds until one wins.</p>
-<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All hands adds the actual remaining cards and dead cards. Both views ignore CPU settings and give every seat equal skill in later rounds. Select a name in the scoreboard to see when they win tricks and play spades.</p>`
+<h3>Live analysis</h3><p>Change your call or hover over a playable card to preview estimates. On a phone, tap a card to select it, then tap the middle of the board or press Play to confirm. Tap the selected card again to deselect it. Open the simulations to compare all choices. Personal analysis knows only your hand and public information. All hands adds the actual remaining cards and dead cards. Both views ignore CPU settings and give every seat equal skill in later rounds. Select a name in the scoreboard to see when they win tricks and play spades.</p>`
 
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-do]')
-  if (!button) return
+  if (!button) {
+    if (smallScreen.matches && event.target.closest('.stage .plays') && isTurn() && preview !== undefined) {
+      const confirm = root.querySelector('.tap-play button')
+      if (confirm && !confirm.disabled) confirm.click()
+    }
+    return
+  }
   const action = button.dataset.do
   const value = Number(button.dataset.id)
   switch (action) {
@@ -707,9 +737,31 @@ document.addEventListener('click', async (event) => {
         button.textContent = 'Locking…'
       }
       return send('call', { call: bid, round: view.round })
+    case 'panel':
+      mobilePanel = button.dataset.panel
+      $('aside').dataset.panel = mobilePanel
+      for (const option of root.querySelectorAll('.panel-picker button'))
+        option.setAttribute('aria-pressed', String(option === button))
+      return
     case 'play':
+      if (smallScreen.matches) {
+        preview = value === preview ? undefined : value
+        for (const card of root.querySelectorAll('.held:enabled'))
+          card.setAttribute('aria-pressed', String(preview === Number(card.dataset.id)))
+        const confirm = $('.tap-play button')
+        confirm.disabled = preview === undefined
+        confirm.textContent = confirm.disabled ? 'Play card' : 'Play ' + label(preview)
+        $('.tap-play span').textContent = confirm.disabled
+          ? 'Tap a card to select'
+          : 'Tap board or Play to confirm'
+        return refreshCoach()
+      }
       preview = undefined
       return send('play', value)
+    case 'confirm-play':
+      if (!isTurn() || preview === undefined || socket.readyState !== 1) return
+      button.disabled = true
+      return send('play', preview)
     case 'coach':
       toggleCoach()
       return refreshCoach()
@@ -763,6 +815,7 @@ document.addEventListener('click', async (event) => {
       if (!button.closest('.round-moves')) $('.reviewtools').scrollIntoView({ block: 'nearest' })
       return
     case 'review':
+      mobilePanel = 'recap'
       section = 'all'
       showCompleted = false
       return goToMove(playerMoves(data.history, data.seat)[0]?.index)
@@ -770,6 +823,7 @@ document.addEventListener('click', async (event) => {
     case 'forward':
       return goToMove(nav[action], `[data-do="${action}"]`)
     case 'exit':
+      mobilePanel = 'coach'
       review = -1
       break
     default:
@@ -784,8 +838,14 @@ document.addEventListener('change', (event) => {
   if (event.target.id === 'review-round')
     goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')
 })
+smallScreen.addEventListener('change', () => {
+  if (!view || !isTurn()) return
+  preview = undefined
+  render()
+})
 for (const type of ['mouseover', 'focusin', 'mouseout', 'focusout']) {
   root.addEventListener(type, (event) => {
+    if (smallScreen.matches) return
     const card = event.target.closest('.held:enabled')
     if (!card || card.contains(event.relatedTarget)) return
     preview = type.endsWith('out') ? undefined : Number(card.dataset.id)
