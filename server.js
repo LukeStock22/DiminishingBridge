@@ -14,6 +14,7 @@ const fonts = {
 const mime = {
   html: 'text/html',
   js: 'text/javascript',
+  json: 'application/manifest+json',
   css: 'text/css',
   svg: 'image/svg+xml',
   png: 'image/png',
@@ -23,7 +24,7 @@ const server = createServer(async (req, res) => {
   try {
     let path = req.url.split('?')[0]
     if (path === '/') path = '/index.html'
-    if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|css|svg|png|woff2)$/.test(path)) throw Error()
+    if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|woff2)$/.test(path)) throw Error()
     const file = fonts[path] ? './node_modules/@fontsource-variable/' + fonts[path] : './public' + path
     const body = await readFile(new URL(file, import.meta.url))
     res.writeHead(200, {

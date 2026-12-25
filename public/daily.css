@@ -201,6 +201,24 @@ nav .daily-launch {
 .daily-result-stats small {
   display: block;
 }
+.daily-share-status:empty {
+  display: none;
+}
+.daily-share-copy:not([hidden]) {
+  display: block;
+  width: 100%;
+  min-height: 130px;
+  margin: 8px 0;
+  padding: 10px;
+  color: var(--text);
+  background: #0d1919;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.daily-body > button.full + button.full {
+  margin-top: 8px;
+}
 .daily-result h3 small {
   color: var(--muted);
   font-size: 18px;

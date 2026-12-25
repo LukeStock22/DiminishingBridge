@@ -159,7 +159,7 @@ function fan(count) {
     return `<img alt="" src="/back.svg" style="--i:${r};--dy:${r * r * 0.85}px">`
   }).join('')}</div>`
 }
-function seat(i, pos, j) {
+function seat(i, pos, mobile) {
   const p = player(i)
   const { phase, turn, trick, won, calls, called, size, played } = tableView
   const count = size - played.length / view.active.length - Number(trick.some((t) => t.seat === i))
@@ -172,7 +172,7 @@ function seat(i, pos, j) {
           ? '<span class="ready">Called ' + icon('check') + '</span>'
           : 'Calling…'
         : won[i] + ' / ' + calls[i] + ' tricks'
-  return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--mobile-x:${((j % 3) + 1) * 27 - 4}%;--mobile-y:${8 + Math.floor(j / 3) * 9}%">
+  return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--mobile-x:${mobile[0]}%;--mobile-y:${mobile[1]}%">
     ${fan(count)}
     <div class="badge">${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div></div>
   </div>`
@@ -246,7 +246,15 @@ function seats() {
   }
   const n = view.me < 0 ? count : count - 1
   const coords = locations[n]
-  for (let j = 0; j < n; j++) players.push(seat((view.me + j + 1) % count, coords[j], j))
+  const mobile = {
+    4: [[8, 41], [27, 12], [73, 12], [92, 41]],
+    5: [[8, 42], [18, 20], [50, 8], [82, 20], [92, 42]],
+    6: [[8, 44], [8, 25], [32, 9], [68, 9], [92, 25], [92, 44]],
+    7: [[8, 46], [8, 29], [24, 13], [50, 7], [76, 13], [92, 29], [92, 46]],
+    8: [[8, 47], [8, 32], [12, 17], [36, 7], [64, 7], [88, 17], [92, 32], [92, 47]],
+    9: [[8, 48], [8, 34], [8, 20], [28, 9], [50, 6], [72, 9], [92, 20], [92, 34], [92, 48]],
+  }[n] || coords
+  for (let j = 0; j < n; j++) players.push(seat((view.me + j + 1) % count, coords[j], mobile[j]))
   return players.join('')
 }
 function cardImage(c) {
@@ -307,7 +315,7 @@ function center() {
           : selfName(turn) + ' to play'
   return `<div class="plays">
     <div class="tricklabel">Trick ${view.played.length / view.active.length + 1} of ${size}</div>
-    <div class="pile" style="--count:${trick.length}">
+    <div class="pile" style="--count:${trick.length};--columns:${trick.length > 5 ? Math.ceil(trick.length / 2) : Math.max(1, trick.length)}">
       ${trick.map(({ seat, card }) => `<div class="played ${seat === winner(trick).seat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`).join('') || icon('spade')}
     </div><h2 aria-live="polite">${status}</h2>
     ${isTurn() ? `<small>You’ve won ${won[me]} of ${calls[me]} called</small>` : ''}
@@ -887,4 +895,5 @@ for (const type of ['mouseover', 'focusin', 'mouseout', 'focusout']) {
     refreshCoach()
   })
 }
+if (new URLSearchParams(location.search).get('daily') === '1') openDaily()
 connect()

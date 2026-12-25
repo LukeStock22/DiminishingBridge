@@ -31,6 +31,10 @@ A browser worker compares every legal bid on the same 4,096 seeded simulations o
 
 Progress and results stay in this browser. Closing the dialog leaves the current timer running. The normal table also remains live.
 
+On the daily result screen, Share result opens the device share sheet or copies the result when sharing is unavailable. The link opens Daily Bid without sharing the hand or bids.
+
+To add the game to an iPhone home screen, open it in Safari and choose Share → Add to Home Screen. On supported Android browsers, use Install app or Add to Home screen from the browser menu. The home-screen app needs an internet connection and uses its own browser storage; it does not currently sync games or Daily Bid results across devices.
+
 ## Rules and recovery
 
 - Shuffle all 52 cards for every round. Start with floor(52 / player count) cards each and decrease by one to a final one-card round. Unknown leftover cards are out of play.

@@ -1,6 +1,7 @@
 import { dailyHands, dailyTrials, defaults, lockBid, prepareAnalysis, scoreBid, scoreColor, trials } from './daily.js'
 import { file, label } from './rules.js'
 import { icon } from './icons.js'
+import { dailyShareText, shareDaily } from './daily-share.js'
 
 const percent = (p) => (p * 100).toFixed(1) + '%'
 const baseKey = 'bridge.daily.v1'
@@ -116,7 +117,8 @@ export function openDaily(mode = 'daily') {
   let timer,
     transition,
     worker,
-    failed = false
+    failed = false,
+    shareText = ''
   dialog.innerHTML = `<div class="paneltitle"><h2>${icon('calendar')}${standard ? 'Daily Bid' : 'Unlimited Bid'}</h2><button class="plain" aria-label="Close daily" data-daily="close">${icon('x')}</button></div>
     <div class="daily-body"></div>`
   const body = dialog.querySelector('.daily-body')
@@ -224,6 +226,7 @@ export function openDaily(mode = 'daily') {
     const lostPoints = maxPoints - earnedPoints
     const callScore = total / handCount
     const pointsScore = maxPoints ? (earnedPoints / maxPoints) * 100 : 100
+    if (standard) shareText = dailyShareText(game.day, rows, earnedPoints, maxPoints, new URL('/?daily=1', location.origin).href)
     show(`<div class="daily-result"><span class="daily-date">${standard ? date + ' · UTC' : 'Unlimited practice'}</span>
       <div class="daily-result-stats">
         <div><h3 style="color:${scoreColor(callScore)}">${percent(total / (100 * handCount))}</h3><b>Exact call score</b><small>${total.toFixed(1)} / ${100 * handCount} points</small></div>
@@ -243,12 +246,27 @@ export function openDaily(mode = 'daily') {
         .join('')}
       <p>Open a hand to see every bid. Percentages estimate exact calls from ${simulationCount.toLocaleString()} shared simulated deals per hand. Equal estimates share credit. ${standard ? 'A new daily challenge arrives at midnight UTC.' : ''}</p>
       <p>Expected points earned ${earnedPoints.toFixed(1)} / ${maxPoints.toFixed(1)} possible.</p>
+      ${standard ? '<button class="gold full" data-daily="share">Share result</button><p class="daily-share-status" role="status"></p><textarea class="daily-share-copy" aria-label="Result to copy" readonly hidden></textarea>' : ''}
       ${standard ? '' : '<button class="gold full" data-daily="again">Play again</button>'}
       ${customize}<button class="outline full" data-daily="close">Back to table</button>`)
   }
   dialog.onclick = (event) => {
     const button = event.target.closest('button')
     if (!button) return
+    if (button.dataset.daily === 'share' && standard && shareText) {
+      const status = body.querySelector('.daily-share-status')
+      const copy = body.querySelector('.daily-share-copy')
+      return shareDaily(shareText).then((result) => {
+        if (!status.isConnected) return
+        status.textContent = result === 'copied' ? 'Result copied to clipboard.' : result === 'manual' ? 'Select and copy your result below.' : ''
+        copy.hidden = result !== 'manual'
+        if (result === 'manual') {
+          copy.value = shareText
+          copy.focus()
+          copy.select()
+        }
+      })
+    }
     if (button.dataset.daily === 'close') dialog.close()
     if (button.dataset.daily === 'unlimited' || button.dataset.daily === 'daily' || button.dataset.daily === 'again') {
       clearInterval(timer)

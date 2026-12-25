@@ -1529,9 +1529,37 @@ input[type='checkbox'] {
 @media (max-width: 680px) {
   .crowd .plays {
     top: 52%;
+    width: 68%;
+  }
+  .stage.crowd .seat {
+    width: 23%;
+  }
+  .crowd .pile {
+    width: 100%;
+    gap: 4px;
   }
   .crowd .plays .played {
-    max-width: 37px;
+    width: calc((100% - (var(--columns) - 1) * 4px) / var(--columns));
+    max-width: 45px;
+  }
+  .crowd .played small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stage:has(.results) {
+    display: grid;
+    place-items: center;
+  }
+  .stage .results {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    max-height: none;
+    overflow: visible;
+    padding-block: 28px;
   }
   .deep .plays .played {
     max-width: 53px;
