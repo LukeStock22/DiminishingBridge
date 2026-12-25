@@ -511,3 +511,51 @@ On 5,000 fresh paired games the live model won 1,236, single-deal 1,230 and mult
 `node scripts/train-value.js 48000 --v3 --width=64` uses IDs 2000000–2047999, 2–10 seats, 6,003 games containing one 32-trial search opponent. The earlier expanded sample used 495 games with one 16-trial seat. The 64-neuron network uses the existing 12 inputs. The run is chained to `node scripts/validate-v3.js` on completion with 8,000 standard, 5,400 broader and 450 dedicated reduced-search games. It compares against V2, the previous broader network and the previous 64-neuron V2. No V3 performance claim until training and evaluation finish.
 
 08:33 local checkpoint, candidate vs live. Hard V1 169 vs 164 after 204/500 (+2.45 ± 5.35 pp), V2 160 vs 158 after 196/500 (+1.02 ± 5.30 pp), bidder 196 vs 204 after 237/500 (−3.38 ± 4.81 pp), strategic cards 621 vs 632 after 764/1,000 (−1.44 ± 2.96 pp). All comparisons remain open.
+
+### Dec 25 · Frozen dynamic weighting, confirmation
+
+All 8,192 games finished. One recorded move per game, matched outcomes. No refitting. `node scripts/train-share.js confirm` at the specified 1,024-trial endpoint gave the following. Smaller is better for all three metrics. ECE groups player probabilities into ten bins and weights each game equally.
+
+| Forecast | Table Brier | Log loss | ECE (pp) |
+| --- | ---: | ---: | ---: |
+| Simulation | .529951 | .981463 | .372 |
+| V2 | .525758 | .971733 | .497 |
+| Fixed | .525811 | .971917 | .214 |
+| Dynamic | .525346 | .971155 | .290 |
+
+Dynamic minus fixed Brier −.000465 ± .000342, paired approximate 95% margin. A small gain on the primary endpoint. Secondary comparisons vs simulation −.004605 ± .001557 and vs V2 −.000412 ± .000377. Average V2 share 74.89%. In 4,096 mixed games the share reached 82.34% and Brier changed by −.000978 ± .000580 vs fixed. In 4,096 all-Medium games it was 67.45% and +.000048 ± .000363. Subgroups are exploratory. No claim about better move selection or improved calibration over fixed.
+
+### Dec 25 · 100,000 simulations per recorded action, interim
+
+`node scripts/high-budget.js report 336` and `node scripts/train-share.js high` at 21 complete blocks. Exclude the first 128 games for the prospective comparison. Hold the 32–384 trial fit constant. The remaining 208 average 74.39% V2 weight.
+
+| Method | All 336 Brier | Fresh 208 Brier | Fresh log loss | Fresh ECE (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| Simulation | .532796 | .512406 | .943268 | 2.204 |
+| V2 | .528662 | .508304 | .933481 | 3.279 |
+| Fixed | .528826 | .508450 | .934645 | 2.625 |
+| Dynamic | .528322 | .507626 | .932656 | 2.983 |
+
+Fresh paired Brier change for dynamic vs fixed −.000824 ± .001795, vs V2 −.000679 ± .002254, vs simulation −.004780 ± .009186. All three include zero. Repeated interim looks are descriptive. No release. Across 336, mean absolute shift in the acting player's simulation odds to 100k was 1.261 pp from 384 and .215 pp from 10k. More draws per game cannot replace independent winners.
+
+### Matched V3 replay protocol
+
+Run `node scripts/high-budget.js 0 --v3` through shard 3 after training. Each worker stops at its first missing V2 record and resumes on rerun. `node scripts/high-budget.js report --v3` compares only complete 16-game blocks. Keep the V2 archives untouched. Check winner, action type, deal size, game ID, table type, simulated probabilities and effective draws at every checkpoint before pairing. Replace V2 in the forecast, using the same frozen coefficients and recalculating forecast disagreement. This tests transfer without fitting a V3-specific blend. The main comparison is V3 vs V2 Brier at 100,000. Blended forecasts and lower budgets are exploratory. The same games informed past V2 research, so use fresh games before a release.
+
+09:52 local, Hard against three Medium players. Candidate vs live wins, matched difference ± approximate 95% margin. V1 216 vs 212 after 263/500 (+1.52 ± 5.17 pp), V2 207 vs 203 after 254/500 (+1.57 ± 5.24 pp), refreshed bidder 244 vs 254 after 299/500 (−3.34 ± 4.34 pp), strategic cards 668 vs 680 after 820/1,000 (−1.46 ± 2.89 pp). Each interval still includes zero.
+
+09:54 checkpoint, 384 complete games at 100k. All Brier in the same order (simulation, V2, fixed, dynamic) .529812 / .525705 / .525874 / .525130. Fresh 256 Brier .511753 / .507686 / .507842 / .506718. Fresh log loss .94181 / .93206 / .93331 / .93091. ECE 1.786 / 2.653 / 2.262 / 2.559 pp. Average fresh V2 share 74.55%. Dynamic vs fixed −.001124 ± .001624, vs V2 −.000968 ± .002079, vs simulation −.005035 ± .007973. Still inconclusive. Mean absolute simulation shifts on all 384 were 1.230 and .210 pp.
+
+### V3 · Completed training and independent scoreboard validation
+
+48,000 simulated games yielded 469,332 round boundaries. Six passes reduced training log loss from .771209 to .760004. Archived in research/value-v3-64w-48000.js. To reproduce validation without retraining, copy the archive to experiments/ under the same name and run `node scripts/validate-v3.js`. Each independent game contributes one randomly selected round boundary with true post-round scores and history available at that round’s start. Compare to the eventual winner. These are easier inputs than forecasting unknown end-of-round scores from a live choice.
+
+| Games | V2 → V3 Brier | V3 minus V2 ± 95% | V2 → V3 log loss | V2 → V3 ECE (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| 8,000 core | .474997 → .473211 | −.001786 ± .001258 | .869900 → .867069 | .964 → .437 |
+| 5,400 expanded | .497331 → .490951 | −.006380 ± .002534 | .943589 → .931376 | .299 → .444 |
+| 450 with a 16-trial rival | .467690 → .459373 | −.008316 ± .009398 | .885344 → .866975 | 1.150 → 1.274 |
+
+Against wide V2 the corresponding changes were −.000353 ± .000906, −.003970 ± .001977 and −.004410 ± .006890. Against the 16-unit broader model they were −.001461 ± .001275, −.002065 ± .001649 and +.000100 ± .005648. The core test does not isolate an advantage over wider V2. In an exploratory split of the expanded set by seat count, changes vs standard V2 were −.009202 ± .007297 for 2, −.000856 ± .002291 for 3–6 and −.011199 ± .004884 for 7–10. Extend live-choice testing beyond 3–6 before generalizing.
+
+First 16 matched replays at 100,000 trials, Dec 25. V2 .576347 → V3 .572518 (−.003829 ± .015142). Dynamic V2 .571355 → dynamic V3 .569390 (−.001964 ± .010753). Simulation .569789 → dynamic V3 .569390 (−.000399 ± .018378). First block validates the comparison machinery. No evidence sufficient for promotion. Keep the live estimator and Hard unchanged.

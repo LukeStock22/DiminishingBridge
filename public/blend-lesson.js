@@ -90,6 +90,17 @@ export function blendLesson() {
   <p>Suppose simulation gives your move a 40% chance of winning and V2 gives it 55%. Keep those estimates fixed and see how the experimental model changes their weights. This demonstration uses fitted coefficients. The live coach still uses simulation.</p>
   ${blendDemo()}
   <details><summary>Did changing the weight help?</summary>
+  <h4>8,192 new games · 1,024 trials each</h4>
+  <p>Yes, by a small amount. We predicted the winner after one recorded bid or play per game. Lower Brier means the odds were closer to the result. A smaller calibration gap means groups of similar predictions matched how often those players won.</p>
+  <table><thead><tr><th>Forecast</th><th>Brier</th><th>Gap</th></tr></thead><tbody>
+  <tr><td>Simulation</td><td>0.52995</td><td>0.37 pp</td></tr>
+  <tr><td>V2</td><td>0.52576</td><td>0.50 pp</td></tr>
+  <tr><td>Fixed blend</td><td>0.52581</td><td>0.21 pp</td></tr>
+  <tr><td>Dynamic</td><td>0.52535</td><td>0.29 pp</td></tr>
+  </tbody></table>
+  <p>Dynamic weighting reduced Brier by 0.00047 ± 0.00034 compared with a fixed weight. Most of the gain came from mixed strategies. At all-Medium tables the two were effectively tied. The fixed blend had the smallest overall calibration gap.</p>
+  <p>These games tested the accuracy of odds for a move already chosen. To learn whether a strategy wins more games, we play the same deals again and let it choose its own moves.</p>
+  <h4>Earlier test · fewer trials</h4>
   <p>We tested the same 3,200 fresh games at three trial counts. Lower whole-table Brier means smaller squared forecast errors. The fixed blend always uses 74.05% V2.</p>
   <table><thead><tr><th>Trials</th><th>Fixed</th><th>V2</th><th>Dynamic</th></tr></thead><tbody>
   <tr><td>32</td><td>0.5169</td><td>0.5155</td><td>0.5159</td></tr>
@@ -105,6 +116,6 @@ export function blendLesson() {
   <p>We used 8,800 simulated games. We tried several trial counts on some games and gave each game equal total weight. A lookup estimates whether past bids resemble a mixed table using earlier public results. It never reads CPU labels.</p>
   <p>For each game, subtract the simulated probabilities from the actual winner vector (1 for the winner, 0 elsewhere). Predict that difference by multiplying the gap between V2 and simulation by a weighted sum of nine inputs.</p>
   <div class="equation">s = simulation · v = V2<br>α = sum of input × weight<br>prediction = s + α × (v − s)</div>
-  <p>Ridge regression minimizes squared errors plus a penalty for large coefficients. We picked the penalty by splitting games into five groups and testing each group against a fit on the other four. All snapshots from one game stay together. The final test uses 3,200 separate games.</p>
+  <p>Ridge regression minimizes squared errors plus a penalty for large coefficients. We picked the penalty by splitting games into five groups and testing each group against a fit on the other four. All snapshots from one game stay together. We checked 3,200 separate games, then kept the weights frozen for the 8,192-game test.</p>
   <p>A noisy forecast does not automatically mean V2 is more accurate. The model was fitted at 32 to 384 trials. The 100,000-trial experiment checks whether its behavior carries over. A large V2 weight describes a forecasting choice, not certainty that a play is right.</p></details>`
 }

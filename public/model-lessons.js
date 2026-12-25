@@ -233,6 +233,8 @@ export function historyLesson() {
   <p>✓ advanced in testing. Generations 1 and 2 were intermediate choices. Generation 6 shipped. A gain had to exceed the uncertainty margin, keep personal points from falling and avoid a clear loss at any table size. The comparisons use different rivals, so adding rows would be misleading.</p>
   <p>For each pair, subtract the old result from the new one. The margin is approximately 1.96 times the standard deviation of those differences divided by the square root of the pair count.</p></details>
   <h4>Research · Choosing how to forecast</h4>
+  <p><b>Live today</b> · The bidder scores possible calls. Generation 6 ranks cards. Both help play out simulated games. The coach counts how often each player wins. Hard uses a smaller simulation budget.</p>
+  <p><b>In testing</b> · Value networks estimate who wins from the scores and public history after this round. The dynamic blend adjusts how much that estimate contributes to the odds. V3 here means the third value network, separate from card Generation 6.</p>
   <p>See Dynamic odds to change the inputs behind the experimental blend. The live coach uses the existing simulation. These results are from simulated tables.</p>
   <details><summary>Can we locate cards better and still predict worse?</summary>
   <p>Yes. In 1,200 new games, we reconstructed which hands would explain the cards opponents played. Their unplayed cards were used only for grading. We also tried adjusting how opponents bid and play from their public tendencies.</p>
@@ -245,29 +247,38 @@ export function historyLesson() {
   <details><summary>Can a card model learn from many possible hands?</summary>
   <p>One learner saw one plausible deal per position. The other averaged 256 possible deals, weighted by public evidence. Both saw the same 2,000 positions and compared each alternative against the original preferred card. We taught only the change in value caused by the standings.</p>
   <p>In 5,000 paired games, the live player won 1,236, the one-deal learner won 1,230 and the 256-deal learner won 1,237. Seven extra wins over one deal are within the uncertainty margin. The live card network stays in place.</p></details>
-  <details><summary>What is training next?</summary>
-  <p>The experimental third value network uses the same 12 inputs as V2, with 64 hidden neurons. Training is set for 48,000 games at 2–10 seats, including 6,003 with an opponent that searches 32 scenarios per choice. After training we will compare its scoreboard forecasts on separate games.</p></details>
+  <details><summary>How did V3 perform?</summary>
+  <p>V3 learned from 469,332 positions in 48,000 games with 2–10 players. It uses V2’s 12 inputs and increases the hidden layer from 16 to 64 neurons. In 6,003 training games one player simulated 32 scenarios per choice.</p>
+  <p>We gave each model the scores after a round and the history known when it started. We checked its odds against the final winner. Compare Brier scores within each row. Lower is better.</p>
+  <table><thead><tr><th>New games</th><th>V2</th><th>V3</th></tr></thead><tbody>
+  <tr><td>8,000 · 3–6 seats</td><td>0.47500</td><td>0.47321</td></tr>
+  <tr><td>5,400 · 2–10 seats</td><td>0.49733</td><td>0.49095</td></tr>
+  <tr><td>450 · search rival</td><td>0.46769</td><td>0.45937</td></tr>
+  </tbody></table>
+  <p>V3 improved on standard V2 in the first two groups. The broader test showed the largest gain at 7–10 seats. A wider V2 came close in the first group, so we cannot credit the whole gain to training on more types of players.</p>
+  <p>In the third group one rival simulated 16 scenarios per choice. The difference was too uncertain to call. Hard searches much further.</p>
+  <p>In play, the coach must also predict how this round ends. Our separate 100,000-trial replay tests that step at 3–6 seats. The first 16 matched games are too few for a release decision.</p></details>
   <h4>Research · Testing stronger play</h4>
   <details><summary>How are the Hard challengers doing?</summary>
   <p>One seat plays each game twice against three Medium opponents. We change its strategy and match the deals. At 96 trials per choice V1 won 245 of 300 games versus 211 for simulation. At full Hard budgets the lead is much smaller so far.</p>
   <table><thead><tr><th>Dec 25 snapshot</th><th>Pairs</th><th>Win change</th></tr></thead><tbody>
-  <tr><td>Value V1</td><td>204/500</td><td>+2.5 ± 5.4 pp</td></tr>
-  <tr><td>Value V2</td><td>196/500</td><td>+1.0 ± 5.3 pp</td></tr>
-  <tr><td>Bidder</td><td>237/500</td><td>−3.4 ± 4.8 pp</td></tr>
-  <tr><td>Card model</td><td>764/1,000</td><td>−1.4 ± 3.0 pp</td></tr></tbody></table>
+  <tr><td>Value V1</td><td>263/500</td><td>+1.5 ± 5.2 pp</td></tr>
+  <tr><td>Value V2</td><td>254/500</td><td>+1.6 ± 5.2 pp</td></tr>
+  <tr><td>Bidder</td><td>299/500</td><td>−3.3 ± 4.3 pp</td></tr>
+  <tr><td>Card model</td><td>820/1,000</td><td>−1.5 ± 2.9 pp</td></tr></tbody></table>
   <p>All four ranges include zero. These are interim observations. This test measures game wins. The 100,000-trial study measures forecasts for a recorded action.</p></details>
   <details><summary>What changes at 100,000 trials?</summary>
-  <p>We are comparing 1,024 independent games. The first checkpoint below covers 32 games, with one decision per game. For each recorded move, we checked how the estimate changed as the same simulation continued.</p>
-  <table><thead><tr><th>Trials</th><th>Sim.</th><th>V2</th><th>Blend</th></tr></thead><tbody>
-  <tr><td>384</td><td>0.5578</td><td>0.5545</td><td>0.5544</td></tr>
-  <tr><td>10,000</td><td>0.5700</td><td>0.5567</td><td>0.5595</td></tr>
-  <tr><td>100,000</td><td>0.5700</td><td>0.5572</td><td>0.5599</td></tr>
+  <p>Each game gives us one actual winner, even after 100,000 possible futures. We compare the same recorded move across all methods. Lower Brier means a smaller squared error across all players.</p>
+  <h4>Dec 25 · 384 of 1,024 games</h4>
+  <p>We saw early results while designing dynamic weighting. The fresh column excludes those first 128 games and is the fairer check.</p>
+  <table><thead><tr><th>Forecast</th><th>All 384</th><th>Fresh 256</th></tr></thead><tbody>
+  <tr><td>Simulation</td><td>0.52981</td><td>0.51175</td></tr>
+  <tr><td>V2</td><td>0.52570</td><td>0.50769</td></tr>
+  <tr><td>Fixed blend</td><td>0.52587</td><td>0.50784</td></tr>
+  <tr><td>Dynamic</td><td>0.52513</td><td>0.50672</td></tr>
   </tbody></table>
-  <p>These are whole-table Brier scores. Lower is better. At 100,000 trials, V2’s change was −0.0128 ± 0.0248, too uncertain to pick a winner. After the first 16 games the order was reversed.</p>
-  <p>More trials help stabilize the estimate. From 384 to 100,000, the acting player’s odds moved by an average of 1.44 percentage points with simulation and 0.50 with V2, ignoring direction. Even a stable estimate can be wrong. A hundred thousand possible futures for one game still give us just one actual winner to test against.</p>
-  <h4>Update · 96 independent games</h4>
-  <p>At 100,000 trials, Brier scores were 0.5797 for simulation, 0.5697 for V2, 0.5714 for the fixed blend and 0.5693 for dynamic weighting. The dynamic blend led on average but its advantage over the fixed blend was 0.00215 ± 0.00217. That is too close to call.</p>
-  <p>The fixed blend had the lowest calibration error. We will check later games separately because we saw earlier results before designing the dynamic approach.</p>
+  <p>The fresh games averaged 74.5% V2 weight. Dynamic weighting led the fixed blend by 0.00112 ± 0.00162. That range includes zero. Simulation had the smallest calibration gap at 1.79 percentage points versus 2.56 for dynamic weighting.</p>
+  <p>More trials do stabilize individual predictions. Across all 384 games the acting player’s simulated chance moved by 1.23 percentage points on average from 384 to 100,000 trials, and just 0.21 from 10,000 to 100,000. We ignore direction when measuring movement.</p>
   <p>See Game value for a hand where all five bids were tried 100,000 times each.</p></details>
   <details><summary>What can we predict about one player?</summary>
   <p>Take the first time someone replies after reaching their bid. We know which card is winning, whether it is a spade and who still gets to play. Does that person’s past behavior help us predict whether they will overtake?</p>
