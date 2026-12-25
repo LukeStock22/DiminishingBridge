@@ -67,6 +67,23 @@ export function valueLesson() {
   <details><summary>What changed in Generation 2?</summary>
   <p>Imagine someone hits four calls in a row. They might be stronger than their opponents, or simply have received favorable cards. V1 trained on 12,000 games where each player independently drew a strategy. In V2, half of 40,000 games deliberately gave everyone the same strategy.</p>
   <p>Both V2 models saw the same 440,000 scoreboards. We hid the five behavior inputs in one version to measure how much public history helps. The player labels stay hidden from both models. The network still has 16 hidden neurons.</p></details>
+  <details><summary>One hand · 100,000 trials per bid</summary>
+  <p>You hold A♥, 10♠, 8♠ and 5♠. You lead on points, 89 to 64, 78 and 60. Three rounds will follow. Which bid gives you the best chance of winning the game?</p>
+  <ol><li>Deal the other hands and unused cards in one possible way. Simulate the other bids. Try your five bids against the same deal. Resolve the opening lead for each bid, play out the round and score it.</li>
+  <li><b>Simulation</b> adds points from simulated later rounds. Record a win as 1, a loss as 0 and a tied lead as a fraction.</li>
+  <li><b>V2</b> takes each resulting scoreboard, the number of rounds left and public history. Its trained weights stay fixed. Record its estimated win chance instead of that single future result.</li>
+  <li>Average each column separately over 100,000 scenarios. The final column combines the two percentages for each bid. This is an offline experiment.</li></ol>
+  <table><thead><tr><th>Bid</th><th>Sim.</th><th>V2</th><th>Blend</th></tr></thead><tbody>
+  <tr><td>0</td><td>73.58%</td><td>84.02%</td><td>81.31%</td></tr>
+  <tr><td>1</td><td>77.09%</td><td>86.35%</td><td>83.95%</td></tr>
+  <tr><td>2</td><td>83.82%</td><td>90.35%</td><td>88.66%</td></tr>
+  <tr><td><b>3</b></td><td><b>84.92%</b></td><td><b>90.87%</b></td><td><b>89.32%</b></td></tr>
+  <tr><td>4</td><td>80.13%</td><td>87.96%</td><td>85.93%</td></tr>
+  </tbody></table>
+  <p>Both favor calling 3. You hit that call 56.13% of the time. Your chance of winning the game is higher because you already lead by 11 points. This hand shows how the estimates differ. It cannot establish which is more accurate.</p></details>
+  <details><summary>Why mix two estimates?</summary>
+  <p>Simulation samples one future per scenario. V2 learned from many finished games, so it can average away some luck. It can also misread a table that differs from training. Mixing helps when the two methods make different errors. They share the same simulated round, so both can be wrong together.</p>
+  <p>In the 4,800-game study V2 had the smallest squared error. The blend had the smallest calibration gap. At 100,000 trials there is less sampling noise, so the best weight could change. We keep the original weight fixed to test that question fairly.</p></details>
   <details><summary>How can the coach pick a move and report different odds?</summary>
   <p>Suppose the value model prefers 8♠ (60%) to 2♣ (55%). The simulations give 8♠ a 50% chance. In our experiment, the model chooses 8♠ first. A separate calculation sets the number shown for that card.</p>
   <div class="equation">50% + 0.7405 × (60% − 50%) ≈ 57.4%</div>
@@ -215,6 +232,47 @@ export function historyLesson() {
   ${generations.map(([g, base, d, m, hit]) => `<tr><td>${g} / ${base}${[1, 2, 6].includes(g) ? ' ✓' : ''}</td><td>${signed(d, 4)} ± ${m.toFixed(4)}</td><td>${signed(hit, 2)}</td></tr>`).join('')}</tbody></table>
   <p>✓ advanced in testing. Generations 1 and 2 were intermediate choices. Generation 6 shipped. A gain had to exceed the uncertainty margin, keep personal points from falling and avoid a clear loss at any table size. The comparisons use different rivals, so adding rows would be misleading.</p>
   <p>For each pair, subtract the old result from the new one. The margin is approximately 1.96 times the standard deviation of those differences divided by the square root of the pair count.</p></details>
+  <h4>Research · Testing stronger play</h4>
+  <details><summary>How are the Hard challengers doing?</summary>
+  <p>One seat plays each game twice against three Medium opponents. We change its strategy and match the deals. At 96 trials per choice V1 won 245 of 300 games versus 211 for simulation. At full Hard budgets the lead is much smaller so far.</p>
+  <table><thead><tr><th>Dec 25 snapshot</th><th>Pairs</th><th>Win change</th></tr></thead><tbody>
+  <tr><td>Value V1</td><td>193/500</td><td>+2.6 ± 5.5 pp</td></tr>
+  <tr><td>Value V2</td><td>185/500</td><td>+1.1 ± 5.4 pp</td></tr>
+  <tr><td>Bidder</td><td>226/500</td><td>−3.5 ± 5.0 pp</td></tr>
+  <tr><td>Card model</td><td>754/1,000</td><td>−1.6 ± 3.0 pp</td></tr></tbody></table>
+  <p>All four ranges include zero. These are interim observations. This test measures game wins. The 100,000-trial study measures forecasts for a recorded action.</p></details>
+  <details><summary>What changes at 100,000 trials?</summary>
+  <p>We are comparing 1,024 independent games. This early snapshot covers the first 32 games, with one decision per game. For each recorded move, we checked how the estimate changed as the same simulation continued.</p>
+  <table><thead><tr><th>Trials</th><th>Sim.</th><th>V2</th><th>Blend</th></tr></thead><tbody>
+  <tr><td>384</td><td>0.5578</td><td>0.5545</td><td>0.5544</td></tr>
+  <tr><td>10,000</td><td>0.5700</td><td>0.5567</td><td>0.5595</td></tr>
+  <tr><td>100,000</td><td>0.5700</td><td>0.5572</td><td>0.5599</td></tr>
+  </tbody></table>
+  <p>These are whole-table Brier scores. Lower is better. At 100,000 trials, V2’s change was −0.0128 ± 0.0248, too uncertain to pick a winner. After the first 16 games the order was reversed.</p>
+  <p>More trials help stabilize the estimate. From 384 to 100,000, the acting player’s odds moved by an average of 1.44 percentage points with simulation and 0.50 with V2, ignoring direction. Even a stable estimate can be wrong. A hundred thousand possible futures for one game still give us just one actual winner to test against.</p>
+  <p>See Game value for a hand where all five bids were tried 100,000 times each.</p></details>
+  <details><summary>What can we predict about one player?</summary>
+  <p>Take the first time someone replies after reaching their bid. We know which card is winning, whether it is a spade and who still gets to play. Does that person’s past behavior help us predict whether they will overtake?</p>
+  <p>In our first test, relying too much on small groups made that prediction worse. We combined similar groups and gave the general pattern more weight. For example, suppose the table average is 10% and a similar group took the lead 4 times in 10 chances.</p>
+  <div class="equation">(4 + 100 × 0.10) ÷ (10 + 100) ≈ 12.7%</div>
+  <p>The 100 added examples are a way of staying near the average until there is enough evidence. In the second test we trained on 48,000 games. Across 16,000 new games, public history lowered average squared error for all three events.</p>
+  <table><thead><tr><th>Event</th><th>Situation alone</th><th>With history</th></tr></thead><tbody>
+  <tr><td>Hit bid</td><td>0.2049</td><td>0.1995</td></tr>
+  <tr><td>Overtake</td><td>0.1063</td><td>0.1057</td></tr>
+  <tr><td>Ruff</td><td>0.0887</td><td>0.0881</td></tr></tbody></table>
+  <p>A ruff means playing a spade when another suit was led. Some plays are forced. This experiment predicts what happens, including forced plays. It cannot tell us what someone wanted to do. The table uses simulated players and only games where that event could be measured.</p></details>
+  <details><summary>Does a wider network help?</summary>
+  <p>Each hidden neuron combines the same 12 inputs in a different way. A wider layer can learn more combinations, but also costs more per evaluation. We kept the 40,000 training games fixed and tested one scoreboard from each of 8,000 new games with 3–6 players.</p>
+  <table><thead><tr><th>Neurons</th><th>Weights</th><th>Brier</th></tr></thead><tbody>
+  <tr><td>16</td><td>208</td><td>0.47521</td></tr>
+  <tr><td>32</td><td>416</td><td>0.47435</td></tr>
+  <tr><td>64</td><td>832</td><td>0.47402</td></tr></tbody></table>
+  <p>64 neurons reduced squared error by about 0.25% relative to 16. The 32-neuron difference was within the uncertainty margin. These are forecasts from a known scoreboard, so compare them only within this study.</p>
+  <p>We also compared two 16,000-game training sets. Expanding from 3–6 to 2–10 players and adding 495 games with a search opponent reduced Brier from 0.49677 to 0.48602 on 3,600 new broad-table games. Those opponents tried 16 scenarios per choice. Full Hard searches many more.</p>
+  <p>On a fresh sample, the original training with 64 neurons again helped at standard tables. At broader tables, the 16-neuron model trained across 2–10 players scored 0.49045. Increasing it to 64 neurons scored 0.49050, effectively tied. A larger network alone cannot guarantee better play.</p></details>
+  <details><summary>Should training focus on denying bonuses?</summary>
+  <p>For each sampled turn, play two different cards on the same deal. If any rival earns their ten-point bonus in just one version, flag the pair. One learner favors flagged pairs and another draws randomly. Both get 47,994 updates from the same 4,000 games.</p>
+  <p>Prioritizing those situations more than doubled the number of bonus examples, from 14,726 to 30,794. Across 8,000 separate games, the live model won 2,021, random sampling won 2,017 and targeted training won 2,009. The eight-win difference between learners was −0.10 ± 0.19 percentage points. We found no clear advantage.</p></details>
   <h4>Research · Value Generation 2</h4>
   <p>V2 gave better forecasts overall in 4,800 fresh games. The strongest improvement came from tables with a mix of strategies. Full-budget Hard tests are still running. These models are available in the Game value lesson.</p>
   <details><summary>Compare forecasts on the same decisions</summary>
@@ -260,6 +318,6 @@ export function historyLesson() {
   <tr><td>Combined</td><td>54</td><td>+5 ± 10.9 pp</td></tr>
   <tr><td>Value only</td><td>70</td><td>+21 ± 10.9 pp</td></tr>
   </tbody></table>
-  <p>When we changed only how the search values the scoreboard, 28 losses became wins and 7 wins became losses. That gives (28 − 7) ÷ 100 = 21 percentage points. This was a follow-up using the same games. With only 24 trials, noisy forecasts may hurt the baseline. At 96 trials, V1 won 162 games versus 139 after 200 of 300 pairs. This is an interim count. Full Hard comparisons use up to 2,048 trials per choice.</p>
+  <p>When we changed only how the search values the scoreboard, 28 losses became wins and 7 wins became losses. That gives (28 − 7) ÷ 100 = 21 percentage points. This was a follow-up using the same games. With only 24 trials, noisy forecasts may hurt the baseline. At 96 trials, V1 won 245 games versus 211 in 300 new pairs. That is +11.33 ± 6.21 percentage points. This comparison measures game wins against three Medium players. Full Hard comparisons use up to 2,048 trials per choice.</p>
   <p>These are simulated games. Different test groups and budgets make scores across studies hard to compare. See Forecast accuracy for the math.</p></details>`
 }

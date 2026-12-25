@@ -363,3 +363,98 @@ V2 beat V1 by .001915 ± .001551 Brier and the matched control by .003933 ± .00
 The fixed blend had the lowest aggregate ECE. This is descriptive, since binning and sample size affect ECE. Aggregate gaps can cancel across groups. Mixed ECE went 1.994 → 1.427 pp and all-Medium went 1.811 → 1.909 pp. Display Brier changed −.011176 ± .003131 mixed and +.000355 ± .002036 all-Medium. Keep testing before promotion. These forecasts are for observed actions at 3–6 simulated seats, not optimized actions on human tables or the live 100,000-trial budget.
 
 Progress snapshot after confirmation. The 96-trial V1 search had 162 vs 139 wins after 200/300 paired games (+11.50 ± 7.76 pp interim). Full Hard V1 and V2 had respectively 5 and 3 completed pairs with no changed outcomes. Separate Hard bidder challenger 22 vs 29 at 32/500. Earlier card challenger 470 vs 480 at 576/1,000. No interim stopping or promotion.
+
+## Research follow-up · simulation budget, training population and player history
+
+All models below are offline. The game keeps the existing simulation-based odds and Generation 6 card network. Larger numbers of trials help estimate an individual position under the simulated policies. Establishing forecast quality requires many actual winners from independent games.
+
+### Previous game experiments
+
+The independent 96-trial search experiment finished. V1 won 245/300 vs 211/300, a gain of 11.33 ± 6.21 percentage points. The winner indicator changed in 94 pairs, with 64 gains and 30 losses. At full Hard budgets, the 500-pair V1 and V2 trials, 500-pair bidder trial and 1,000-pair strategic card trial still have their original stopping rules. They use three Medium opponents. Do not equate the 96-trial gain with a full-budget result.
+
+### Why blend two predictions?
+
+For every candidate action, simulate the remainder of the current round on sampled deals. Simulation uses one sampled sequence of future rounds per trial. V2 applies frozen weights to the resulting scoreboard, public profile and remaining round count. Average each forecast with the same deal weights. The experimental ranker maximizes the V2 estimate. The experimental display uses 0.7405243696 × V2 + 0.2594756304 × simulation for that same action. The fit minimizes whole-table Brier on 2,400 positions using 192 trials. On 4,800 independent games at 384 trials V2 had the lowest Brier and log loss, while the blend had the lowest observed aggregate calibration gap. Each has correlated errors because the current round is shared. No universal optimal weight follows from this study.
+
+Run `node scripts/worked-forecast.js` for the four-player worked example (game 951001, search seed 728341). Three spades and A♥, scoreboard 89/64/78/60. Both methods preferred three at 384, 10,000 and 100,000 trials per bid. For bid 3 the estimates (simulation / V2 / display) went 87.11 / 90.31 / 89.48%, 85.11 / 90.78 / 89.31% and 84.92 / 90.87 / 89.32%. The final exact-call estimate was 56.13%. These are forecasts on a case study, not a validation sample.
+
+### Budget study · 1,024 games scheduled
+
+Run `node scripts/high-budget.js 0` through worker 3, one process for each shard. Files in experiments/high-budget are atomic per game and existing games are skipped on resume. Never duplicate active workers. Use `node scripts/high-budget.js report` to include only the contiguous prefix of complete 16-game blocks or append a specific block endpoint. Game IDs 600000–601023, 3–6 players, half mixed and half all-Medium, half bids and half card plays, with at least two cards left. Each game measures the same recorded action at 384, 10,000 and 100,000 cumulative trials. Use 1,024 warmups for eligible hidden-hand follow-up searches as in the live worker. The trial counts exclude warmups. Cache only identical projected scores for the same decision. V2 never sees later-round outcomes. The test targets probability quality, not whether a different move would win.
+
+First balanced block (16 games) at 100,000 trials gave 0.56979 simulation, 0.57635 V2 and 0.57411 display. V2 minus simulation +0.00656 ± 0.02923 Brier. Far too early to select a model. The full endpoint entails 102.4 million current-round trials plus future rounds. Keep the share fixed and report the paired interval at completion.
+
+### Targeting opponents’ ten-point bonuses
+
+`node scripts/bonus-training.js` samples legal alternatives with the frozen Generation 6 policy and scores-only teacher using the previous residual objective. Training seed 498273. A pair is flagged if any rival hits their bid on one branch and misses it on the other. This includes both directions and forced consequences. The hidden future label is only used to select training examples. No such feature enters the model. Choose up to 12 pairs per game uniformly or by flag then identical random tie order. Across 4,000 games each learner received 47,994 updates, with 14,726 vs 30,794 flagged examples. This controls for training volume.
+
+With 8,000 new four-seat games the live champion won 2,021, uniform 2,017 and targeted 2,009. Targeted vs uniform −0.10 ± 0.19 pp. Targeted vs champion −0.15 ± 0.28 pp. No advantage from this sampling change alone. Search over plausible hidden hands remains a promising alternative to teaching a single card preference from one realized deal.
+
+### Hidden widths and broader tables
+
+Run `node scripts/train-value.js 40000 --v2 --width=32` and repeat with 64. Compare with the frozen 16-neuron V2. All use the same 440,000 states, optimizer schedule and 12 inputs. Initial random seed 637524 is fixed but extra weight initialization consumes more draws, so shuffled row order can differ. This checks one training run at each width. To separate population from game count, also run `node scripts/train-value.js 16000 --v2` and `node scripts/train-value.js 16000 --expanded`. The original distribution gives 176,000 scoreboards vs 156,453 for expanded. The expanded run cycles 2–10 players on IDs 700000–715999. In 495 games a random seat uses a reduced 16-trial search with shared future scores. This is much cheaper than full Hard. The population, player counts and row counts change together. The experiment cannot isolate the search players’ contribution.
+
+Run `node scripts/check-boundaries.js generate` then `node scripts/check-boundaries.js`. Evaluate one randomly preselected nonterminal scoreboard per unseen game and the winner after playoffs, with prior public history frozen before the scored round. There is no simulated current hand or action choice here. This measures network quality at a known scoreboard directly. The three test groups start at IDs 900000, 920000 and 930000. The last has one reduced-budget search seat in every game.
+
+| Network | Core (8,000) | Expanded (3,600) | Search seat (180) |
+| --- | ---: | ---: | ---: |
+| V2, 16 neurons | .475213 | .491303 | .442442 |
+| Same data, 32 | .474350 | .490795 | .442640 |
+| Same data, 64 | .474022 | .487848 | .437987 |
+| 16k original distribution, 16 | .476314 | .496772 | .446357 |
+| 16k expanded distribution, 16 | .476118 | .486019 | .429621 |
+
+The 64-neuron model reduced Brier on core by .001190 ± .000723. The 32-neuron change was −.000862 ± .000965. Expanding training reduced error on broader tables by .010753 ± .003549 vs its 16k control. The search-only group is small. These observations motivate a separate joint test. Run `node scripts/train-value.js 16000 --expanded --width=64` and both boundary commands with `--confirm` appended. The repeat uses new IDs offset by 300000.
+
+### Predicting a person's next action using public history
+
+Run `node scripts/check-history.js` and repeat with `--confirm`. Each simulated player draws a stable style from Easy, Medium, Learned, Cautious, Bold or Random. One seat and a prespecified round per independent 3–6 seat game. Use only the first qualifying reply per event. Inputs exclude the hand, strategy and outcome. The context forecast pools event counts by current public situation with one imagined success and one failure. The personalized estimate groups comparable prior behavior and adds 25 examples at the context rate for stability. Hit uses table size, round size, call, earlier accuracy and similarity to learned bidding. Push predicts overtaking the current leader when exactly on target, using trump status, winning rank, position and previous overtaking rate. Ruff predicts playing a spade on a non-spade lead, using tricks needed, demonstrated void, current winner's suit, round size, earlier ruff rate and hit rate. Includes forced choices. These predict events rather than intent. A lower binary Brier means improved prediction.
+
+First study (IDs 800000–831999, 24k train, 8k test). Personal minus context Brier for hitting the call −.004650 ± .001269, overtaking +.000867 ± .000693, ruff −.000550 ± .000487. The initial overtaking estimate split sparse observations by bid accuracy as well as previous overtaking rate.
+
+Follow-up (IDs 1000000–1063999, 48k train, 16k test). Remove that extra split for overtaking and use 100 context examples instead of 25 for that event. Training size also doubled so this does not attribute change to one factor. Separate test outcomes:
+
+| Event | Eligible games | Context Brier | Personal Brier | Paired change |
+| --- | ---: | ---: | ---: | ---: |
+| Exact call | 16,000 | .204870 | .199514 | −.005356 ± .000975 |
+| Overtake | 7,748 | .106282 | .105694 | −.000588 ± .000348 |
+| Ruff | 15,723 | .088704 | .088087 | −.000617 ± .000264 |
+
+The largest relative gain is 2.61% for exact calls. These predictors have not been tested inside the deal sampler or against real people. Feeding correlated public evidence into a second likelihood term without validation risks counting it twice.
+
+### 100,000-trial follow-up · first 32 games
+
+Use `node scripts/high-budget.js report 32` for this fixed snapshot. Positions were chosen in advance. Finish all four groups of player counts before reading each block so slow hands are represented. Total 3.2 million trials and 32 realized winners.
+
+| Cumulative trials per action | Simulation Brier | V2 Brier | Fixed blend Brier |
+| --- | ---: | ---: | ---: |
+| 384 | .557757 | .554487 | .554408 |
+| 10,000 | .570020 | .556689 | .559511 |
+| 100,000 | .570012 | .557173 | .559873 |
+
+At 100,000, paired V2 Δ −.012839 ± .024836 and blend Δ −.010139 ± .018537 vs simulation. Neither distinguishes a winner. The ordering reversed after the first 16. Mean absolute movement of seat zero's estimate from 384 to 100k was 1.437, .502 and .671 pp respectively. From 10k to 100k it was .175, .069 and .075 pp. These are changes between nested estimates, not errors against the true probability. This sample says very little about calibration. No reweighting based on interim data.
+
+### Fresh scoreboard validation
+
+Repeat set after training the combined model. Each row uses the same 8,000 core games, 3,600 broader games and 180 games with one reduced-budget search opponent. These games were not in the first test.
+
+| Model | Core | Broader | Search |
+| --- | ---: | ---: | ---: |
+| V2 | .471064 | .495495 | .445367 |
+| 32 neurons, V2 training | .470106 | .495626 | .444836 |
+| 64 neurons, V2 training | .470088 | .492990 | .440495 |
+| 16 neurons, broader training | .471552 | .490446 | .430701 |
+| 64 neurons, broader training | .472286 | .490501 | .432552 |
+
+64 vs 16 on V2 data, core Δ −.000976 ± .000712. Broader training with 16 neurons vs V2 on broad tables Δ −.005050 ± .002413. Adding width on top of broader training Δ +.000055 ± .001074 there. The combined model regressed on core vs V2 by .001221 ± .000923. Keep the 64-neuron V2 and 16-neuron broader checkpoints under research/ for further offline studies. These are repeated test populations but only one initialization per training configuration. No change to live strategy.
+
+### Full Hard snapshot at 08:20 local time, December 25
+
+| Candidate | Completed / planned | Candidate vs live wins | Paired difference |
+| --- | ---: | ---: | ---: |
+| Value V1 | 193 / 500 | 160 vs 155 | +2.59 ± 5.47 pp |
+| Value V2 | 185 / 500 | 151 vs 149 | +1.08 ± 5.41 pp |
+| Bidder refresh | 226 / 500 | 188 vs 196 | −3.54 ± 5.05 pp |
+| Strategic card challenger | 754 / 1,000 | 614 vs 626 | −1.59 ± 2.96 pp |
+
+All four are interim, with approximate paired 95% margins overlapping zero. They do not establish a benefit or equivalence. Different completion counts prevent direct unpaired model rankings. Check experiments/*.hard-*.json and the strategic card subdirectory for later progress.

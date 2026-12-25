@@ -43,6 +43,8 @@ export function features(scores, profiles, left) {
 }
 
 export function predict(xs, w, cache) {
+  const width = w.length / (inputs + 1)
+  if (!Number.isInteger(width) || width <= 0) throw Error('Invalid value weights')
   const logits = xs.map((x) => {
     const hidden = new Float64Array(width)
     cache?.push(hidden)

@@ -167,7 +167,11 @@ export function game(seed, count, candidate = null, collect = null, bank = null,
           const original = (x) => evaluate(self.original, x, new Float64Array(width))
           target += original(a) - original(b) - neutral
         }
-        collect(a, b, target)
+        // The exact-call payout uniquely identifies a hit for a fixed bid.
+        const changesBonus = earned.some(
+          (points, i) => i !== seat && (points === calls[i] + 10) !== (delta[i] === calls[i] + 10),
+        )
+        collect(a, b, target, changesBonus)
       }
       pairs.length = 0
     }
