@@ -1,7 +1,7 @@
 import { Game } from '../game.js'
 import { bidWeight, botMove, sampler, seeded } from '../public/model.js'
 import { playEvidence, style } from '../public/opponents.js'
-import { replayEvidence } from '../public/replay-evidence.js'
+import { replayEvidence, adaptiveEvidence } from '../public/replay-evidence.js'
 import { deal, deck, suit } from '../public/rules.js'
 import { learnedCall } from '../public/bidding.js'
 import { observations } from '../public/strategy.js'
@@ -11,6 +11,7 @@ import playModel from '../public/play-weights.js'
 const positions = Number(process.argv[2] ?? 400)
 const draws = Number(process.argv[3] ?? 256)
 const seed = Number(process.argv[4] ?? 47492013)
+const adaptive = process.argv.includes('--adaptive')
 const soften = process.argv.includes('--soften')
 const random = seeded(seed)
 const tables = ['formula', 'neural', 'mixed', 'random']
@@ -51,7 +52,7 @@ function estimates(view, rng) {
   const sample = sampler(view)
   const playedBy = levels.map(() => [])
   for (const { card, seat } of [...view.played, ...view.trick]) playedBy[seat].push(card)
-  const candidates = [playEvidence, replayEvidence].map((method) => ({
+  const candidates = [playEvidence, adaptive ? adaptiveEvidence : replayEvidence].map((method) => ({
     weight: method(view, levels, styles),
     mass: deck.map(() => new Float64Array(levels.length + 1)),
     sum: 0,
@@ -101,7 +102,7 @@ for (let i = 0; i < positions; i++) {
   results.push({ table, scores })
 }
 
-console.log(JSON.stringify({ positions, draws, seed, soften }))
+console.log(JSON.stringify({ positions, draws, seed, soften, adaptive }))
 for (const table of ['all', ...tables]) {
   const rows = results.filter((r) => table === 'all' || r.table === table)
   const result = { table }

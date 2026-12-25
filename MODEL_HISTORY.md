@@ -231,3 +231,65 @@ Use indices 16000–19071 on the public-profile experiment streams above. One fo
 Sum squared errors across seats, then average across games. This differs from the earlier single-seat Brier. Winner log loss fell from 0.83573 to 0.82330. Ten-bin absolute calibration error, weighting each game equally across seats, fell from 0.986 to 0.556 pp. Test at higher simulation budgets, on evenly matched tables and against human histories before deployment. This experiment leaves exact calls unchanged.
 
 Hard CPU strategic challenger at 537/1,000 pairs, 438 wins versus 447 live (−1.68 ± 3.56 pp). Interim only. The original worker continues. See [inference notes](INFERENCE.md) for the separate replay weighting comparison.
+
+## Whole-game value experiment V1
+
+**Status** · Experimental. The game still uses the second bidder and Generation 6 card network. The guide loads V1 weights for an interactive example only. All tests use synthetic opponents. No human games entered training or evaluation.
+
+### 1. New bidder inside Hard
+
+Run `node scripts/check-hard.js research/bid-refresh-250000.json 500 18971239 --bidder`. It resumes from `experiments/bid-refresh-250000.hard-18971239.json`. Change only the bidder inside one Hard seat’s simulated decisions, including future rounds. Match seeds against three Medium opponents. Score actual game wins after playoffs. At 7/500 both versions won seven. This is far too early to interpret. The separate strategic Generation 5 card challenger reached 554/1,000 with 453 wins vs 462 live (−1.62 ± 3.45 pp). Keep both original endpoints. Never start a second writer for an active report.
+
+### 2. Higher-budget joint calibration
+
+Run `node scripts/calibrate.js 1024 768 --joint --confirm` then `node scripts/check-joint.js experiments/public-calibration-joint-confirm-1024-768.jsonl --confirm`. Fresh IDs 30000–31023, 512 bids and 512 plays. Eight times the earlier trial budget. Multiply each simulated win share by exp((0.27636 + 0.54489 × ln(hand size)) × (public learned-style estimate − 0.5)), then divide by the sum. This preserves the table total. Skip the adjustment in one-card rounds.
+
+Whole-table Brier .453855 → .448699 (−.005156 ± .007585), log loss .840221 → .832487, calibration error 1.479 → 0.959 pp. The Brier interval includes zero. The effect may depend on the mix of opponent strengths.
+
+### 3. Adaptive hidden hands
+
+See [the paired inference test](INFERENCE.md#adaptive-replay-check--seed-75298623). Fixed replay gave lower average card-location error. Adaptive replay traded some precision for less concentration of weight on a few deals. The combined test uses adaptive replay.
+
+### 4. Whole-game value network
+
+Run `node scripts/train-value.js 12000` to write `experiments/value-12000.js`. The lesson snapshot is `public/value-weights.js`. Game IDs 0–11999, initialization and shuffle seed 637524. For three through six players each seat independently draws a persistent Easy, Medium or learned policy. Save each nonterminal round boundary, 132,000 in all. The target is the eventual winner including playoffs. Larger tables have fewer rounds and contribute fewer training rows per game.
+
+Each seat gets 12 numbers including score gaps scaled by 6√rounds remaining, standings, table size, remaining rounds and public behavior. Use pre-round profiles in training and available observations at decision time in evaluation. No seat ID, strategy label, hidden hand or future deals enter the net. One shared 12 → 16 tanh → 1 network and a softmax across seats produce win shares. Train 208 parameters on −ln P(winner) using Adam over six shuffled passes, batches of 128. Training loss fell from .756446 to .732723. This is a training diagnostic.
+
+At search time, remove simulated future points from each trial’s final scores to recover the projected end of this round. Apply the network and average using the trial weights. This estimates the value of a scoreboard under the training population. It does not learn a best response to every opponent. Split ties at terminal boundaries for evaluation. The actual game still plays out ties.
+
+### 5. Forecast and play comparisons
+
+Run `node scripts/check-value.js 1600 96` for the pilot and `node scripts/check-value.js 2400 384 --confirm` for the independent repeat. Use fresh output paths or archive earlier JSONL files first. Starting IDs 70000 and 90000. One observed action per game from seat zero, evenly split between bidding and card play and between all-Medium and mixed tables. Excludes final rounds. Compare against the realized winner, with each game weighted equally. Whole-table Brier sums seat squared errors. Log loss uses natural logs with probability floor 0.000001. Calibration error uses ten bins with equal total weight per game. Margins are 1.96 paired standard errors, exploratory without multiple-test adjustment.
+
+| Pilot · 1,600 games | Brier | Δ vs simulation | Log loss | Calibration error |
+| --- | ---: | ---: | ---: | ---: |
+| Simulation | .513280 | — | .96373 | 1.414 pp |
+| Replace future with value | .506627 | −.006653 ± .006482 | .93973 | .900 pp |
+| Joint calibration only | .512401 | −.000879 ± .005162 | .96135 | 1.321 pp |
+| Updated bidder + adaptive inference | .515555 | +.002276 ± .002813 | .96995 | .922 pp |
+| Updated search, average calibrated forecast and value equally | .507863 | −.005416 ± .005656 | .94350 | .841 pp |
+
+Value alone cut Brier 1.30% relative. Mixed .49800 → .48467, all-Medium .52856 → .52859. A lower calibration gap can coexist with a worse Brier score. The blend did not beat value alone on pilot Brier.
+
+Run `node scripts/check-combined.js 100 24 4725731`. In 100 paired four-seat games against three Medium players the baseline won 49 and the blend won 54. Outcomes differed in 31 pairs. Gain +5 ± 10.92 pp. Each side used 24 trials per choice and separate random streams for future and current deals. This small search budget tests integration and does not establish a win-rate gain at Hard settings.
+
+**Isolating the value estimate.** Repeating the combined run reproduced 49 vs 54. Adding `--value-only` to the same command leaves the live bidder, inference and current-round search in place. Change only how we rank the resulting scoreboards. The value seat won 70 vs 49 for simulation. In 35 changed outcomes, 28 switched to wins and 7 switched to losses, giving (28 − 7)/100 = **+21 ± 10.90 pp**. This is a follow-up on the same games. The 24-trial baseline is much weaker than full-budget Hard. With few trials, using a smooth win share for every future instead of one simulated win or loss may reduce noisy rankings. This is a hypothesis, not a measured cause.
+
+Independent test started with `node scripts/check-combined.js 300 96 8915317 --value-only >experiments/isolated-value-300-96.log`. Preselect paired win rate over all 300 games. Do not pool these results with the pilot. Do not change live recommendations without confirming at higher budgets and testing more opponent styles and seat counts.
+
+### Independent forecast repeat · 2,400 games × 384 trials
+
+| Method | Brier | Δ vs simulation | Log loss | Calibration error |
+| --- | ---: | ---: | ---: | ---: |
+| Simulation | .529155 | — | .97331 | .811 pp |
+| Value | .528057 | −.001099 ± .004620 | .97204 | 1.602 pp |
+| Joint calibration | .528642 | −.000513 ± .004288 | .97413 | 1.666 pp |
+| Updated bidder + adaptive inference | .528408 | −.000747 ± .001166 | .97161 | .676 pp |
+| Blend | .526599 | −.002556 ± .004261 | .96929 | 1.547 pp |
+
+None clears the overall Brier margin. Value reduced error at mixed tables (.491279 → .481629, Δ −.009650 ± .007711) and increased it at all-Medium tables (.567031 → .574484, Δ +.007453 ± .005047). Each subgroup had 1,200 games. Treat subgroups as exploratory. Bidding Δ −.003305 ± .006374 and play Δ +.001108 ± .006690. Neither shows a clear separate benefit. Different game IDs and budgets prevent attributing the change from the pilot solely to more trials.
+
+The network trained on mixed opponents may infer persistent ability from lucky results at equal-strength tables. Test that hypothesis by retraining with more homogeneous games and comparing against an otherwise identical model without style inputs. Use new games. Keep recommendation win rate and displayed calibration as separate release criteria.
+
+Interim Hard checkpoints after the forecast repeat were 458 vs 468 live at 562/1,000 for card play and 13 vs 16 live at 16/500 for bidding. Both tests remain open.

@@ -1,3 +1,4 @@
+import { playEvidence } from './opponents.js'
 import { neuralPlay } from './card-policy.js'
 import playModel from './play-weights.js'
 import { legal, winner } from './rules.js'
@@ -42,4 +43,27 @@ export function replayEvidence(view, levels, styles) {
     }
     return Math.exp(0.4 * logWeight)
   }
+}
+
+// Only public signals set trust. Avoid deciding a player is "random" because
+// the particular hypothetical hand being evaluated makes their move unlikely.
+export function replayTrust(view) {
+  const excess = Math.abs(view.calls.reduce((s, v) => s + v, 0) - view.size)
+  const imbalance = Math.max(0, excess - 1) / Math.sqrt(view.size)
+  const rivals = view.profiles?.filter((_, i) => i !== view.me) ?? []
+  const unreliable =
+    rivals.reduce((sum, p) => {
+      // A deliberate player may still be forced to win. Shrink small histories.
+      const misses = Math.max(0, 0.45 * p.rounds - p.exact) / (p.rounds + 4)
+      const pushes = Math.max(0, p.overtakes - 0.3 * p.onTarget) / (p.onTarget + 5)
+      return sum + misses + pushes
+    }, 0) / Math.max(1, rivals.length)
+  return 1 / (1 + imbalance ** 2 + 5 * unreliable)
+}
+
+export function adaptiveEvidence(view, levels, styles) {
+  const trust = replayTrust(view)
+  const replay = replayEvidence(view, levels, styles)
+  const original = playEvidence(view, levels, styles)
+  return (hands) => replay(hands) ** trust * original(hands) ** (1 - trust)
 }

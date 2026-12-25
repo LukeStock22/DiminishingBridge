@@ -62,3 +62,17 @@ node scripts/check-inference.js 1200 512 13475927 --soften
 | Softer replay | 0.487083 | −0.006867 ± 0.001069 | 0.457566 | 341 |
 
 Softer weights retained about 70% of the location accuracy gain and recovered 78 effective draws. On 300 random-only deals, the change vs live was +0.000327 ± 0.001205 instead of +0.001641 ± 0.001852. Neither establishes a random-table improvement. Keep both offline. Evaluate at equal wall time before choosing an exponent for live play.
+
+### Adaptive replay check · seed 75298623
+
+Run `node scripts/check-inference.js 1200 384 75298623` and repeat with `--adaptive`. Each position has 384 sampled deals. Lower card-location Brier is better. Margins are approximate paired 95% intervals on the difference from live.
+
+| Evidence | Brier | Change | Mean effective draws |
+| --- | ---: | ---: | ---: |
+| Live | .497951 | — | 301 |
+| Fixed replay | .488465 | −.009486 ± .001264 | 196 |
+| Adaptive replay | .489578 | −.008373 ± .001016 | 233 |
+
+For each possible deal, take replay weight to power t times live weight to power (1−t). Set t = 1/(1 + imbalance² + 5 × unreliability). Imbalance is the absolute distance of total bids from available tricks beyond one, divided by the square root of hand size. Unreliability averages rivals’ smoothed excess misses and frequency of overtaking while on target. Neither uses the true hands. These single-round cases have no previous rounds, so they cannot test the prior-round miss term. The separate whole-game tests exercise that term alongside other changes.
+
+Fixed replay scored best overall. Adaptive retained more effective draws and reduced the point estimate of harm at random tables (fixed +.000794 ± .002095, adaptive −.000261 ± .000576). Both random-table intervals include zero. Do not promote on that subgroup alone. Next isolate each term on multi-round histories.

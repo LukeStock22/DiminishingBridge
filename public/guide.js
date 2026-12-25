@@ -1,3 +1,4 @@
+import { cpuLesson, valueLesson, valueDemo, metricsLesson, metricExample, historyLesson } from './model-lessons.js'
 import { researchLesson } from './research-lesson.js'
 import { trialLesson } from './trial-lesson.js'
 import { bindInputs, networkValues, networkLab, dealLab, endingLab, labClick } from './labs.js'
@@ -142,6 +143,10 @@ const pages = [
     <p>For rounds with at least three tricks, place each trick’s midpoint in the first, middle or final third. A timing tag requires at least five wins or optional spades across three or more rounds, with at least 60% in one third. Among at least three multi-win rounds, two thirds must have consecutive wins for Wins in runs, or early and late wins with no consecutive wins for Spreads wins.</p></details>
     <details><summary>How history changes a simulation</summary><p>A table trained on 106,500 paired deals compares two simulated styles by seat count, hand size, call capped at six and exact result. Add the log likelihood ratios and use 0.05 + 0.9 / (1 + exp(−0.8 × sum)) for learned style probability. Bid shift = (overcalls − undercalls) / (rounds + 6). Smoothed ruff rate = (ruffs + 3) / (void plays + 6). On-target push rate = (overtakes + 1) / (on-target replies + 6). Timing tags describe history only. They reset on a new game.</p></details>`,
   ],
+  ['CPU styles', cpuLesson],
+  ['Game value', valueLesson],
+  ['Forecast accuracy', metricsLesson],
+  ['Model history', historyLesson],
   [
     'Review & error',
     () => `
@@ -177,6 +182,17 @@ export function openGuide(dialog) {
   root.addEventListener('click', (e) => {
     const button = e.target.closest('button')
     if (!button) return
+    if (button.dataset.gap !== undefined || button.dataset.prob !== undefined) {
+      const isGap = button.dataset.gap !== undefined
+      const key = isGap ? 'gap' : 'prob'
+      const choice = button.dataset[key]
+      const lab = button.closest('.lab')
+      const expanded = lab.querySelector('details')?.open
+      lab.outerHTML = isGap ? valueDemo(Number(choice)) : metricExample(Number(choice))
+      if (expanded) root.querySelector('.value-demo details').open = true
+      root.querySelector('[data-' + key + '="' + choice + '"]').focus({ preventScroll: true })
+      return
+    }
     if (button.dataset.page !== undefined) {
       page = Number(button.dataset.page)
       show()

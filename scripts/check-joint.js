@@ -13,13 +13,13 @@ export function adjust({ equity, profiles, size }) {
   return weights.map((w) => w / sum)
 }
 
-export function measure(rows) {
+export function measure(rows, forecast = adjust) {
   const bins = [new Float64Array(10), new Float64Array(10)]
   const brier = [0, 0],
     loss = [0, 0]
   let squared = 0
   for (const row of rows) {
-    const errors = [row.equity, adjust(row)].map((ps, k) => {
+    const errors = [row.equity, forecast(row)].map((ps, k) => {
       loss[k] -= Math.log(Math.max(1e-6, ps[row.winningSeat])) / rows.length
       let error = 0
       ps.forEach((p, i) => {
@@ -49,8 +49,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
+  const confirm = process.argv.includes('--confirm')
   assert(
-    rows.length === 3072 && rows.every((r, i) => r.id === 16000 + i && Number.isInteger(r.winningSeat)),
+    rows.length === (confirm ? 1024 : 3072) &&
+      rows.every((r, i) => r.id === (confirm ? 30000 : 16000) + i && Number.isInteger(r.winningSeat)),
   )
   for (const subset of [rows, rows.filter((r) => r.atCall), rows.filter((r) => !r.atCall)])
     console.log(JSON.stringify(measure(subset)))

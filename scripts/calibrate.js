@@ -18,11 +18,11 @@ const mixed = process.argv.includes('--mixed')
 assert(Number.isSafeInteger(games) && games >= 10 && Number.isSafeInteger(trials) && trials >= 16)
 const joint = process.argv.includes('--joint')
 const pilot = joint || process.argv.includes('--pilot')
-const offset = joint ? 16000 : pilot && confirm ? 4096 : 0
+const offset = joint && confirm ? 30000 : joint ? 16000 : pilot && confirm ? 4096 : 0
 if (pilot) mkdirSync('experiments', { recursive: true })
 const file =
   'experiments/public-calibration-' +
-  (joint ? 'joint-' : offset ? 'confirm-' : '') +
+  (joint && confirm ? 'joint-confirm-' : joint ? 'joint-' : offset ? 'confirm-' : '') +
   games +
   '-' +
   trials +

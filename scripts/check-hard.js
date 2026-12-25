@@ -1,26 +1,40 @@
 // Offline paired games. Only this process sees the candidate weights.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { Game } from '../game.js'
 import { botMove, hardDecision, seeded } from '../public/model.js'
-import policy from '../public/play-weights.js'
+import cardPolicy from '../public/play-weights.js'
+import bidder from '../public/weights.js'
+const bidTest = process.argv.includes('--bidder')
+const policy = bidTest ? bidder : cardPolicy
 
 const [path, gamesText = '1000', seedText = '93618253'] = process.argv.slice(2)
 const games = Number(gamesText),
   seed = Number(seedText)
 assert(
-  path?.startsWith('experiments/') && path.endsWith('.json'),
+  (path?.startsWith('experiments/') || (bidTest && path === 'research/bid-refresh-250000.json')) &&
+    path.endsWith('.json'),
   'Expected a local experiment checkpoint',
 )
 assert(Number.isSafeInteger(games) && games >= 2 && Number.isSafeInteger(seed))
-const { generation, model, baseGeneration } = JSON.parse(readFileSync(path, 'utf8'))
-assert.equal(baseGeneration, policy.generation)
-assert([32, 44].includes(model.inputs) && [16, 32].includes(model.width))
-assert(
-  model.weights.length === (model.inputs + 1) * model.width + 1 && model.weights.every(Number.isFinite),
-)
+const data = JSON.parse(readFileSync(path, 'utf8'))
+const { generation, model, baseGeneration } = bidTest
+  ? { generation: 'bid-refresh-' + data.deals, model: data, baseGeneration: data.cardGeneration }
+  : data
+assert.equal(baseGeneration, cardPolicy.generation)
+if (bidTest) {
+  assert.equal(model.weights.length, bidder.weights.length)
+  assert(model.weights.every(Number.isFinite))
+} else {
+  assert([32, 44].includes(model.inputs) && [16, 32].includes(model.width))
+  assert(
+    model.weights.length === (model.inputs + 1) * model.width + 1 &&
+      model.weights.every(Number.isFinite),
+  )
+}
 const base = { ...policy }
-const file = path.slice(0, -5) + `.hard-${seed}.json`
+if (bidTest) mkdirSync('experiments', { recursive: true })
+const file = (bidTest ? 'experiments/' + generation : path.slice(0, -5)) + '.hard-' + seed + '.json'
 const progress = existsSync(file)
   ? JSON.parse(readFileSync(file, 'utf8'))
   : { generation, baseGeneration, seed, completed: 0, liveWins: 0, candidateWins: 0, changed: 0 }
