@@ -45,3 +45,20 @@ Each unseen card has one correct location among the opponents and the dead pile.
 The confirmation used fresh seeds with unchanged settings. The aggregate reduction was about 1.9% relative. The random-only estimate was slightly worse and inconclusive. The policies used for replay resemble the synthetic players, and these single rounds have no prior-round profile history. No conclusion about real human behavior, downstream game-win calibration or improved playing strength follows yet.
 
 The extra policy evaluations cost compute and the more concentrated weights reduced mean ESS by 35%. Before enabling this in a browser, compare at equal wall time, test unseen strategies and longer histories, and evaluate a fallback for low ESS or weak signs of consistent play.
+
+### Softer replay weights
+
+Compare the same fresh positions and draws using the original replay exponent 0.4 and a softer exponent 0.25. Only the replay factor changes. Keep bid evidence identical.
+
+```sh
+node scripts/check-inference.js 1200 512 13475927
+node scripts/check-inference.js 1200 512 13475927 --soften
+```
+
+| Estimator | Location Brier | Paired change vs live ± 95% margin | Spade Brier | Effective samples of 512 |
+| --- | ---: | ---: | ---: | ---: |
+| Live | 0.493950 | — | 0.466451 | 402 |
+| Original replay | 0.484182 | −0.009769 ± 0.001573 | 0.453403 | 263 |
+| Softer replay | 0.487083 | −0.006867 ± 0.001069 | 0.457566 | 341 |
+
+Softer weights retained about 70% of the location accuracy gain and recovered 78 effective draws. On 300 random-only deals, the change vs live was +0.000327 ± 0.001205 instead of +0.001641 ± 0.001852. Neither establishes a random-table improvement. Keep both offline. Evaluate at equal wall time before choosing an exponent for live play.

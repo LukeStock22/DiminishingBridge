@@ -16,11 +16,17 @@ const balanced = process.argv.includes('--balanced')
 const confirm = process.argv.includes('--confirm')
 const mixed = process.argv.includes('--mixed')
 assert(Number.isSafeInteger(games) && games >= 10 && Number.isSafeInteger(trials) && trials >= 16)
-const pilot = process.argv.includes('--pilot')
-const offset = pilot && confirm ? 4096 : 0
+const joint = process.argv.includes('--joint')
+const pilot = joint || process.argv.includes('--pilot')
+const offset = joint ? 16000 : pilot && confirm ? 4096 : 0
 if (pilot) mkdirSync('experiments', { recursive: true })
 const file =
-  'experiments/public-calibration-' + (offset ? 'confirm-' : '') + games + '-' + trials + '.jsonl'
+  'experiments/public-calibration-' +
+  (joint ? 'joint-' : offset ? 'confirm-' : '') +
+  games +
+  '-' +
+  trials +
+  '.jsonl'
 if (pilot) writeFileSync(file, '', { flag: 'wx' })
 const rows = []
 for (let i = offset; i < games + offset; i++) {
@@ -95,6 +101,7 @@ for (let i = offset; i < games + offset; i++) {
         strong,
         size,
         ...(pilot ? { profiles: view.profiles, id: i } : {}),
+        ...(joint ? { equity: result.equity } : {}),
         win: result.win,
         exact: result.exact,
       }
@@ -103,6 +110,7 @@ for (let i = offset; i < games + offset; i++) {
     else game.play(seat, action)
   }
   const round = game.results[game.rounds - size]
+  if (joint) row.winningSeat = game.finalists[0]
   row.winner = Number(game.finalists[0] === 0)
   row.hit = Number(round.calls[0] === round.won[0])
   if (pilot) appendFileSync(file, JSON.stringify(row) + '\n')

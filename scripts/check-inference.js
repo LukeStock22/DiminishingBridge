@@ -11,6 +11,7 @@ import playModel from '../public/play-weights.js'
 const positions = Number(process.argv[2] ?? 400)
 const draws = Number(process.argv[3] ?? 256)
 const seed = Number(process.argv[4] ?? 47492013)
+const soften = process.argv.includes('--soften')
 const random = seeded(seed)
 const tables = ['formula', 'neural', 'mixed', 'random']
 const results = []
@@ -63,8 +64,9 @@ function estimates(view, rng) {
     hands.forEach((h, j) => {
       for (const c of h) owners[c] = j
     })
-    for (const candidate of candidates) {
-      const w = bid * candidate.weight(hands)
+    const replay = candidates[1].weight(hands)
+    for (const [index, candidate] of candidates.entries()) {
+      const w = bid * (index ? (soften ? replay ** 0.625 : replay) : candidate.weight(hands))
       candidate.sum += w
       candidate.squared += w * w
       for (const c of deck) candidate.mass[c][owners[c]] += w
@@ -99,7 +101,7 @@ for (let i = 0; i < positions; i++) {
   results.push({ table, scores })
 }
 
-console.log(JSON.stringify({ positions, draws, seed }))
+console.log(JSON.stringify({ positions, draws, seed, soften }))
 for (const table of ['all', ...tables]) {
   const rows = results.filter((r) => table === 'all' || r.table === table)
   const result = { table }

@@ -1,5 +1,6 @@
+import { researchLesson } from './research-lesson.js'
 import { trialLesson } from './trial-lesson.js'
-import { networkValues, networkLab, dealLab, endingLab, labClick } from './labs.js'
+import { bindInputs, networkValues, networkLab, dealLab, endingLab, labClick } from './labs.js'
 
 const pages = [
   [
@@ -11,7 +12,7 @@ const pages = [
    ${trialLesson()}
    <h4>What does 100,000 mean?</h4>
    <p>The coach aims for 100,000 shared scenarios. It plays out each legal choice in each scenario, so four choices can produce 400,000 outcomes. Results appear as the work progresses. While waiting for another player or when an ending is solved, fewer scenarios may be used. A network evaluation scores a possible bid or card using weights fixed after training. Simulated players can also use rule-based strategies.</p>
-   <details><summary>Trace one trial from start to finish</summary>
+   <details><summary>How many trials turn into a percentage</summary>
    <ol><li>In Personal view, sample opponents’ hands that fit what you know. In All hands view, use the actual remaining hands. Cards not dealt stay out of play.</li><li>Choose simulated playing styles. If bids are still hidden, estimate opponents’ bids. Simulate the later rounds once for this scenario.</li><li>Try each of your legal bids or cards separately in the same scenario. Finish each version of the current round using legal plays. A different bid can change who leads.</li><li>Add each player’s points from earlier rounds, the simulated current round and simulated later rounds. The highest final total gets win credit. If players tie, they share that credit equally. The real game uses a playoff instead.</li><li>Repeat with more scenarios. Average the results to estimate game-win chance, exact-call chance and round points. Personal view weights possible hands using evidence from public bids and plays.</li></ol>
    <div class="equation">Estimate = Σ(weight × result) / Σ(weight)</div>
    <p>With equal weights, 38 outright wins and four two-way ties in 100 trials give (38 + 4/2) / 100 = 40% game win.</p></details>
@@ -75,8 +76,15 @@ const pages = [
     'Neural networks',
     () => `
     <h3>Follow a choice through the network</h3>
-    <p>Change the candidate below. Each dot on the left is a number describing this position or choice. The middle layer combines those signals. The right side gives one score using the weights loaded by this game.</p>
+    <p>Try a bid or a card. Each dot on the left describes one fact, such as how many tricks you need. The middle dots combine those facts. The right dot gives a score for that choice.</p>
+    <p><b>Hover or tap a left dot</b> to see what it means. You can also choose an input below the diagram. Switch cards to see which numbers change.</p>
+    <details><summary>What do the numbers mean?</summary>
+    <p>An <b>input</b> is one fact written as a number. Yes becomes 1 and no becomes 0. Counts are often divided by a fixed number. Four players becomes 4 ÷ 5 = 0.8. That does not mean an 80% chance.</p>
+    <p>A <b>plain suit</b> is any suit except spades. A <b>void</b> means you have none of a suit. A <b>ruff</b> means you play a spade because you cannot follow the plain suit led. A <b>singleton</b> is your only card of a suit.</p>
+    <p>A <b>weight</b> is a multiplier learned from practice games. Multiply an input by its weight to get its <b>product</b>, the amount it adds or subtracts. A <b>neuron</b> adds these products and turns the sum into a number between −1 and 1. All 16 middle neurons contribute to the final score.</p>
+    <p>For bids, the score estimates round points. For cards, a higher score means the model prefers that play. The coach gets percentages by counting outcomes across simulated games.</p></details>
     ${networkLab()}
+    ${researchLesson()}
     <details><summary>Compare every candidate in this example</summary>${['bid', 'card']
       .map((kind) => {
         const choices = kind === 'bid' ? [0, 1, 2, 3] : [45, 25, 13]
@@ -86,10 +94,11 @@ const pages = [
       })
       .join(
         '',
-      )}<p>Gold marks the highest score. A card score has no probability interpretation. Pair training constrains differences between scores. Adding a constant to both leaves that difference unchanged.</p></details>
-    <h4>Inside one neuron</h4>
+      )}<p>Gold marks the highest score. The card model learns which of two plays is better. Only the gap between their scores matters. A score of 0.8 does not mean an 80% chance of winning.</p></details>
+    <details><summary>Inside one neuron · the equations</summary>
     <p>Multiply every input by its learned connection weight, add the products, then apply tanh to compress the result between −1 and +1. The output is a weighted sum of 16 such values plus a bias. A constant 1 input provides hidden biases. The output ranks actions. The coach obtains win percentages by simulation.</p>
     <div class="equation">hᵢ = tanh(Σⱼ wᵢⱼ xⱼ)<br>score = b + Σᵢ vᵢ hᵢ</div>
+    </details>
     <h4>Bidder · 35 → 16 → 1 · 577 weights</h4>
     <p>30 inputs describe hand and table, including player count, fraction dealt, spade control, short suits, longest suit, exposed honors and consecutive top cards. Five describe the candidate call, its signed and absolute differences from the formula, and flags for zero and one. The network predicts (round points − bid) / 10. Recover expected points by multiplying by 10 and adding the bid.</p>
     <p>The learned policy tests calls within three of a formula guess, clipped to legal calls. The live comparison searches every legal bid. Training used 1,000,000 seeded deals at 2–10 seats and 4,715,717 bid examples. Opponents mixed formula, Easy and previous-network bidding.</p>
@@ -157,6 +166,7 @@ const pages = [
 export function openGuide(dialog) {
   dialog('How analysis works', '<div id="guide"></div>')
   const root = document.querySelector('#guide')
+  bindInputs(root)
   let page = 0
   function show() {
     root.innerHTML = `<div class="guide-tabs">${pages.map(([name], i) => `<button data-page="${i}" aria-pressed="${i === page}">${name}</button>`).join('')}</div>

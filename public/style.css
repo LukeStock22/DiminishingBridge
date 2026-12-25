@@ -2929,3 +2929,31 @@ dialog:has(#guide) {
     width: 33px;
   }
 }
+
+/* Diagram input reader */
+.network [data-feature] { cursor: pointer }
+.network [data-feature].reading circle {
+  stroke: var(--gold);
+  stroke-width: 2.5;
+  fill-opacity: 1;
+}
+.feature-reader {
+  margin: 0 0 16px;
+  border: 1px solid #75dab042;
+  background: #102323;
+  border-radius: 12px;
+  padding: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.feature-reader select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0 10px;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.feature-reader label {display: block; color:var(--mint); font-size:13px}
+.feature-reader b {font-size:14px}
+.feature-reader small {display:block; margin-top:6px; font-variant-numeric:tabular-nums; color:#bfd0cd}

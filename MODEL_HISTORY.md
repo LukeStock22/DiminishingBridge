@@ -174,3 +174,60 @@ The correction lowered game-win Brier by 1.8% relative, particularly during play
 ### Bidder roadmap
 
 Keep the existing bidder as the baseline. Refresh bid training with the current card policy and matched counterfactual bids on the same deals. Recompute the first leader and all replies for each bid. Measure exact hits, expected round points and final game wins separately. Compare a score-aware bidder only after isolating the card policy, especially in one- and two-card rounds and late games with narrow score gaps. Never expose simultaneous rival calls during training as inference inputs.
+
+## Bidding refresh and joint win forecasts
+
+### Bidder trained against Generation 6
+
+The [candidate checkpoint](research/bid-refresh-250000.json) stays separate from production. Run the following from the root to reproduce training and the paired evaluation. Only the first seat changes bidder. Both versions get identical shuffled rounds. Resolve lead ties afresh on each branch with matched seeds. Game wins include actual playoffs. Per-round scores and exact rates exclude playoffs. Margins are approximate 95% paired intervals across games.
+
+```sh
+node scripts/train.js 250000 --refresh
+node scripts/check-bid-refresh.js experiments/bid-refresh-250000.json 3000 92301171
+node scripts/check-bid-refresh.js experiments/bid-refresh-250000.json 10000 18573461 --four
+```
+
+Started at live weights, retained 35 inputs, 16 hidden units, and one output. Training seed 65109833, 32 shards, 250,000 deals at 2–10 seats, 1,178,431 bids within three of the formula estimate. The acting player used Generation 6 when at least three players were present. Rivals mixed Easy, formula and learned strategies. Heads-up used formula play. Four Adam passes, initial rate 0.0005, batches of 256. Training mean squared error on the scaled target fell from 0.118846 to 0.118275. This measures fit, not playing strength.
+
+Exploratory comparisons used 3,000 paired games per row. Learned tables use the incumbent bidder for all rivals and the learned card policy for all seats except heads-up. Mixed tables alternate learned and formula seats. Neither uses Hard's extra search.
+
+| Players | Exact change (pp) | Points per round change | Game win change ± margin (pp) |
+| --- | ---: | ---: | ---: |
+| 4 | +0.605 | +0.0274 | +1.367 ± 1.159 |
+| 4 mixed | +0.561 | +0.0228 | +0.267 ± 1.307 |
+| 3 | +0.533 | +0.0067 | +0.567 ± 1.363 |
+| 6 | +0.004 | -0.0019 | -0.533 ± 0.569 |
+| 8 | -0.028 | -0.0016 | -0.233 ± 0.375 |
+| 2 | +0.185 | +0.0090 | +0.200 ± 1.101 |
+| 5 | +0.220 | +0.0096 | -0.300 ± 0.814 |
+| 7 | +0.009 | +0.0002 | +0.433 ± 0.543 |
+| 9 | +0.047 | +0.0051 | +0.033 ± 0.327 |
+| 10 | +0.033 | +0.0033 | +0.567 ± 0.418 |
+
+Four-player confirmation on fresh seeds, 10,000 paired games per row.
+
+| Opponents | Exact change (pp) | Round points change | Game win change (pp) |
+| --- | ---: | ---: | ---: |
+| Learned | +0.626 ± 0.122 | +0.0301 ± 0.0118 | +0.44 ± 0.65 |
+| Mixed | +0.540 ± 0.124 | +0.0195 ± 0.0122 | +0.60 ± 0.72 |
+
+The refreshed bidder called about 0.065 fewer tricks per round. Exact calls and points improved on both four-player checks. Win intervals include zero. Gains were inconsistent across seat counts. Retain the incumbent pending more evidence on larger tables, full-search behavior and how a new bidder affects inference. The trainer now passes the requested deal count explicitly to each worker, so short runs honor their requested size.
+
+### Joint calibration
+
+```sh
+node scripts/calibrate.js 3072 96 --joint
+node scripts/check-joint.js experiments/public-calibration-joint-3072-96.jsonl
+```
+
+Use indices 16000–19071 on the public-profile experiment streams above. One forecast per game, 3–6 seats, 96 trials, half bids and half card plays. Multiply each seat's simulated share by exp((0.276362 + 0.544888 × ln(round size)) × (public style estimate − 0.5)), then normalize across all seats. Keep zero shares and skip the final round. Coefficients were frozen from the earlier pilot. A high estimate indicates past public bids and outcomes resemble the learned policy. No assigned CPU type enters the correction.
+
+| Forecast | Whole-table Brier before → after | Paired change ± margin |
+| --- | --- | --- |
+| All | 0.452995 → 0.445191 | −0.007805 ± 0.004375 |
+| Bidding | 0.463082 → 0.455506 | −0.007576 ± 0.006297 |
+| Card play | 0.442909 → 0.434876 | −0.008033 ± 0.006079 |
+
+Sum squared errors across seats, then average across games. This differs from the earlier single-seat Brier. Winner log loss fell from 0.83573 to 0.82330. Ten-bin absolute calibration error, weighting each game equally across seats, fell from 0.986 to 0.556 pp. Test at higher simulation budgets, on evenly matched tables and against human histories before deployment. This experiment leaves exact calls unchanged.
+
+Hard CPU strategic challenger at 537/1,000 pairs, 438 wins versus 447 live (−1.68 ± 3.56 pp). Interim only. The original worker continues. See [inference notes](INFERENCE.md) for the separate replay weighting comparison.
