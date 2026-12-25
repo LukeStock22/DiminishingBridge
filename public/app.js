@@ -69,6 +69,12 @@ let socket,
 const smallScreen = matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 960px)')
 let mobilePanel = 'coach'
 let name = localStorage.bridgeName || 'You'
+let signedIn = false
+const identityReady = fetch('/api/config', { cache: 'no-store' }).then(async (response) => {
+  if (!(await response.json()).identity) return
+  const identity = await import('/identity-sdk.js')
+  signedIn = Boolean(await identity.initializeIdentity())
+}).catch(() => {})
 document.querySelectorAll('[data-icon]').forEach((i) => {
   i.outerHTML = icon(i.dataset.icon)
 })
@@ -82,15 +88,16 @@ function toast(text) {
 }
 
 function send(type, value, fields) {
-  if (socket.readyState !== 1) return toast('Reconnecting…')
+  if (!socket || socket.readyState !== 1) return toast('Reconnecting…')
   socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
 }
 function connect() {
   socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
-  socket.onopen = () => {
+  socket.onopen = async () => {
+    await identityReady
     const code = getCode()
     const token = sessionStorage['seat-' + code]
-    if (code && token) send('resume', null, { code, token })
+    if (code && (token || signedIn)) send('resume', null, { code, token })
     else if (code) showJoin(code)
     else send('practice', null, { name })
   }
@@ -98,6 +105,10 @@ function connect() {
     const next = JSON.parse(raw)
     if (next.error) {
       if (next.expired) {
+        if (signedIn && getCode() && !sessionStorage['seat-' + getCode()]) {
+          showJoin(getCode())
+          return toast(next.error)
+        }
         delete sessionStorage['seat-' + getCode()]
         data = null
         history.replaceState(null, '', '/')
@@ -528,14 +539,14 @@ function results() {
   }
   const rows = latest.active.map((_, i) => i).sort((a, b) => view.scores[b] - view.scores[a])
   const headline = title(view) + ' complete'
-  return `<div class="results"><h2>${headline}</h2>
-    <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
-    <tbody>${rows.map((i) => `<tr><td>${selfName(i)}</td><td>${view.calls[i]}</td><td>${view.won[i]}</td><td>+${latest.earned[i]}</td><td>${view.scores[i]}</td></tr>`).join('')}</tbody></table>
+  return `<div class="results round-results"><h2>${headline}</h2>
     ${(data.finalists ? '<p>Tied leaders play one card each.</p>' : '') +
       (data.host
         ? `<button class="gold" data-do="next">${data.finalists ? 'Start playoff' : 'Next round'} ${icon('right')}</button>`
         : 'Waiting for the host…')}
-  </div>`
+    <div class="results-table"><table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
+    <tbody>${rows.map((i) => `<tr><td>${selfName(i)}</td><td>${view.calls[i]}</td><td>${view.won[i]}</td><td>+${latest.earned[i]}</td><td>${view.scores[i]}</td></tr>`).join('')}</tbody></table>
+    </div></div>`
 }
 
 function goToMove(index, focus) {
@@ -697,7 +708,7 @@ const rules = `<h3>Goal</h3>
 <p>Earn one point for each trick won, plus 10 points if your trick total exactly matches your bid. For example, bid 2 and win 2 for 12 points. Bid 0 and win 0 for 10 points. Bid 2 and win 3 for 3 points.</p>
 <p>After the one-card round, the highest total wins. If players tie for the lead, only those players play one-card playoff rounds until one player leads.</p>
 <h3>Using the coach</h3>
-<p>The coach estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Compare for more detail. The coach is an estimate, so you can make a good decision and still miss your bid.</p>`
+<p>The coach estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Details for more information. The coach is an estimate, so you can make a good decision and still miss your bid.</p>`
 
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-do]')
@@ -895,5 +906,14 @@ for (const type of ['mouseover', 'focusin', 'mouseout', 'focusout']) {
     refreshCoach()
   })
 }
-if (new URLSearchParams(location.search).get('daily') === '1') openDaily()
-connect()
+const params = new URLSearchParams(location.search)
+if (params.get('daily') === '1') openDaily()
+if (params.has('history')) {
+  identityReady.then(async () => {
+    const response = await fetch('/api/games/' + encodeURIComponent(params.get('history')), { cache: 'no-store' })
+    if (!response.ok) throw Error()
+    data = await response.json()
+    syncOpportunities(data)
+    render()
+  }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return to practice</a></p>' })
+} else connect()

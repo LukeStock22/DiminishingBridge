@@ -15,7 +15,11 @@ Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3106
 
 The default server listens only on this computer. For a trusted local network, start it with `HOST=0.0.0.0 PORT=3000 npm start` and open the computer’s LAN address on the host browser before copying the invite. A link to 127.0.0.1 only works on the host computer.
 
-For internet play, run one always-on Node instance with npm ci and npm start, HOST set to 0.0.0.0 and the platform's assigned PORT. Use HTTPS with WebSocket upgrade support and preserve the original Host header. A static host alone cannot run the game server. This is a prototype for trusted groups. Anyone with a code can join a lobby. Add abuse limits and persistent storage before operating a public service.
+For internet play, run one Node instance with npm ci and npm start, HOST set to 0.0.0.0 and the platform's assigned PORT. Use HTTPS with WebSocket upgrade support and preserve the original Host header. A static host alone cannot run the game server. Anyone with a code can join an open lobby; the service does not yet provide comprehensive abuse protection.
+
+To persist tables and completed games, set `DATABASE_URL` to a PostgreSQL connection string with permission to create the application's tables. Set `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` (at least 32 random characters), and `APP_ORIGIN` to enable Neon managed sign-in. Store credentials in the host's secret settings, never in the repository. The Neon trusted-domain list must include `APP_ORIGIN`; configure a production email provider for reliable verification codes. Only one application instance may write a table at a time. Without a database, tables remain in memory and disappear on restart.
+
+Signed-in players can resume a seat using its table link and review their completed games from Account. Account accuracy is calculated after the game, regardless of live coaching. Ranked Daily Bid uses a server-timed attempt per account and a shared set of server-generated hands per UTC day. Scores and display names are visible on its leaderboard. Multiple accounts or sharing revealed hands can still be used to gain an advantage.
 
 Before starting, the host can open **Live analysis** to enable or disable the built-in coach per human seat. Disabled seats never receive other hands during play, even at an open table. Players can still analyze their own visible cards independently. Everyone gets review at game end. Change your icon in the lobby or from your own scoreboard profile.
 

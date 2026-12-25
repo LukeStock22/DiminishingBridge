@@ -6,34 +6,8 @@ dialog:has(#hand-opportunities) {
   line-height: 1.55;
   margin: 12px 0;
 }
-.opportunity-player, .opportunity-round {
-  border-top: 1px solid var(--line);
-}
-.opportunity-player summary, .opportunity-round summary {
-  cursor: pointer;
-  padding: 12px 4px;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-}
-.opportunity-player summary span, .opportunity-round summary span:last-child {
-  color: var(--mint);
-  text-align: right;
-  font-size: 12px;
-}
-.opportunity-player summary::before, .opportunity-round summary::before {
-  content: '›';
+.opportunity-self > strong {
   color: var(--gold);
-}
-.opportunity-player[open] > summary::before, .opportunity-round[open] > summary::before {
-  transform: rotate(90deg);
-}
-.opportunity-player summary strong, .opportunity-round summary span:first-of-type {
-  flex: 1;
-}
-.opportunity-rounds {
-  padding-left: 16px;
 }
 .opportunity-hand {
   padding: 8px 0 14px;
@@ -51,17 +25,6 @@ dialog:has(#hand-opportunities) {
   width: clamp(32px, 9vw, 54px);
   aspect-ratio: 5 / 7;
 }
-@media (max-width: 540px) {
-  .opportunity-player summary, .opportunity-round summary {
-    flex-wrap: wrap;
-    gap: 4px 8px;
-  }
-  .opportunity-player summary span, .opportunity-round summary span:last-child {
-    flex-basis: 100%;
-    text-align: left;
-    padding-left: 16px;
-  }
-}
 .opportunity-controls {
   display: flex;
   flex-wrap: wrap;
@@ -75,9 +38,6 @@ dialog:has(#hand-opportunities) {
   flex: 1;
   min-width: 0;
   padding-inline: 8px;
-}
-.opportunity-controls > button {
-  min-height: 42px;
 }
 .opportunity-grid {
   overflow-x: auto;
@@ -129,10 +89,6 @@ dialog:has(#hand-opportunities) {
 .opportunity-cell.opportunity-colored {
   color: #10231d;
 }
-.opportunity-cell[aria-pressed='true'] {
-  outline: 2px solid var(--gold);
-  outline-offset: 1px;
-}
 .opportunity-cell i {
   position: absolute;
   top: 0;
@@ -144,17 +100,20 @@ dialog:has(#hand-opportunities) {
   text-align: center;
   color: var(--muted);
 }
-.opportunity-selected {
-  margin-top: 12px;
-}
-.opportunity-selected > p,
 .opportunity-legend,
 .opportunity-note {
   color: var(--muted);
   font-size: 12px;
 }
-.opportunity-selected .opportunity-cards {
-  margin-top: 10px;
+.opportunity-dialog {
+  width: min(480px, 94vw);
+}
+.opportunity-dialog .opportunity-cards {
+  margin-top: 12px;
+}
+.opportunity-dialog [data-close-hand] {
+  font-size: 26px;
+  line-height: 1;
 }
 @media (max-width: 540px) {
   .opportunity-grid-row {

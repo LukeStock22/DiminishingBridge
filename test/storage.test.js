@@ -1,0 +1,106 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+import { Game } from '../game.js'
+import { GameStore, restoreRoom, roomSnapshot } from '../storage.js'
+import { dailyHands } from '../public/daily.js'
+import { scoreDaily } from '../daily-authority.js'
+
+function room() {
+  const players = [
+    { name: 'Player', level: null, avatar: 0, analysis: false, token: 'private-seat-token', ws: { socket: true } },
+    { name: 'CPU', level: 'Medium', strategy: 'Medium', avatar: 1, analysis: true, token: 'bot-token', ws: null },
+  ]
+  return { code: 'ABC234', open: false, players, host: players[0], version: 3, updated: Date.now(), gameId: randomUUID(), game: new Game(2) }
+}
+
+test('a restored table preserves its game and seat identity but not live sockets or timers', () => {
+  const original = room()
+  original.players[0].userId = 'verified-user'
+  original.timer = { notSerializable: 1n }
+  original.pendingCalls = new Map([[1, {}]])
+  original.game.call(0, 0)
+  const snapshot = roomSnapshot(original)
+  assert.equal(snapshot.players[0].ws, undefined)
+  assert.equal(snapshot.timer, undefined)
+  assert.equal(snapshot.pendingCalls, undefined)
+  const restored = restoreRoom(snapshot)
+  assert.equal(restored.host, restored.players[0])
+  assert.equal(restored.players[0].ws, null)
+  assert.equal(restored.players[0].token, original.players[0].token)
+  assert.deepEqual(restored.game.view(0), original.game.view(0))
+  restored.game.call(1, 0)
+  assert.equal(restored.game.phase, 'play')
+  assert.throws(() => restoreRoom({ ...snapshot, code: '../bad' }), /Invalid saved table/)
+})
+
+test('Postgres commits rooms and immutable completed games, and rejects stale revisions', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const pool = { query: (...args) => db.query(...args), connect: async () => ({ query: (...args) => db.query(...args), release() {} }) }
+  const store = new GameStore({}, pool)
+  await store.initialize()
+  const original = room()
+  original.players[0].userId = 'verified-user'
+  assert.equal(await store.exists(original.code), false)
+  await store.save(original)
+  assert.equal(await store.exists(original.code), true)
+  const stale = await store.load(original.code)
+  const restored = await store.load(original.code)
+  assert.deepEqual(restored.game.view(0), original.game.view(0))
+  restored.game.call(0, 0)
+  await store.save(restored)
+  await assert.rejects(store.save(stale), /Stale table revision/)
+  const finishedId = restored.gameId
+  restored.game.phase = 'over'
+  await store.save(restored)
+  restored.game = new Game(2)
+  restored.gameId = randomUUID()
+  await store.save(restored)
+  const archived = await db.query('SELECT game_id FROM bridge_game_archives')
+  assert.deepEqual(archived.rows.map((row) => row.game_id), [finishedId])
+  assert.equal((await store.listArchives('verified-user')).length, 1)
+  assert.equal((await store.loadArchive(finishedId, 'verified-user')).seat, 0)
+  assert.equal(await store.loadArchive(finishedId, 'another-user'), null)
+  assert.equal((await store.load(original.code)).gameId, restored.gameId)
+})
+
+test('daily attempts enforce one run per identity and server-timed bids', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const pool = { query: (...args) => db.query(...args), connect: async () => ({ query: (...args) => db.query(...args), release() {} }) }
+  const store = new GameStore({}, pool)
+  await store.initialize()
+  const day = '2026-12-25', player = 'verified-identity'
+  const [hands, concurrent] = await Promise.all([store.dailyDeals(day), new GameStore({}, pool).dailyDeals(day)])
+  assert.deepEqual(concurrent, hands)
+  assert.notDeepEqual(hands, dailyHands(day))
+  assert.deepEqual(await new GameStore({}, pool).dailyDeals(day), hands)
+  assert.equal((await store.dailyAttempt(player, day, 'Player')).state.bids.length, 0)
+  assert.equal((await store.startDailyHand(player, day, 1000)).value, 16000)
+  assert.equal((await store.startDailyHand(player, day, 2000)).value, 16000)
+  await assert.rejects(store.submitDaily(player, day, 0, hands[0].size + 1, 3000), /unavailable/)
+  assert.equal((await store.submitDaily(player, day, 0, 0, 3000)).value, 0)
+  await assert.rejects(store.submitDaily(player, day, 0, 0, 3000), /unavailable/)
+  assert.deepEqual((await store.dailyAttempt(player, day, 'Changed')).state.bids, [0])
+  for (let i = 1; i < hands.length; i++) {
+    await store.startDailyHand(player, day, i * 20000)
+    await store.submitDaily(player, day, i, 0, i * 20000 + (i === 1 ? 15000 : 100))
+  }
+  const attempt = await store.dailyAttempt(player, day, 'Player')
+  assert.equal(attempt.state.bids[1], null)
+  const score = scoreDaily(hands, attempt.state.bids, 8)
+  assert.equal(await store.finishDaily(player, day, score), true)
+  assert.equal(await store.finishDaily(player, day, { ...score, total: 99999 }), false)
+  const leaderboard = await store.dailyLeaderboard(day)
+  assert.equal(leaderboard.length, 1)
+  assert.equal(leaderboard[0].display_name, 'Player')
+  assert.equal(leaderboard[0].score, score.total)
+  assert.equal((await store.dailyAttempt(player, day, 'Player')).result.total, score.total)
+
+  const legacyDay = '2026-12-24'
+  await store.dailyAttempt(player, legacyDay, 'Player')
+  await store.updateDaily(player, legacyDay, (state) => state.bids.push(0))
+  assert.deepEqual(await store.dailyDeals(legacyDay), dailyHands(legacyDay))
+})

@@ -56,7 +56,7 @@ export function valueDemo(lead = 0) {
   <p>V1 and V2 use the same 12 measurements for each seat. In the scores-only comparison, inputs 7–11 (x[6] through x[10]) are all set to zero during training and prediction. It sees the projected score after this round and uses earlier public history. No future cards, opponent identities or CPU settings enter the network.</p>
   <ol>${names.map((name, i) => `<li><b>${name}</b><br>${steps[i]}<br><code>x[${i}] = ${xs[0][i]}</code></li>`).join('')}</ol>
   <p>For a score gap, divide by 6 × √rounds left, then limit the result to −4 through 4. Here 6 × √4 = 12. A ten-point lead generally matters more near the end, when opponents have fewer chances to catch up.</p>
-  <p>We add a few imagined observations to keep small samples from dominating. For example, a player who has hit one call in one round starts at (1 + 2) ÷ (1 + 4) = 60% for input 7. Input 9 uses the style calculation in Compare. With zero evidence, 0.05 + 0.9 ÷ (1 + exp(0)) = 0.5.</p>
+  <p>We add a few imagined observations to keep small samples from dominating. For example, a player who has hit one call in one round starts at (1 + 2) ÷ (1 + 4) = 60% for input 7. Input 9 uses the style calculation in Details. With zero evidence, 0.05 + 0.9 ÷ (1 + exp(0)) = 0.5.</p>
   </details></div>`
 }
 

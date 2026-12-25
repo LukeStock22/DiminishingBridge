@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { randomBytes, randomInt } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
 import { Worker } from 'node:worker_threads'
@@ -23,6 +23,72 @@ const mime = {
 const server = createServer(async (req, res) => {
   try {
     let path = req.url.split('?')[0]
+    if (path === '/api/daily') return await handleDaily(req, res)
+    if (path === '/api/session') {
+      const user = identity ? await identity.user(req) : null
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify({ user }))
+    }
+    if (path === '/api/config') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify({ identity: Boolean(identity), rankedDaily: Boolean(identity && store) }))
+    }
+    if (path === '/api/account/analytics') {
+      if (req.method !== 'GET') return res.writeHead(405).end()
+      const user = identity && await identity.user(req)
+      if (!user) return res.writeHead(401).end()
+      if (!accountAnalysis) return res.writeHead(503).end()
+      const summary = await accountAnalysis.summary(user.id)
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify(summary))
+    }
+    if (path === '/api/games' || /^\/api\/games\/[0-9a-f-]{36}$/.test(path)) {
+      if (req.method !== 'GET') return res.writeHead(405).end()
+      const user = identity && await identity.user(req)
+      if (!user) return res.writeHead(401).end()
+      if (!store) return res.writeHead(503).end()
+      res.setHeader('Content-Type', 'application/json')
+      res.setHeader('Cache-Control', 'no-store')
+      if (path === '/api/games') return res.end(JSON.stringify(await store.listArchives(user.id)))
+      const saved = await store.loadArchive(path.slice('/api/games/'.length), user.id)
+      if (!saved || saved.room.game?.phase !== 'over') return res.writeHead(404).end()
+      const { room, seat } = saved, game = room.game
+      return res.end(JSON.stringify({
+        code: room.code, open: room.open, seat, host: false, version: room.version,
+        players: room.players.map(({ name, level, avatar, analysis }) => ({ name, level, avatar, analysis, online: false })),
+        view: game.view(game.active.indexOf(seat)), scores: game.scores, results: game.results,
+        finalists: game.finalists, history: game.history, archive: true,
+      }))
+    }
+    if (path === '/identity-sdk.js' && identityBundle) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' })
+      return res.end(identityBundle)
+    }
+    if (path.startsWith('/api/auth/') && identity) {
+      const method = req.method || 'GET'
+      if (Number(req.headers['content-length'] || 0) > 65536) return res.writeHead(413).end()
+      let body
+      if (!['GET', 'HEAD'].includes(method)) {
+        const chunks = []
+        let size = 0
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > 65536) return res.writeHead(413).end()
+          chunks.push(chunk)
+        }
+        body = Buffer.concat(chunks)
+      }
+      const request = new Request(new URL(req.url, appOrigin), {
+        method, headers: req.headers,
+        ...(body ? { body } : {}),
+      })
+      const response = await identity.proxy(request, path.slice('/api/auth/'.length))
+      const headers = Object.fromEntries([...response.headers].filter(([key]) => key !== 'set-cookie'))
+      const cookies = response.headers.getSetCookie()
+      if (cookies.length) headers['set-cookie'] = cookies
+      res.writeHead(response.status, headers)
+      return res.end(Buffer.from(await response.arrayBuffer()))
+    }
     if (path === '/') path = '/index.html'
     if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|woff2)$/.test(path)) throw Error()
     const file = fonts[path] ? './node_modules/@fontsource-variable/' + fonts[path] : './public' + path
@@ -33,30 +99,86 @@ const server = createServer(async (req, res) => {
     })
     res.end(body)
   } catch {
-    res.writeHead(404).end()
+    if (!res.headersSent) res.writeHead(req.url.startsWith('/api/') ? 503 : 404)
+    res.end()
   }
 })
 
 const rooms = new Map()
+let identity, identityBundle
+const appOrigin = process.env.APP_ORIGIN
+if (process.env.NEON_AUTH_BASE_URL || process.env.NEON_AUTH_COOKIE_SECRET) {
+  try {
+    const { createIdentityService } = await import('./auth.js')
+    const { build } = await import('esbuild')
+    identity = createIdentityService({ baseUrl: process.env.NEON_AUTH_BASE_URL, secret: process.env.NEON_AUTH_COOKIE_SECRET, origin: appOrigin })
+    const bundle = await build({ entryPoints: ['./public/identity-entry.js'], bundle: true, write: false, platform: 'browser', format: 'esm', minify: true })
+    identityBundle = bundle.outputFiles[0].contents
+  } catch {
+    console.error('Could not initialize sign-in.')
+    process.exit(1)
+  }
+}
+let store
+let accountAnalysis
+if (process.env.DATABASE_URL) {
+  try {
+    const { GameStore } = await import('./storage.js')
+    store = new GameStore({ connectionString: process.env.DATABASE_URL, idleTimeoutMillis: 10000 })
+    await store.initialize()
+    const { AccountAnalysis } = await import('./account-analysis.js')
+    accountAnalysis = new AccountAnalysis(store)
+    await accountAnalysis.initialize()
+  } catch {
+    console.error('Could not initialize game storage.')
+    process.exit(1)
+  }
+}
+const { createDailyHandler } = await import('./daily-api.js')
+const handleDaily = createDailyHandler({ store, identity, origin: appOrigin })
+// All game mutations, including timer and worker replies, are ordered with saves.
+let actions = Promise.resolve()
+function enqueue(action) {
+  actions = actions.then(action).catch(() => {
+    console.error('Game processing failed.')
+  })
+}
+async function save(room) {
+  if (!store) return
+  try {
+    await store.save(room)
+  } catch {
+    // A failed or ambiguous write must not be acknowledged as a durable move.
+    console.error('Game storage is unavailable; stopping to protect saved games.')
+    process.exit(1)
+  }
+}
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const cpuNames = ['Atlas', 'Felix', 'Olive', 'Bruno', 'Pip', 'Luna', 'Jasper', 'Otis', 'Nora', 'Oscar']
 const levels = Object.keys(cpuProfiles)
 function startGame(room) {
   for (const p of room.players) p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
   room.game = new Game(room.players.length)
+  room.gameId = randomUUID()
+  room.gameOwners = room.players.map((p) => p.userId || null)
+  room.gameOwnerCutoffs = room.players.map(() => null)
 }
 const send = (ws, payload) => ws.send(JSON.stringify(payload))
-function createRoom(open) {
+async function createRoom(open) {
   let code
-  do {
-    code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
-  } while (rooms.has(code))
+  try {
+    do {
+      code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
+    } while (rooms.has(code) || (store && await store.exists(code)))
+  } catch {
+    throw Error('Saved tables are temporarily unavailable. Please try again.')
+  }
   const room = { code, open, players: [], updated: Date.now(), version: 0 }
   rooms.set(code, room)
   return room
 }
 
-function add(room, name, ws, level) {
+function add(room, name, ws, level, user) {
   if (room.game || room.players.length >= 10) throw Error('This table is full or in play.')
   const avatar = cpuNames.findIndex((_, i) => !room.players.some((p) => p.avatar === i))
   if (level)
@@ -71,6 +193,7 @@ function add(room, name, ws, level) {
     avatar,
     analysis: true,
     token: randomBytes(24).toString('hex'),
+    userId: user?.id,
   }
   room.players.push(player)
   return player
@@ -88,7 +211,7 @@ botWorker.on('message', ({ id, value, error }) => {
     const pending = job.room.pendingCalls?.get(job.seat)
     if (pending?.id !== id) return
   } else if (job.room.pendingPlay?.id !== id) return
-  const finish = () => {
+  const finish = () => enqueue(async () => {
     const { room, game, seat } = job
     if (job.calling) {
       if (room.pendingCalls?.get(seat)?.id !== id) return
@@ -110,8 +233,8 @@ botWorker.on('message', ({ id, value, error }) => {
     }
     if (job.calling) submitCall(room, seat, value)
     else game.play(seat, value)
-    update(room)
-  }
+    await update(room)
+  })
   const remaining = job.readyAt - Date.now()
   if (remaining > 0) setTimeout(finish, remaining)
   else finish()
@@ -141,11 +264,17 @@ function startHardSearch(room, seat, calling) {
   botWorker.postMessage({ id, view })
 }
 
-function update(room, cosmetic = false) {
+async function update(room, cosmetic = false) {
   const { players, game, code, open } = room
   if (room.bidReveal && room.bidReveal.endsAt <= Date.now()) room.bidReveal = null
   room.updated = Date.now()
   if (!cosmetic) room.version++
+  await save(room)
+  if (accountAnalysis && game?.phase === 'over' && room.gameId) {
+    for (const [seat, userId] of (room.gameOwners ?? []).entries()) {
+      if (userId) accountAnalysis.schedule(room.gameId, userId, seat)
+    }
+  }
   const roster = players.map(({ name, level, ws, avatar, analysis }) => ({
     name,
     level,
@@ -180,16 +309,17 @@ function update(room, cosmetic = false) {
   clearTimeout(room.timer)
   if (!game || !players.some((p) => p.ws)) return
   if (room.bidReveal) {
-    room.timer = setTimeout(() => update(room), Math.max(0, room.bidReveal.endsAt - Date.now()))
+    room.timer = setTimeout(() => enqueue(() => update(room)), Math.max(0, room.bidReveal.endsAt - Date.now()))
     return
   }
   const active = game.active.map((i) => players[i])
   const bots = active.map((p) => p.strategy)
   if (game.phase === 'trick') {
-    room.timer = setTimeout(() => {
+    room.timer = setTimeout(() => enqueue(async () => {
+      if (room.game !== game || game.phase !== 'trick') return
       game.collect()
-      update(room)
-    }, 1500)
+      await update(room)
+    }), 1500)
     return
   }
   const calling = game.phase === 'call'
@@ -203,13 +333,15 @@ function update(room, cosmetic = false) {
   if (seat === null || !bots[seat]) return
   if (!calling && bots[seat] === 'Hard') return startHardSearch(room, seat, false)
   room.timer = setTimeout(
-    () => {
+    () => enqueue(async () => {
+      if (room.game !== game || !players.some((p) => p.ws) ||
+          (calling ? game.phase !== 'call' || game.calls[seat] !== null : game.phase !== 'play' || game.turn !== seat)) return
       const view = game.view(seat)
       const value = botMove(view, bots)
       if (calling) submitCall(room, seat, value)
       else game.play(seat, value)
-      update(room)
-    },
+      await update(room)
+    }),
     calling ? 200 : 700,
   )
 }
@@ -224,11 +356,11 @@ function submitCall(room, seat, value) {
   room.bidReveal = { round: game.results.length + 1, duration, endsAt: Date.now() + duration }
 }
 
-function leave(room, player, ws) {
+async function leave(room, player, ws) {
   if (!player || player.ws !== ws) return
   player.ws = null
   if (room.host === player) room.host = room.players.find((p) => p.ws) || player
-  update(room)
+  await update(room)
 }
 
 const sockets = new WebSocketServer({ server, maxPayload: 2048 })
@@ -242,44 +374,63 @@ sockets.on('connection', (ws, request) => {
   if (origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.host))
     return ws.close()
   let room, player
-  ws.on('close', () => leave(room, player, ws))
-  ws.on('message', (bytes) => {
+  ws.on('close', () => enqueue(() => leave(room, player, ws)))
+  ws.on('message', (bytes) => enqueue(async () => {
     try {
       const { type, name, code, token, value, version, open } = JSON.parse(bytes)
+      const user = identity ? await identity.user(request).catch(() => undefined) : null
+      if (identity && user === undefined) return send(ws, { error: 'Sign-in is temporarily unavailable. Please reconnect.' })
       if (['create', 'join', 'practice', 'resume'].includes(type)) {
-        const next = ['join', 'resume'].includes(type)
-          ? rooms.get(code)
-          : createRoom(type === 'practice' || open === true)
+        let next
+        if (['join', 'resume'].includes(type)) {
+          next = rooms.get(code)
+          if (!next && store && typeof code === 'string' && /^[A-Z2-9]{6}$/.test(code)) {
+            try {
+              next = await store.load(code)
+            } catch {
+              return send(ws, { error: 'Saved tables are temporarily unavailable. Please try again.' })
+            }
+            if (next) rooms.set(code, next)
+          }
+        } else next = await createRoom(type === 'practice' || open === true)
         if (!next)
           return send(ws, { error: 'Table not found. Check the room code.', expired: type === 'resume' })
         if (next === room) throw Error('You are already at this table.')
         let member
         if (type === 'resume') {
-          member = next.players.find((p) => p.token === token && !p.level)
+          member = next.players.find((p) => !p.level && (p.userId ? user?.id === p.userId : p.token === token))
           if (!member) return send(ws, { error: 'Your seat is no longer available.', expired: true })
+          if (!member.userId && user) {
+            if (next.players.some((p) => p !== member && p.userId === user.id && !p.level))
+              throw Error('Your account already has a seat at this table.')
+            member.userId = user.id
+            if (next.game && next.gameOwners) next.gameOwners[next.players.indexOf(member)] = user.id
+          }
           if (member.ws && member.ws !== ws) member.ws.close(4001)
           member.ws = ws
         } else {
-          member = add(next, name, ws)
+          if (user && next.players.some((p) => p.userId === user.id && !p.level)) throw Error('Your account already has a seat at this table.')
+          member = add(next, name, ws, undefined, user)
           if (type === 'practice') {
             for (const level of ['Medium', 'Hard', 'Easy']) add(next, null, null, level)
             startGame(next)
           }
         }
-        if (room && room !== next) leave(room, player, ws)
+        if (room && room !== next) await leave(room, player, ws)
         room = next
         player = member
         if (!room.host?.ws) room.host = player
-        return update(room)
+        return await update(room)
       }
       if (!room || player.ws !== ws) throw Error('Join a table first.')
+      if (player.userId && player.userId !== user?.id) throw Error('Please sign in again to continue.')
       const { players, game } = room
       if (type === 'avatar' && Number.isInteger(value) && value >= 0 && value < cpuNames.length) {
         const other = players.find((p) => p.avatar === value)
         if (other && !other.level && other !== player) throw Error('Another player uses this icon.')
         if (other) other.avatar = player.avatar
         player.avatar = value
-        return update(room, true)
+        return await update(room, true)
       }
       const index = players.indexOf(player)
       const me = game?.active.indexOf(index)
@@ -316,8 +467,10 @@ sockets.on('connection', (ws, request) => {
       ) {
         const [removed] = players.splice(value, 1)
         removed.ws?.close(4002)
-      } else if (type === 'replace' && Number.isInteger(value) && players[value] && !players[value].ws) {
+      } else if (type === 'replace' && Number.isInteger(value) && players[value] && !players[value].ws && !players[value].level) {
+        if (game && room.gameOwnerCutoffs) room.gameOwnerCutoffs[value] = game.history.length
         players[value].level = players[value].strategy = 'Medium'
+        delete players[value].userId
       } else if (type === 'start' && !game && players.every((p) => p.level || p.ws)) {
         startGame(room)
       } else if (type === 'next' && game?.phase === 'round') {
@@ -327,13 +480,13 @@ sockets.on('connection', (ws, request) => {
       } else {
         throw Error('That action is unavailable.')
       }
-      update(room)
+      await update(room)
     } catch (err) {
       send(ws, {
         error: err instanceof TypeError || err instanceof SyntaxError ? 'Invalid action.' : err.message,
       })
     }
-  })
+  }))
 })
 
 // Clear stale seats even if a sleeping client never sends a close frame.

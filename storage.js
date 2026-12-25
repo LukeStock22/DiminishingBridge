@@ -1,0 +1,217 @@
+import { gzipSync, gunzipSync } from 'node:zlib'
+import { Pool } from 'pg'
+import { Game } from './game.js'
+import { dailyHands } from './public/daily.js'
+import { beginDailyHand, submitDailyBid, rankedHands } from './daily-authority.js'
+
+// Sockets, workers, timers and pending searches are rebuilt after a restart.
+export function roomSnapshot(room) {
+  return {
+    format: 1,
+    code: room.code,
+    open: room.open,
+    players: room.players.map(({ name, level, avatar, analysis, token, strategy, userId }) =>
+      ({ name, level, avatar, analysis, token, strategy, userId })),
+    host: room.players.indexOf(room.host),
+    version: room.version,
+    updated: room.updated,
+    gameId: room.gameId ?? null,
+    gameOwners: room.gameOwners ?? null,
+    gameOwnerCutoffs: room.gameOwnerCutoffs ?? null,
+    game: room.game ? JSON.parse(JSON.stringify(room.game)) : null,
+    bidReveal: room.bidReveal ?? null,
+  }
+}
+
+export function restoreRoom(snapshot) {
+  if (snapshot?.format !== 1 || !/^[A-Z2-9]{6}$/.test(snapshot.code) ||
+      !Array.isArray(snapshot.players) || snapshot.players.length > 10 ||
+      !Number.isInteger(snapshot.host) || snapshot.host < -1 || snapshot.host >= snapshot.players.length)
+    throw Error('Invalid saved table.')
+  const players = snapshot.players.map((player) => ({ ...player, ws: null }))
+  return {
+    code: snapshot.code, open: snapshot.open, players, host: players[snapshot.host],
+    version: snapshot.version, updated: snapshot.updated, gameId: snapshot.gameId, gameOwners: snapshot.gameOwners,
+    gameOwnerCutoffs: snapshot.gameOwnerCutoffs,
+    game: snapshot.game ? Game.restore(snapshot.game) : null,
+    bidReveal: snapshot.bidReveal && snapshot.bidReveal.endsAt > Date.now() ? snapshot.bidReveal : null,
+  }
+}
+
+export class GameStore {
+  constructor(options, pool) {
+    this.pool = pool ?? new Pool(options)
+  }
+
+  async initialize() {
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_rooms (
+      code text PRIMARY KEY, revision bigint NOT NULL, snapshot bytea NOT NULL,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`)
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_archives (
+      game_id uuid PRIMARY KEY, room_code text NOT NULL, snapshot bytea NOT NULL,
+      finished_at timestamptz NOT NULL DEFAULT now()
+    )`)
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_players (
+      game_id uuid NOT NULL REFERENCES bridge_game_archives(game_id), player_id text NOT NULL,
+      seat integer NOT NULL, PRIMARY KEY (game_id, player_id)
+    )`)
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_attempts (
+      player_id text NOT NULL, day text NOT NULL, display_name text NOT NULL,
+      state jsonb NOT NULL, result jsonb, score double precision,
+      completed_at timestamptz, PRIMARY KEY (player_id, day)
+    )`)
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_deals (
+      day text PRIMARY KEY, hands jsonb NOT NULL
+    )`)
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_analysis (
+      day text PRIMARY KEY, analysis bytea NOT NULL
+    )`)
+  }
+
+  async dailyDeals(day) {
+    if (this.deals?.day === day) return this.deals.hands
+    const saved = await this.pool.query('SELECT hands FROM bridge_daily_deals WHERE day = $1', [day])
+    let hands = saved.rows[0]?.hands
+    if (!hands) {
+      // Preserve an in-progress challenge from a deployment using date-seeded deals.
+      const legacy = await this.pool.query(`SELECT EXISTS (
+        SELECT 1 FROM bridge_daily_analysis WHERE day = $1
+        UNION ALL SELECT 1 FROM bridge_daily_attempts WHERE day = $1
+          AND (state->>'deadline' <> '0' OR jsonb_array_length(state->'bids') > 0)
+      ) AS started`, [day])
+      const candidate = legacy.rows[0].started ? dailyHands(day) : rankedHands()
+      const winner = await this.pool.query(`INSERT INTO bridge_daily_deals (day, hands) VALUES ($1, $2)
+        ON CONFLICT (day) DO UPDATE SET hands = bridge_daily_deals.hands RETURNING hands`,
+      [day, JSON.stringify(candidate)])
+      hands = winner.rows[0].hands
+    }
+    this.deals = { day, hands }
+    return hands
+  }
+
+  async loadDailyAnalysis(day) {
+    const result = await this.pool.query('SELECT analysis FROM bridge_daily_analysis WHERE day = $1', [day])
+    return result.rowCount ? JSON.parse(gunzipSync(result.rows[0].analysis)) : null
+  }
+
+  async saveDailyAnalysis(day, analysis) {
+    const result = await this.pool.query(`INSERT INTO bridge_daily_analysis (day, analysis) VALUES ($1, $2)
+      ON CONFLICT (day) DO UPDATE SET analysis = bridge_daily_analysis.analysis RETURNING analysis`,
+    [day, gzipSync(JSON.stringify(analysis))])
+    return JSON.parse(gunzipSync(result.rows[0].analysis))
+  }
+
+  async exists(code) {
+    const result = await this.pool.query('SELECT 1 FROM bridge_rooms WHERE code = $1', [code])
+    return result.rowCount > 0
+  }
+
+  async load(code) {
+    const result = await this.pool.query('SELECT snapshot, revision FROM bridge_rooms WHERE code = $1', [code])
+    if (!result.rowCount) return null
+    const room = restoreRoom(JSON.parse(gunzipSync(result.rows[0].snapshot)))
+    room.persistenceRevision = Number(result.rows[0].revision)
+    return room
+  }
+
+  async save(room) {
+    const snapshot = roomSnapshot(room)
+    const bytes = gzipSync(JSON.stringify(snapshot))
+    const revision = (room.persistenceRevision ?? 0) + 1
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const written = await client.query(`INSERT INTO bridge_rooms (code, revision, snapshot)
+        VALUES ($1, $2, $3) ON CONFLICT (code) DO UPDATE SET
+        revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, updated_at = now()
+        WHERE bridge_rooms.revision < EXCLUDED.revision`, [room.code, revision, bytes])
+      if (!written.rowCount) throw Error('Stale table revision.')
+      if (room.game?.phase === 'over' && room.gameId) {
+        await client.query(`INSERT INTO bridge_game_archives (game_id, room_code, snapshot)
+          VALUES ($1, $2, $3) ON CONFLICT (game_id) DO NOTHING`, [room.gameId, room.code, bytes])
+        for (const [seat, userId] of (room.gameOwners ?? room.players.map((p) => p.userId)).entries()) {
+          if (userId)
+            await client.query(`INSERT INTO bridge_game_players (game_id, player_id, seat)
+              VALUES ($1, $2, $3) ON CONFLICT (game_id, player_id) DO NOTHING`, [room.gameId, userId, seat])
+        }
+      }
+      await client.query('COMMIT')
+      room.persistenceRevision = revision
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {})
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async dailyAttempt(player, day, name) {
+    const state = { day, bids: [], deadline: 0 }
+    await this.pool.query(`INSERT INTO bridge_daily_attempts (player_id, day, display_name, state)
+      VALUES ($1, $2, $3, $4) ON CONFLICT (player_id, day) DO NOTHING`, [player, day, name, state])
+    const result = await this.pool.query('SELECT state, result FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2', [player, day])
+    return result.rows[0]
+  }
+
+  async listArchives(player) {
+    const result = await this.pool.query(`SELECT a.game_id, a.room_code, a.finished_at, p.seat
+      FROM bridge_game_archives a JOIN bridge_game_players p ON p.game_id = a.game_id
+      WHERE p.player_id = $1 ORDER BY a.finished_at DESC LIMIT 100`, [player])
+    return result.rows
+  }
+
+  async loadArchive(gameId, player) {
+    const result = await this.pool.query(`SELECT a.snapshot, p.seat FROM bridge_game_archives a
+      JOIN bridge_game_players p ON p.game_id = a.game_id
+      WHERE a.game_id = $1 AND p.player_id = $2`, [gameId, player])
+    if (!result.rowCount) return null
+    return { room: restoreRoom(JSON.parse(gunzipSync(result.rows[0].snapshot))), seat: result.rows[0].seat }
+  }
+
+  async updateDaily(player, day, action) {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const result = await client.query('SELECT state FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2 FOR UPDATE', [player, day])
+      if (!result.rowCount) throw Error('Daily challenge not found.')
+      const state = result.rows[0].state
+      const value = action(state)
+      await client.query('UPDATE bridge_daily_attempts SET state = $3 WHERE player_id = $1 AND day = $2', [player, day, state])
+      await client.query('COMMIT')
+      return { state, value }
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {})
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async startDailyHand(player, day, now = Date.now()) {
+    await this.dailyDeals(day)
+    return this.updateDaily(player, day, (state) => beginDailyHand(state, now))
+  }
+
+  async submitDaily(player, day, index, bid, now = Date.now()) {
+    const hands = await this.dailyDeals(day)
+    return this.updateDaily(player, day, (state) => submitDailyBid(state, index, bid, now, hands))
+  }
+
+  async finishDaily(player, day, result) {
+    const updated = await this.pool.query(`UPDATE bridge_daily_attempts SET result = $3, score = $4, completed_at = now()
+      WHERE player_id = $1 AND day = $2 AND result IS NULL AND jsonb_array_length(state->'bids') = 7`,
+    [player, day, result, result.total])
+    return updated.rowCount > 0
+  }
+
+  async dailyLeaderboard(day) {
+    const result = await this.pool.query(`SELECT display_name, score, completed_at FROM bridge_daily_attempts
+      WHERE day = $1 AND result IS NOT NULL ORDER BY score DESC, completed_at ASC LIMIT 100`, [day])
+    return result.rows
+  }
+
+  async close() {
+    await this.pool.end()
+  }
+}

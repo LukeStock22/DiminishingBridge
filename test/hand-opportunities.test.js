@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { matchesOpportunityBid, opportunityColor, opportunityHands, opportunitySummary, syncOpportunities } from '../public/hand-opportunities.js'
+import { matchesOpportunityBid, opportunityColor, opportunityHands, opportunityOrder, opportunitySummary, syncOpportunities } from '../public/hand-opportunities.js'
 import { analyzeOpportunity } from '../public/hand-opportunities-worker.js'
 
 const before = (round, active, me, hand) => ({
@@ -33,6 +33,18 @@ test('summaries use only fully analyzed regular rounds and exclude playoffs', ()
   assert.equal(opportunitySummary(items, results), null)
   results.set(1, { exact: 0.9, points: 10 })
   assert.deepEqual(opportunitySummary(items, results), { rounds: 2, exact: 0.8, points: 18, averagePoints: 9 })
+})
+
+test('opportunities sort by the chosen completed regular-round metric', () => {
+  const players = [[{ index: 0 }, { index: 1 }], [{ index: 2 }], [{ index: 3 }], [{ index: 4 }]]
+  const results = new Map([
+    [0, { exact: 0.8, points: 5 }], [1, { exact: 0.8, points: 5 }],
+    [2, { exact: 0.9, points: 6 }], [3, { exact: 0.8, points: 11 }],
+  ])
+  assert.deepEqual(opportunityOrder(players, results, 'exact'), [1, 0, 2, 3])
+  assert.deepEqual(opportunityOrder(players, results, 'points'), [2, 0, 1, 3])
+  results.set(4, { exact: 0.95, points: 12 })
+  assert.deepEqual(opportunityOrder(players, results, 'exact'), [3, 1, 0, 2])
 })
 
 test('the hand estimate is independent of hidden cards, recorded calls and actual choice', () => {

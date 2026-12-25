@@ -6,6 +6,17 @@ import { deal, leader, legal, points, winner } from './public/rules.js'
 const random = () => randomInt(2 ** 32) / 2 ** 32
 
 export class Game {
+  static restore(state, rng = random) {
+    if (!state || typeof state !== 'object' || !Array.isArray(state.active) ||
+        !Array.isArray(state.hands) || !Array.isArray(state.history) ||
+        !Array.isArray(state.results) || !Array.isArray(state.scores) ||
+        !['call', 'play', 'trick', 'round', 'over'].includes(state.phase))
+      throw Error('Invalid saved game.')
+    const game = Object.create(Game.prototype)
+    Object.assign(game, state, { random: rng })
+    return game
+  }
+
   constructor(count, rng = random) {
     this.random = rng
     if (!Number.isInteger(count) || count < 2 || count > 10) throw Error('Choose 2–10 players.')

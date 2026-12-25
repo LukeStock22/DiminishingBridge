@@ -156,7 +156,7 @@ export function coachPanel(context, onUpdate) {
         : '<div class="recommend">Expected points<b>' + selected.score.toFixed(1) + '</b></div>'
     }
     ${!review && phase === 'play' && me === view.turn ? '<div class="tag-key"><b>W</b> Guaranteed win · <b>L</b> Guaranteed loss this trick<br>Best ↑ / Worst ↓ · Estimated game win chance</div>' : ''}
-    <button class="detail" data-do="details">${prediction.leaves && view.size === 1 ? 'Final trick' : trials.toLocaleString() + ' simulations' + (done ? '' : '…')} · Compare ${icon('right')}</button>`
+    <button class="detail" data-do="details">${prediction.leaves && view.size === 1 ? 'Final trick' : trials.toLocaleString() + ' simulations' + (done ? '' : '…')} · Details ${icon('right')}</button>`
   )
 }
 

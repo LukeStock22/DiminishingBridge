@@ -67,7 +67,7 @@ const pages = [
     <p>Monte Carlo means estimating an average by sampling. For each deal, try every legal choice using the same rival bids, future scores and starting random seed. A higher call can change who leads. Each simulated player sees its own hand and the public position. Choices can lead to different subsequent decisions.</p>
     <p>For the current round, a simulated seat draws a formula or neural policy from its observed style. In later rounds each new deal gets one common policy for all seats, chosen evenly between the two. Two-seat card play uses the formula. Later scores can be reused across choices because every round is freshly shuffled. Equal future skill can understate an advantage over weaker players.</p>
     <h4>Does the total bid matter?</h4>
-    <p>Yes, indirectly. With 11 calls for 12 tricks, at least one player must win more than called. With 13 calls someone must fall short. When totals match, everyone can still miss. The engine plays out individual targets and shared trick winners. The live Generation 6 policy infers this indirectly. An experimental 44-input version also sees explicit excess demand, rivals on target and remaining trump control. The Compare panel displays the imbalance after calls are public.</p>
+    <p>Yes, indirectly. With 11 calls for 12 tricks, at least one player must win more than called. With 13 calls someone must fall short. When totals match, everyone can still miss. The engine plays out individual targets and shared trick winners. The live Generation 6 policy infers this indirectly. An experimental 44-input version also sees explicit excess demand, rivals on target and remaining trump control. The Details panel displays the imbalance after calls are public.</p>
     <p>Need zero more? Try to duck. Need every remaining trick? Try to win them all. Already over or unable to reach the target? Seek extra points. These are tendencies. The formula also considers higher cards already seen, holding a long suit, shedding a singleton, likely trump threats and other players’ targets.</p>
     <h4>How many trials?</h4>
     <p>Live analysis publishes at 48 trials per choice, then doubles with increments capped at 25,000 until 100,000. Refine continues to 500,000. Waiting for another player caps at 2,048. A solved last trick needs only one evaluation. A position change clears the search. The shared scores for up to 100,000 future deals are cached by table and hand size.</p>
@@ -131,7 +131,7 @@ const pages = [
     <p>At each turn pick the continuation maximizing that player’s round points, then minimizing the strongest rival’s cumulative score. Remaining ties use ascending card ID. <b>Projected play</b> illustrates that assumption. A <b>forced round result</b> means all legal replies agree. The min–max trick range includes hostile play. A separate proof asks whether some strategy can make the call against every reply. Later rounds still require simulation.</p>`,
   ],
   [
-    'Compare',
+    'Details',
     () => `
     <h3>Reading the comparison</h3>
     <p>Open <b>Choices</b> to compare actions, <b>Players</b> for opponents’ goals and odds, <b>Cards</b> for suit information, or <b>Method</b> for assumptions and sampling error. The selected choice follows you between sections.</p>
