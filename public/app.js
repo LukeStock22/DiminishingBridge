@@ -4,7 +4,7 @@ import { bidReveal } from './bid-reveal.js'
 import { standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
 import { openGuide } from './guide.js'
-import { tableMotion } from './motion.js'
+import { motionLeft, playMotion, queueMotion } from './motion.js'
 import {
   completedTrick,
   navigation,
@@ -200,7 +200,7 @@ function connect() {
       modal.close()
     }
     if (next.view && $('#access')) modal.close()
-    const animate = review < 0 ? tableMotion(data?.view, next.view, root) : null
+    if (review < 0) queueMotion(data?.view, next.view, root)
     data = next
     syncOpportunities(data)
     preview = undefined
@@ -213,12 +213,11 @@ function connect() {
       localStorage.setItem(recentRoomInfoKey, JSON.stringify({ code: data.code, token: data.token, players: data.players.length,
         round: data.view?.round ?? null, rounds: data.view?.rounds ?? null, phase: data.view?.phase ?? 'lobby' }))
     }
-    history.replaceState(null, '', '?room=' + data.code)
+    if (getCode() !== data.code) history.replaceState(null, '', '?room=' + data.code)
     const show = () => {
       leavingHome = false
       document.body.classList.remove('at-home')
       render()
-      animate?.()
     }
     // A newer update can arrive before the transition draws. It uses the latest data.
     if (leavingHome) return
@@ -360,7 +359,7 @@ function seats() {
   return players.join('')
 }
 function cardImage(c) {
-  return `<img class="card" src="${file(c)}" alt="${label(c)}" draggable="false">`
+  return `<img class="card" src="${file(c)}" alt="${label(c)}" draggable="false" decoding="sync">`
 }
 function hand() {
   const cards = rankOrder(tableView.hand)
@@ -418,7 +417,7 @@ function center() {
   return `<div class="plays">
     <div class="tricklabel">Trick ${view.played.length / view.active.length + 1} of ${size}</div>
     <div class="pile" style="--count:${trick.length};--columns:${trick.length > 5 ? Math.ceil(trick.length / 2) : Math.max(1, trick.length)}">
-      ${trick.map(({ seat, card }) => `<div class="played ${seat === winner(trick).seat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`).join('') || icon('spade')}
+      ${trick.map(({ seat, card }) => `<div data-seat="${seat}" data-card="${card}" class="played ${seat === winner(trick).seat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`).join('') || icon('spade')}
     </div><h2 aria-live="polite">${status}</h2>
     ${isTurn() ? `<small>You’ve won ${won[me]} of ${calls[me]} called</small>` : ''}
   </div>`
@@ -496,7 +495,7 @@ function refreshCoach() {
     },
     refreshCoach,
   )
-  markCards($('.hand'))
+  markCards($('.hand'), motionLeft())
   const details = $('#comparison')
   if (modal.open && details) {
     const html = comparison(
@@ -547,7 +546,7 @@ function render() {
   const practice = data.players.filter((p) => !p.level).length === 1
   root.innerHTML = `<div class="layout"><div class="game">
     ${nav ? reviewTools(nav) : tableInfo()}
-    <section class="stage ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''}">
+    <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''}">
       <div class="felt"></div>
       ${finished ? results() : seats() + center() + hand()}
       ${!nav && data.bidReveal && view.phase === 'play' ? bidReveal(view, data.players, data.seat, escape, data.bidReveal) : ''}
@@ -573,6 +572,7 @@ function render() {
   }
   renderReview(data, nav, escape)
   refreshCoach()
+  if (!nav) playMotion(root)
 }
 
 function accessPanel() {

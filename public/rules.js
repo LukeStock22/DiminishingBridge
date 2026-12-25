@@ -3,7 +3,8 @@ export const suit = (card) => Math.floor(card / 13)
 export const rank = (card) => (card % 13) + 2
 export const face = (card) => (rank(card) <= 10 ? String(rank(card)) : 'JQKA'[rank(card) - 11])
 export const label = (card) => face(card) + '♦♣♥♠'[suit(card)]
-export const file = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + '.svg'
+// Court drawings are large, so the page uses images made from their SVG files.
+export const file = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + (/[JQK]/.test(face(card)) ? '.webp' : '.svg')
 export const points = (call, won) => won + (call === won ? 10 : 0)
 
 export function shuffle(cards, random = Math.random) {

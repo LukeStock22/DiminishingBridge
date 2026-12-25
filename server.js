@@ -18,6 +18,7 @@ const mime = {
   css: 'text/css',
   svg: 'image/svg+xml',
   png: 'image/png',
+  webp: 'image/webp',
   woff2: 'font/woff2',
 }
 const server = createServer(async (req, res) => {
@@ -99,12 +100,12 @@ const server = createServer(async (req, res) => {
       return res.end(Buffer.from(await response.arrayBuffer()))
     }
     if (path === '/') path = '/index.html'
-    if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|woff2)$/.test(path)) throw Error()
+    if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|webp|woff2)$/.test(path)) throw Error()
     const file = fonts[path] ? './node_modules/@fontsource-variable/' + fonts[path] : './public' + path
     const body = await readFile(new URL(file, import.meta.url))
     res.writeHead(200, {
       'Content-Type': mime[path.split('.').pop()],
-      'Cache-Control': /\.(svg|png|woff2)$/.test(path) ? 'public, max-age=86400' : 'no-store',
+      'Cache-Control': /\.(svg|png|webp|woff2)$/.test(path) ? 'public, max-age=86400' : 'no-store',
     })
     res.end(body)
   } catch {

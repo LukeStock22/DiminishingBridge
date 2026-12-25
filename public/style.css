@@ -423,6 +423,15 @@ nav .gold {
 .reviewtools .plain {
   margin-left: auto;
 }
+body:has(.stage) {
+  background:
+    radial-gradient(ellipse 60% 74% at 36% 52%, #1a5341 0%, #113a30 38%, transparent 74%) fixed,
+    #0a1213;
+}
+body:has(.stage) header {
+  background: transparent;
+  border-color: transparent;
+}
 .stage {
   position: relative;
   isolation: isolate;
@@ -432,7 +441,6 @@ nav .gold {
   container-type: inline-size;
 }
 .felt,
-.felt:before,
 .felt:after {
   position: absolute;
   inset: 0;
@@ -441,32 +449,24 @@ nav .gold {
 }
 .felt {
   z-index: -1;
-  background: linear-gradient(#3b4742, #172421 15%, #27352e 80%, #43504a);
-  border: 1px solid #637064;
+  border: 15px solid #7d5430;
+  background: radial-gradient(ellipse at 50% 34%, #2f9068, #1b6549 46%, #0f4333 88%);
   box-shadow:
-    0 12px 0 -1px #101916,
-    0 13px 1px #2d3935,
-    0 23px 35px #0007,
-    inset 0 0 0 3px #ffffff09,
-    inset 0 0 0 6px #070f12b0;
-}
-.felt:before {
-  content: '';
-  inset: 12px;
-  background: radial-gradient(ellipse, #156147 0%, #11523e 54%, #083328 95%);
-  box-shadow:
-    inset 0 4px 28px #001a14c7,
-    inset 0 0 0 3px #09261f,
-    0 0 0 1px #080d0b,
-    0 0 0 2px #d7b7787d;
+    inset 0 0 0 2px #d9ac6a99,
+    inset 0 14px 50px #0007,
+    0 0 0 1px #a97a48,
+    0 11px 0 #4a2f1b,
+    0 18px 0 #1c120b,
+    0 40px 60px 6px #0009;
 }
 .felt:after {
   content: '';
-  inset: 29px;
-  background: url(/felt.svg);
-  mix-blend-mode: soft-light;
-  border: 2px solid #ffdc8c;
-  box-shadow: 0 0 0 4px #112c2555;
+  inset: 20px;
+  border: 1.5px solid #f3cb8433;
+}
+.my-turn .felt:after {
+  border-color: #f3cb84b0;
+  box-shadow: 0 0 26px #f3cb8430, inset 0 0 26px #f3cb8420;
 }
 .seat,
 .call,
@@ -498,9 +498,9 @@ nav .gold {
 }
 .badge {
   position: relative;
-  background: linear-gradient(110deg, #182927, #10201f);
+  background: #0b1817e0;
   border-radius: 36px;
-  border: 1px solid #819b8a70;
+  border: 1.5px solid #ffffff1f;
   box-shadow: 0 5px 13px #00191360;
   padding: 5px 17px 5px 5px;
   gap: 10px;
@@ -554,7 +554,7 @@ nav .gold {
 .active .badge {
   border-color: var(--gold);
   box-shadow:
-    0 0 0 3px #f5c47730,
+    0 0 22px #f3cb8466,
     0 4px 14px #07161469;
 }
 .call,
@@ -747,7 +747,20 @@ nav .gold {
   width: 64px;
   height: 64px;
 }
+.turning {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 5/7;
+  border-radius: 5.1%;
+  pointer-events: none;
+}
+.dealing {
+  pointer-events: none;
+}
 .played {
+  position: relative;
   width: min(10cqw, 100px, calc(100% / var(--count) - 6px));
 }
 .played small,
@@ -758,8 +771,8 @@ nav .gold {
 }
 .winning .card {
   box-shadow:
-    0 0 0 2px var(--gold),
-    0 0 20px #f0c47639;
+    0 0 0 3px var(--gold),
+    0 0 26px #f3cb8488;
 }
 .winning small {
   color: var(--gold);
@@ -790,6 +803,9 @@ nav .gold {
   flex-direction: column;
   align-items: center;
   overflow: visible;
+}
+.round-results h2 {
+  margin-bottom: 16px;
 }
 .round-results .results-table {
   width: 100%;
@@ -1297,15 +1313,21 @@ input[type='checkbox'] {
     min-height: clamp(510px, 63dvh, 630px);
   }
   .felt,
-  .felt:before,
   .felt:after {
     border-radius: 36% / 22%;
   }
-  .felt:before {
-    inset: 6px;
+  .felt {
+    border-width: 9px;
+    box-shadow:
+      inset 0 0 0 1.5px #d9ac6a99,
+      inset 0 10px 36px #0006,
+      0 0 0 1px #a97a48,
+      0 6px 0 #4a2f1b,
+      0 10px 0 #1c120b,
+      0 22px 34px #0008;
   }
   .felt:after {
-    inset: 15px;
+    inset: 9px;
   }
   .seat,
   .many .seat {
@@ -2176,27 +2198,6 @@ dialog .timing-note {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dealt {
-    animation: deal-in 0.36s var(--delay) backwards;
-  }
-  .land {
-    animation: card-in 0.32s cubic-bezier(0.2, 0.7, 0.25, 1) both;
-  }
-  .collect {
-    animation: gather 0.31s 1.12s ease-in forwards;
-  }
-  .collect.land {
-    animation:
-      card-in 0.32s ease-out backwards,
-      gather 0.31s 1.12s ease-in forwards;
-  }
-  .collect.winning img {
-    animation: winner-glow 0.64s 0.34s ease;
-  }
-  .revealed td:nth-child(2),
-  .scored {
-    animation: reveal 0.4s ease-out;
-  }
   dialog[open] {
     animation: reveal 0.16s ease-out;
   }
@@ -2206,24 +2207,6 @@ dialog .timing-note {
       translate: 0 -55px;
       scale: 0.74;
       rotate: -8deg;
-    }
-  }
-  @keyframes card-in {
-    from {
-      opacity: 0.4;
-      transform: translate(var(--from-x), var(--from-y)) rotate(-12deg) scale(0.74);
-    }
-  }
-  @keyframes gather {
-    to {
-      transform: translate(var(--to-x), var(--to-y)) rotate(7deg) scale(0.35);
-      opacity: 0;
-    }
-  }
-  @keyframes winner-glow {
-    50% {
-      scale: 1.065;
-      box-shadow: 0 0 26px #ffdc85bb;
     }
   }
   @keyframes reveal {

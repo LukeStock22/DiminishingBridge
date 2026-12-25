@@ -37,19 +37,28 @@ worker.onmessage = ({ data }) => {
 }
 
 let tagView, tagScope, outcomes
-export function markCards(hand) {
+// The win and loss marks can take a while to work out, so they wait for moving cards.
+export function markCards(hand, wait = 0) {
   if (!hand) return
   const { view, review } = state
   const active = enabled && !review && view.turn === view.me && view.phase === 'play'
   if (active && (tagView !== view || tagScope !== open)) {
     tagView = view
     tagScope = open
-    outcomes = trickOutcomes(view, open)
+    outcomes = null
+    const find = () => {
+      if (tagView !== view) return
+      outcomes = trickOutcomes(view, tagScope)
+      const latest = document.querySelector('.hand')
+      if (wait && state.view === view) markCards(latest)
+    }
+    if (wait) setTimeout(find, wait)
+    else find()
   }
   const ranks = playRanks(active ? (prediction?.rows ?? []) : [])
   for (const button of hand.querySelectorAll('.held:enabled')) {
     const card = Number(button.dataset.id)
-    const result = active && outcomes.get(card)
+    const result = active && outcomes?.get(card)
     const rank = ranks.get(card)
     const detail = [
       result && 'Guaranteed ' + result + ' this trick',
