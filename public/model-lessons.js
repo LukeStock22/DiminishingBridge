@@ -1,3 +1,5 @@
+import second from './value-v2.js'
+import blind from './value-v2-blind.js'
 import valueModel from './value-weights.js'
 import { features, names, predict } from './game-value.js'
 import { emptyProfile } from './opponents.js'
@@ -23,6 +25,11 @@ export function valueExample(lead = 0) {
 
 export function valueDemo(lead = 0) {
   const { scores, xs, probabilities } = valueExample(lead)
+  const updated = predict(xs, second.weights)
+  const noHistory = predict(
+    xs.map((x) => x.slice().fill(0, 6, 11)),
+    blind.weights,
+  )
   const average = scores.reduce((a, b) => a + b) / 4
   const steps = [
     'A fixed 1 lets the network learn a starting value.',
@@ -42,9 +49,11 @@ export function valueDemo(lead = 0) {
   <div class="lab-tabs">${[-10, 0, 10].map((d) => `<button data-gap="${d}" aria-pressed="${lead === d}">${d === 0 ? 'Level' : d < 0 ? '10 behind' : '10 ahead'}</button>`).join('')}</div>
   <p>Four rounds left · Only your score changes</p>
   <div aria-live="polite">${players.map((name, i) => `<div class="value-row"><span>${name} · ${scores[i]}</span><span><i style="width:${pct(probabilities[i])}"></i></span><b>${pct(probabilities[i])}</b></div>`).join('')}</div>
-  <p>These estimates come from the experimental network. All seats have the same example history. Rounded percentages may differ from 100% by a tenth.</p>
+  <p>The bars use the first experimental model. All seats have identical histories. For your seat, changing the training data gives these estimates.</p>
+  <div class="lesson-example" aria-live="polite"><b>V1<br>${pct(probabilities[0])}</b><b>V2<br>${pct(updated[0])}</b><b>V2 scores only<br>${pct(noHistory[0])}</b></div>
+  <p>V2 trained on a wider mix of tables. The scores-only version also knows the table size and rounds remaining. It ignores playing habits.</p>
   <details><summary>Inspect all 12 inputs for your seat</summary>
-  <p>The model gets the same 12 measurements for each seat. It sees the projected score after this round and uses earlier public history. No future cards, opponent identities or CPU settings enter the network.</p>
+  <p>V1 and V2 use the same 12 measurements for each seat. In the scores-only comparison, inputs 7–11 (x[6] through x[10]) are all set to zero during training and prediction. It sees the projected score after this round and uses earlier public history. No future cards, opponent identities or CPU settings enter the network.</p>
   <ol>${names.map((name, i) => `<li><b>${name}</b><br>${steps[i]}<br><code>x[${i}] = ${xs[0][i]}</code></li>`).join('')}</ol>
   <p>For a score gap, divide by 6 × √rounds left, then limit the result to −4 through 4. Here 6 × √4 = 12. A ten-point lead generally matters more near the end, when opponents have fewer chances to catch up.</p>
   <p>We add a few imagined observations to keep small samples from dominating. For example, a player who has hit one call in one round starts at (1 + 2) ÷ (1 + 4) = 60% for input 7. Input 9 uses the style calculation in Compare. With zero evidence, 0.05 + 0.9 ÷ (1 + exp(0)) = 0.5.</p>
@@ -55,6 +64,21 @@ export function valueLesson() {
   return `<h3>What is a lead worth?</h3>
   <p>The card network ranks individual plays. This experimental network estimates who will win the whole game after this round. Try changing your lead over West.</p>
   ${valueDemo()}
+  <details><summary>What changed in Generation 2?</summary>
+  <p>Imagine someone hits four calls in a row. They might be stronger than their opponents, or simply have received favorable cards. V1 trained on 12,000 games where each player independently drew a strategy. In V2, half of 40,000 games deliberately gave everyone the same strategy.</p>
+  <p>Both V2 models saw the same 440,000 scoreboards. We hid the five behavior inputs in one version to measure how much public history helps. The player labels stay hidden from both models. The network still has 16 hidden neurons.</p></details>
+  <details><summary>How can the coach pick a move and report different odds?</summary>
+  <p>Suppose the value model prefers 8♠ (60%) to 2♣ (55%). The simulations give 8♠ a 50% chance. In our experiment, the model chooses 8♠ first. A separate calculation sets the number shown for that card.</p>
+  <div class="equation">50% + 0.7405 × (60% − 50%) ≈ 57.4%</div>
+  <p>We picked the weight that minimized squared forecast errors in 2,400 games. We then locked it before testing on fresh games. Changing that weight cannot change the chosen card. This is a research example. The live coach still uses simulation for both tasks.</p></details>
+  <details><summary>How do we tell skill from a lucky streak?</summary>
+  <p>One experiment compares tables of all Medium players with tables where each seat draws a strategy. It looks up similar past situations using the number of players, completed rounds, the spread in bidding styles and how often calls succeeded.</p>
+  <p>For example, with four players, five rounds played, a 0.42 difference between the highest and lowest learned-style estimates and 60% successful calls, the lookup key is [4, 2, 2, 2]. Divide rounds by two and cap at four, multiply spread by five and hit rate by four, rounding each down.</p>
+  <p>If 30 out of 40 matches came from mixed training tables, we estimate (30 + 10) ÷ (40 + 20) ≈ 67%. The extra ten examples of each type keep sparse evidence near 50%. This test gives two-thirds weight to V2 and one-third to scores only. It cannot identify a real person’s skill.</p></details>
+  <details><summary>How does a scoreboard teach card play?</summary>
+  <p>Freeze the card strategy for one training generation. On the same deal, finish the round twice, once with the preferred card and once with an alternative. The scores-only network estimates the acting player’s game chances after each finish.</p>
+  <p>Suppose the difference is 8 percentage points. The first training method teaches that difference directly. The second asks what happens if everyone started the round tied. If the same cards then differ by 6 points of probability, only the extra 2 are added to the original card preference. That way, the update focuses on how the standings change a decision.</p>
+  <p>The card model keeps its original 32 inputs and learns weights for 20 extra inputs about calls and scores. See the network lesson’s offline experiments for all 52. We test each generation against the live card policy on separate deals.</p></details>
   <h4>Where it fits</h4>
   <div class="flow"><b>Sample hands</b><b>Play this round</b><b>Score it</b><b>Predict the winner</b></div>
   <p>One decision can produce many different scoreboards. The coach can ask the network about each scoreboard, then average the answers using the same deal weights as the simulation.</p>
@@ -191,7 +215,30 @@ export function historyLesson() {
   ${generations.map(([g, base, d, m, hit]) => `<tr><td>${g} / ${base}${[1, 2, 6].includes(g) ? ' ✓' : ''}</td><td>${signed(d, 4)} ± ${m.toFixed(4)}</td><td>${signed(hit, 2)}</td></tr>`).join('')}</tbody></table>
   <p>✓ advanced in testing. Generations 1 and 2 were intermediate choices. Generation 6 shipped. A gain had to exceed the uncertainty margin, keep personal points from falling and avoid a clear loss at any table size. The comparisons use different rivals, so adding rows would be misleading.</p>
   <p>For each pair, subtract the old result from the new one. The margin is approximately 1.96 times the standard deviation of those differences divided by the square root of the pair count.</p></details>
-  <h4>Under evaluation · no release yet</h4>
+  <h4>Research · Value Generation 2</h4>
+  <p>V2 gave better forecasts overall in 4,800 fresh games. The strongest improvement came from tables with a mix of strategies. Full-budget Hard tests are still running. These models are available in the Game value lesson.</p>
+  <details><summary>Compare forecasts on the same decisions</summary>
+  <p>We sampled one bid or card play per game and tried 384 possible scenarios. Each method saw the same simulated round results. Lower scores are better. The last column measures calibration error in percentage points.</p>
+  <table><thead><tr><th>Method</th><th>Brier</th><th>Log loss</th><th>Gap</th></tr></thead><tbody>
+  <tr><td>Simulation</td><td>0.5327</td><td>0.993</td><td>0.79</td></tr>
+  <tr><td>V1</td><td>0.5289</td><td>0.984</td><td>1.19</td></tr>
+  <tr><td>V2</td><td>0.5270</td><td>0.978</td><td>0.73</td></tr>
+  <tr><td>Scores only</td><td>0.5310</td><td>0.985</td><td>0.75</td></tr>
+  <tr><td>Odds blend</td><td>0.5273</td><td>0.978</td><td>0.62</td></tr>
+  </tbody></table>
+  <p>V2 reduced squared error by (0.53268 − 0.52703) ÷ 0.53268 ≈ 1.06%. This is a relative reduction in error, not an increase in the chance of winning.</p>
+  <p>The change in Brier was −0.00565 ± 0.00252 overall. At mixed tables it was −0.01283 ± 0.00420. At all-Medium tables it was +0.00152 ± 0.00275, too close to call. Each margin is an approximate 95% interval around the change.</p>
+  <p>The odds blend uses 74.05% V2 and 25.95% simulation, fitted on 2,400 earlier games. It had the smallest overall calibration gap. On all-Medium tables that gap rose slightly. We need more evidence before replacing live odds.</p></details>
+  <details><summary>What did player history add?</summary>
+  <p>Removing the five behavior inputs from V2 increased Brier by 0.00393 ± 0.00193. A separate test used 16,000 games to learn how often different strategies appear together. Letting that estimate control how much history matters scored 0.5274, slightly worse than using V2 directly. See Game value for a worked example.</p></details>
+  <details><summary>Did the card model learn better moves?</summary>
+  <p>We trained two methods for three generations each, with 3,000 games per generation. Each version replayed the same 5,000 separate games. The live card strategy won 1,294.</p>
+  <table><thead><tr><th>Step</th><th>Direct wins</th><th>Score adjustment wins</th></tr></thead><tbody>
+  <tr><td>1</td><td>1,247</td><td>1,286</td></tr>
+  <tr><td>2</td><td>1,250</td><td>1,290</td></tr>
+  <tr><td>3</td><td>1,243</td><td>1,279</td></tr></tbody></table>
+  <p>Teaching only the adjustment for the current scores came closest. Its best result was four wins behind the live model, a difference of −0.08 ± 0.37 percentage points. Generation 6 stays live.</p></details>
+  <h4>Earlier experiments · no release</h4>
   <details><summary>New bidder and Hard CPU</summary><p>The updated bidder hit about six more exact calls per thousand rounds at four-player tables. The change in game wins remains uncertain. Hard uses the bidder inside its simulations, so it needs a separate full-game comparison.</p></details>
   <details><summary>Hidden cards and probability checks</summary>
   <p>When calls look unusual, the new estimator puts less trust in guesses about why people played a card. On 1,200 unseen positions, card-location Brier fell from 0.4980 to 0.4896. A less cautious replay model reached 0.4885 but relied on fewer heavily weighted deals.</p>
@@ -213,6 +260,6 @@ export function historyLesson() {
   <tr><td>Combined</td><td>54</td><td>+5 ± 10.9 pp</td></tr>
   <tr><td>Value only</td><td>70</td><td>+21 ± 10.9 pp</td></tr>
   </tbody></table>
-  <p>When we changed only how the search values the scoreboard, 28 losses became wins and 7 wins became losses. That gives (28 − 7) ÷ 100 = 21 percentage points. This was a follow-up using the same games. With only 24 trials, noisy forecasts may hurt the baseline. We are checking larger searches before using it live.</p>
+  <p>When we changed only how the search values the scoreboard, 28 losses became wins and 7 wins became losses. That gives (28 − 7) ÷ 100 = 21 percentage points. This was a follow-up using the same games. With only 24 trials, noisy forecasts may hurt the baseline. At 96 trials, V1 won 162 games versus 139 after 200 of 300 pairs. This is an interim count. Full Hard comparisons use up to 2,048 trials per choice.</p>
   <p>These are simulated games. Different test groups and budgets make scores across studies hard to compare. See Forecast accuracy for the math.</p></details>`
 }

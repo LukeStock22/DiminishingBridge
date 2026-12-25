@@ -12,9 +12,17 @@ export function playGame(id, boundary, decision, balanced = false) {
   const rng = seeded(Math.imul(id, 159733) + 89591939)
   const assignment = seeded(Math.imul(id, 338981) + 39384731)
   const game = new Game(count, rng)
-  const roster = game.active.map(() =>
-    balanced ? 'Medium' : ['Learned', 'Medium', 'Easy'][Math.floor(assignment() * 3)],
-  )
+  const roster = game.active.map(() => {
+    if (balanced === true) return 'Medium'
+    const strategies = ['Learned', 'Medium', 'Easy']
+    if (balanced === 'diverse') {
+      const block = Math.floor(id / 4) % 8
+      if (block < 3) return strategies[block]
+      if (block === 3) return 'Medium'
+      if (block === 4) strategies.push('Bold', 'Cautious', 'Random')
+    }
+    return strategies[Math.floor(assignment() * strategies.length)]
+  })
   let profiles
   while (game.phase !== 'over') {
     if (game.phase === 'trick') {

@@ -7,13 +7,23 @@ import { seeded, createSearch, futureScores } from '../public/model.js'
 import { adjust } from './check-joint.js'
 
 import valueModel from '../public/value-weights.js'
-const weights = valueModel.weights
+import { displayShares } from './table-evidence.js'
+import { legal } from '../public/rules.js'
 const refresh = JSON.parse(readFileSync(new URL('../research/bid-refresh-250000.json', import.meta.url)))
 
-export function forecast(view, trials, seed, experimental = false, action, pool = []) {
+export function forecast(
+  view,
+  trials,
+  seed,
+  experimental = false,
+  action,
+  pool = [],
+  model = valueModel,
+  production = false,
+) {
   const seats = view.calls.map(() => null)
   const random = seeded(seed)
-  const futures = seeded(seed ^ 0x318509)
+  const futures = production ? random : seeded(seed ^ 0x318509)
   const estimates = new Map()
   const original = bidder.weights
   try {
@@ -27,7 +37,7 @@ export function forecast(view, trials, seed, experimental = false, action, pool 
           estimates.set(path.action, { sum: 0, values: seats.map(() => 0) })
         const e = estimates.get(path.action)
         const standing = path.scores.map((s, i) => s - extra[i])
-        const p = equity(standing, view.profiles, view.size - 1, weights)
+        const p = equity(standing, view.profiles, view.size - 1, model.weights)
         e.sum += path.weight
         p.forEach((v, i) => (e.values[i] += path.weight * v))
       })
@@ -47,5 +57,24 @@ export function forecast(view, trials, seed, experimental = false, action, pool 
 
 export function rank(rows, me, key = 'blend') {
   return [...rows].sort((a, b) => b[key][me] - a[key][me] || b.score - a.score || b.exact - a.exact)[0]
+    .action
+}
+
+// Keep forecasts for display independent of the experiment that ranks moves.
+export function recommendation(rows, me, share = 0) {
+  const action = rank(rows, me, 'value')
+  const chosen = rows.find((row) => row.action === action)
+  return {
+    action,
+    forecast: displayShares(chosen.equity, chosen.value, share),
+    strategicEstimate: chosen.value,
+  }
+}
+
+export function valueDecision(view, seed, pool, model = valueModel, budget) {
+  const cards = view.phase === 'play' && legal(view.hand, view.trick)
+  if (cards.length === 1) return cards[0]
+  const trials = budget ?? (view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048)
+  return recommendation(forecast(view, trials, seed, false, undefined, pool, model, true), view.me)
     .action
 }

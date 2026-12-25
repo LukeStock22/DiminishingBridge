@@ -293,3 +293,73 @@ None clears the overall Brier margin. Value reduced error at mixed tables (.4912
 The network trained on mixed opponents may infer persistent ability from lucky results at equal-strength tables. Test that hypothesis by retraining with more homogeneous games and comparing against an otherwise identical model without style inputs. Use new games. Keep recommendation win rate and displayed calibration as separate release criteria.
 
 Interim Hard checkpoints after the forecast repeat were 458 vs 468 live at 562/1,000 for card play and 13 vs 16 live at 16/500 for bidding. Both tests remain open.
+
+## Value V2 · training, opponent evidence and strategic self-play
+
+Research only. The live bidder, Generation 6 card network, ranking and percentages stay unchanged. Local CPU runs include no human data. Unless noted, margins below are approximate 95% paired margins. Subgroups and repeated generations are exploratory. A smaller Brier score is better.
+
+### 1. Broader training and a matched control
+
+Run `node scripts/train-value.js 40000 --v2`, then repeat with `--blind`. Compare the resulting files under experiments to the two snapshots in public/value-v2*.js. Both use games 200000–239999 and seed 637524 for training. The order, initialization, 12 → 16 tanh → shared scalar architecture, softmax, Adam optimizer and six passes are identical. Each run uses the same 440,000 scoreboards from 40,000 distinct games with 3–6 seats.
+
+One eighth of games are all learned, one eighth all Easy, one quarter all Medium, three eighths independently sample learned/Medium/Easy and one eighth additionally allow Bold/Cautious/Random. A sampled table can still draw identical strategies by chance. The control sets inputs x[6] through x[10] to zero during both training and evaluation, preserving round count and standings. Epoch mean training log loss fell .830542 → .820587 with behavior and .834772 → .826701 without it. V1 used easier-to-distinguish mixed opponents, so raw training loss across generations is not a fair comparison.
+
+### 2. Opponent inference
+
+`node scripts/fit-evidence.js` writes experiments/table-counts.json. The frozen lookup is research/table-counts.json. It uses 16,000 independent games starting at ID 300000. Half always play Medium and half draw each player independently from Easy, Medium and learned. Each nonterminal round supplies a pre-round public profile. The lookup groups by seat count, completed rounds in pairs (cap 4), range of learned-style probabilities in fifths, and table hit rate in quarters. The share (mixed + 10)/(total + 20) weights V2 against its control. It estimates which simulated population generated the table, not whether any particular player is talented. It cannot distinguish hidden CPU settings reliably in general. Different types of homogeneous tables still need testing.
+
+### 3. Separate ranking and displayed probability
+
+The offline recommendation ranks each action using the value network, with expected points then exact call as tie breaks. The displayed vector can be simulation only or a convex blend for that chosen action. Let s be simulation, v be V2 and y the one-hot winner. Minimize the sum of squared errors of s + a(v−s) over all games and seats. Setting its derivative to zero gives a = sum[(v−s)(y−s)] / sum[(v−s)²], clipped to [0,1]. This targets Brier, not calibration error directly. The 2,400-game development set fixed a = .740524369605771 before the independent test. Unadjusted V2 is the primary forecast comparison with V1. Also compare V2 to simulation, the control and the table-weighted estimate.
+
+To reproduce, run `node scripts/check-v2.js 0` through shard 3, then `node scripts/check-v2.js report`. For the independent sample append `--confirm` to all five commands. Output files use exclusive creation. Archive existing outputs before repeating. One decision per independent game, half bids, half cards, half all-Medium tables and half mixed. No final rounds. Use the recorded action and simulate possible current hands once per trial. Apply each estimator to the same resulting scores. Monte Carlo plays future rounds, while each value estimate averages the network predictions at those boundaries with the same deal weights. The target includes actual playoffs.
+
+| Development · IDs 400000–402399 · 192 trials | Brier | Log loss | ECE (pp) |
+| --- | ---: | ---: | ---: |
+| Simulation | .528056 | .98626 | 1.033 |
+| V1 | .527431 | .97496 | 1.625 |
+| V2 | .524503 | .96676 | 1.200 |
+| V2 without behavior | .528661 | .97482 | 1.148 |
+| Table-weighted | .525018 | .96814 | 1.219 |
+
+V2 minus V1 −.002928 ± .002170, minus control −.004158 ± .002706, minus simulation −.003553 ± .003770. Mixed tables improved vs simulation by .010771, all-Medium worsened by .003665. The table classifier scored .16634 binary Brier vs .250 for a constant half, but using it did not improve overall winner Brier over V2. Ability to classify a simulated roster and ability to predict winners are separate questions.
+
+### 4. Full-budget games and running checks
+
+Start or resume each value challenger separately with `node scripts/check-hard.js experiments/value-v1.json 500 41920417 --value` and `node scripts/check-hard.js experiments/value-v2.json 500 41920417 --value`. The path identifies the experiment. Weights come from the frozen public snapshots. Each report in experiments ends with .hard-41920417.json. Never run two writers to one report. These tests replay the same deal and decision seeds across versions. The control runs hardDecision. The challenger uses its random stream order, hidden-hand search, round-level future pool and production budgets (1,024 per choice with 9–13 cards, 2,048 with 1–8 at four seats). Only the ranking uses the value estimate. All face three Medium opponents with actual playoffs. Outcomes are paired, so compare once at 500 games per model. Small early leads and streaks of unchanged outcomes carry little information.
+
+### 5. Iterative value-guided card play
+
+Run `node scripts/value-selfplay.js 3000 5000 3 7438293` and repeat with `--residual`. Separate experiment directories hold weights and reports for every generation. Each method used three sets of 3,000 four-seat training games. Sample 10% of card turns, skip forced actions, compare the frozen choice with a random legal alternative. Finish both rounds under the same frozen card network. Advance the frozen policy after each generation. A standings-only V2 teacher estimates the probability of eventually winning from each scoreboard, which avoids inferring different skill among identical self-play policies. Training splits terminal ties, evaluation plays actual playoffs.
+
+The learner starts with Generation 6 and 20 zero-weighted inputs for group calls and the scoreboard. Only weights on those 20 inputs change. Minimize squared error of predicted differences with step .0005. Direct target = difference in win shares. Residual target = original Gen 6 preference + that difference − the same difference if all initial scores were equal. This forces training to isolate the effect of standings. It also mixes units of card preference and probability, a limitation worth tuning on separate training data.
+
+| Method | Generation | Cumulative comparisons | Wins / 5,000 | Change vs 1,294 baseline wins |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 1 | 77,293 | 1,247 | −0.94 ± 0.73 pp |
+| Direct | 2 | 154,456 | 1,250 | −0.88 ± 0.89 pp |
+| Direct | 3 | 231,051 | 1,243 | −1.02 ± 0.97 pp |
+| Residual | 1 | 77,293 | 1,286 | −0.16 ± 0.30 pp |
+| Residual | 2 | 154,397 | 1,290 | −0.08 ± 0.37 pp |
+| Residual | 3 | 230,873 | 1,279 | −0.30 ± 0.42 pp |
+
+Each comparison uses the same 5,000 independent evaluation seeds. These are six paired evaluations, not 30,000 unique games. The narrower update reduced drift but did not establish stronger play. Keep Generation 6. A targeted next test would sample more choices where different rivals can be denied an exact-call bonus and compare against uniformly sampled choices on fresh games.
+
+### Independent forecast confirmation · IDs 500000–504799
+
+4,800 new games, 384 trials per recorded action. No retuning on the confirmation set. Lower values are better for all three metrics.
+
+| Forecast | Brier | Δ vs simulation | Log loss | ECE (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| Simulation | .532680 | — | .99296 | .786 |
+| V1 | .528940 | −.003740 ± .003329 | .98358 | 1.193 |
+| V2 | .527026 | −.005655 ± .002519 | .97792 | .734 |
+| V2 without behavior | .530958 | −.001722 ± .001582 | .98533 | .747 |
+| Table-weighted | .527376 | −.005304 ± .002238 | .97909 | .839 |
+| Fixed display blend | .527270 | −.005410 ± .001874 | .97837 | .624 |
+
+V2 beat V1 by .001915 ± .001551 Brier and the matched control by .003933 ± .001926. This supports the use of public history in these simulated games. V2 reduced overall Brier by 1.06% relative to simulation. Mixed Δ −.012829 ± .004201, all-Medium +.001520 ± .002753, bids −.003509 ± .003435 and plays −.007801 ± .003685, each on 2,400 games. The all-Medium estimate still favors simulation by a small, inconclusive amount. The table classifier scored .166645 but did not improve on V2 overall. No release for that adjustment.
+
+The fixed blend had the lowest aggregate ECE. This is descriptive, since binning and sample size affect ECE. Aggregate gaps can cancel across groups. Mixed ECE went 1.994 → 1.427 pp and all-Medium went 1.811 → 1.909 pp. Display Brier changed −.011176 ± .003131 mixed and +.000355 ± .002036 all-Medium. Keep testing before promotion. These forecasts are for observed actions at 3–6 simulated seats, not optimized actions on human tables or the live 100,000-trial budget.
+
+Progress snapshot after confirmation. The 96-trial V1 search had 162 vs 139 wins after 200/300 paired games (+11.50 ± 7.76 pp interim). Full Hard V1 and V2 had respectively 5 and 3 completed pairs with no changed outcomes. Separate Hard bidder challenger 22 vs 29 at 32/500. Earlier card challenger 470 vs 480 at 576/1,000. No interim stopping or promotion.

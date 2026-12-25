@@ -75,7 +75,7 @@ export function playoff(scores, seed) {
   return tied[0]
 }
 
-function branch(hands, pile, ctx, card, lineup) {
+function branch(hands, pile, ctx, card, lineup, path) {
   const { seat, calls, won, info } = ctx
   const copy = hands.map((h) => h.slice())
   copy[seat].splice(copy[seat].indexOf(card), 1)
@@ -91,20 +91,21 @@ function branch(hands, pile, ctx, card, lineup) {
     [],
     seen,
     undefined,
-    { lineup },
+    { lineup, path },
   )
   return final.map((w, i) => points(calls[i], w))
 }
 
 // With frozen score-independent Gen 6 policies, later deals have identical
 // outcomes in every training branch. Reuse their points, replay any playoff.
-export function game(seed, count, candidate = null, collect = null, bank = null) {
+export function game(seed, count, candidate = null, collect = null, bank = null, self = null) {
   const rng = seeded(seed)
   const sample = seeded(seed ^ 0x324152)
   const scores = Array(count).fill(0)
   const lineup = scores.map(() => champion)
   const pairs = []
   const snapshots = []
+  if (self && (candidate || bank || !collect)) throw Error('Use self-play only for value training')
   if (candidate && collect) throw Error('Training requires frozen continuations')
   for (let size = Math.floor(52 / count); size >= 1; size--) {
     const hands = deal(count, size, rng)
@@ -113,12 +114,19 @@ export function game(seed, count, candidate = null, collect = null, bank = null)
     const info = observations(count)
     let seat = leader(calls, rng)
     let pile = []
+    const path = self
+      ? {
+          choose: (hand, trick, ctx) => choose(hand, trick, ctx, scores, size, self.frozen),
+          observe() {},
+        }
+      : null
     const start = pairs.length
     for (let i = 0; i < size * count; i++) {
       const hand = hands[seat]
       const ctx = { seat, calls, won, info }
-      const play =
-        candidate && seat === 0
+      const play = path
+        ? path.choose(hand, pile, ctx)
+        : candidate && seat === 0
           ? choose(hand, pile, ctx, scores, size, candidate)
           : neuralPlay(hand, pile, ctx, champion)
       if (collect && sample() < 0.1) {
@@ -131,7 +139,7 @@ export function game(seed, count, candidate = null, collect = null, bank = null)
             size,
             a: encode(play),
             b: encode(card),
-            delta: branch(hands, pile, ctx, card, lineup),
+            delta: branch(hands, pile, ctx, card, lineup, path),
           })
         }
       }
@@ -146,6 +154,23 @@ export function game(seed, count, candidate = null, collect = null, bank = null)
     }
     const earned = won.map((w, i) => points(calls[i], w))
     earned.forEach((v, i) => (scores[i] += v))
+    if (self) {
+      // Both branches play to the same round boundary under the frozen policy.
+      const value = self.evaluate(scores, size - 1)
+      const even = self.residual && self.evaluate(earned, size - 1)
+      for (const { seat, a, b, delta } of pairs) {
+        const alt = scores.map((s, i) => s - earned[i] + delta[i])
+        let target = value[seat] - self.evaluate(alt, size - 1)[seat]
+        if (self.residual) {
+          // Teach only the change in preference caused by unequal starting scores.
+          const neutral = even[seat] - self.evaluate(delta, size - 1)[seat]
+          const original = (x) => evaluate(self.original, x, new Float64Array(width))
+          target += original(a) - original(b) - neutral
+        }
+        collect(a, b, target)
+      }
+      pairs.length = 0
+    }
     if (bank) snapshots[size] = scores.slice()
     for (let i = start; i < pairs.length; i++)
       pairs[i].delta = pairs[i].delta.map((v, j) => v - earned[j])

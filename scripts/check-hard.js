@@ -1,10 +1,14 @@
 // Offline paired games. Only this process sees the candidate weights.
+import { valueDecision } from './value-search.js'
+import secondValue from '../public/value-v2.js'
+import firstValue from '../public/value-weights.js'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { Game } from '../game.js'
 import { botMove, hardDecision, seeded } from '../public/model.js'
 import cardPolicy from '../public/play-weights.js'
 import bidder from '../public/weights.js'
+const valueTest = process.argv.includes('--value')
 const bidTest = process.argv.includes('--bidder')
 const policy = bidTest ? bidder : cardPolicy
 
@@ -17,12 +21,25 @@ assert(
   'Expected a local experiment checkpoint',
 )
 assert(Number.isSafeInteger(games) && games >= 2 && Number.isSafeInteger(seed))
-const data = JSON.parse(readFileSync(path, 'utf8'))
-const { generation, model, baseGeneration } = bidTest
-  ? { generation: 'bid-refresh-' + data.deals, model: data, baseGeneration: data.cardGeneration }
-  : data
+const valueFiles = { 'experiments/value-v1.json': firstValue, 'experiments/value-v2.json': secondValue }
+if (valueTest) assert(valueFiles[path])
+const data = valueTest ? valueFiles[path] : JSON.parse(readFileSync(path, 'utf8'))
+const { generation, model, baseGeneration } = valueTest
+  ? { generation: path, model: data, baseGeneration: cardPolicy.generation }
+  : bidTest
+    ? { generation: 'bid-refresh-' + data.deals, model: data, baseGeneration: data.cardGeneration }
+    : data
 assert.equal(baseGeneration, cardPolicy.generation)
-if (bidTest) {
+if (valueTest) {
+  assert(
+    !bidTest &&
+      !model.blind &&
+      model.inputs === 12 &&
+      model.width === 16 &&
+      model.weights.length === 208 &&
+      model.weights.every(Number.isFinite),
+  )
+} else if (bidTest) {
   assert.equal(model.weights.length, bidder.weights.length)
   assert(model.weights.every(Number.isFinite))
 } else {
@@ -33,7 +50,7 @@ if (bidTest) {
   )
 }
 const base = { ...policy }
-if (bidTest) mkdirSync('experiments', { recursive: true })
+if (bidTest || valueTest) mkdirSync('experiments', { recursive: true })
 const file = (bidTest ? 'experiments/' + generation : path.slice(0, -5)) + '.hard-' + seed + '.json'
 const progress = existsSync(file)
   ? JSON.parse(readFileSync(file, 'utf8'))
@@ -43,7 +60,7 @@ assert.equal(progress.baseGeneration, baseGeneration)
 assert.equal(progress.seed, seed)
 
 function play(network, pair) {
-  Object.assign(policy, network)
+  if (!valueTest) Object.assign(policy, network)
   // The deal and lead tie-break stream is independent of search and CPU play.
   const game = new Game(4, seeded(seed + Math.imul(pair, 872623)))
   const cpu = seeded(seed + Math.imul(pair, 658651) + 1)
@@ -61,16 +78,19 @@ function play(network, pair) {
     const seat = call ? game.calls.indexOf(null) : game.turn
     const view = game.view(seat)
     // Reuse the same search seed at matching decisions even if earlier choices diverged.
-    const random = seeded(seed + Math.imul(pair, 169087) + Math.imul(game.history.length, 32452843))
+    const searchSeed = seed + Math.imul(pair, 169087) + Math.imul(game.history.length, 32452843)
+    const random = seeded(searchSeed)
     const action =
       game.active[seat] === 0
-        ? hardDecision(
-            view,
-            game.active.map(() => null),
-            random,
-            undefined,
-            futures,
-          )
+        ? valueTest && network === model
+          ? valueDecision(view, searchSeed, futures, model)
+          : hardDecision(
+              view,
+              game.active.map(() => null),
+              random,
+              undefined,
+              futures,
+            )
         : botMove(
             view,
             game.active.map(() => 'Medium'),
