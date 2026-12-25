@@ -2,7 +2,7 @@ import { sampler } from './model.js'
 import { observations, observe, estimateCall, seeded, finish } from './strategy.js'
 import { cardInputs } from './card-policy.js'
 import { candidate, features, evaluate, width } from './features.js'
-import { label, points, winner } from './rules.js'
+import { label, points, winner, rank, suit } from './rules.js'
 import bidder from './weights.js'
 import player from './play-weights.js'
 
@@ -90,6 +90,88 @@ const sign = (v) => (v < 0 ? '#ff947e' : '#69dfcf')
 const button = (name, key, value, active) =>
   `<button data-${key}="${value}" aria-pressed="${active}">${name}</button>`
 
+// Worked substitutions for the fixed lab hand. Values still come from the live encoders.
+export function workedInputs(kind, choice) {
+  if (kind === 'bid') {
+    const guess = estimateCall(hand, 4)
+    const diff = choice - guess
+    return [
+      'Always 1, lets the neuron learn an offset',
+      'Four seats → 4 ÷ 5',
+      'Three cards → 3 ÷ 10',
+      '12 dealt → 12 ÷ 52',
+      '3 ÷ 4 ÷ 5',
+      'Only 8♠ → 1 ÷ 4',
+      '8♠ → (8 − 2) ÷ 12 ÷ 3',
+      'No high spades → 0 ÷ 2',
+      'A♣ contributes 4 → 4 ÷ 10',
+      'Only 2♣ → 1 ÷ 5',
+      'One A♣',
+      'No plain kings',
+      'No A and K together in a plain suit',
+      'Hearts and diamonds have at most one card',
+      'Two clubs → 2 ÷ 5',
+      'No king with a suit companion',
+      'No A♠',
+      'No K♠',
+      'Three cards, so false',
+      'No hearts or diamonds → 2',
+      'Neither empty suits nor a doubleton count',
+      'One trump against two short suits → min(1, 2)',
+      'Only A♣ starts a run → 1 ÷ 2',
+      'No plain suit with four or more cards → 0 ÷ 2',
+      'A♣ and 2♣ → (1 + 0) ÷ 4',
+      'Clubs has ≤2 cards and a Q, K or A',
+      '8♠ present, so false',
+      'Three cards, so false',
+      '12 of 52 dealt, so false',
+      'One spade in three cards → 1 ÷ 3',
+      choice + ' ÷ 5',
+      '(' + choice + ' − ' + guess + ') ÷ 3',
+      '|' + diff + '| ÷ 3',
+      choice + ' = 0?',
+      choice + ' = 1?',
+    ]
+  }
+  const r = rank(choice)
+  const spade = suit(choice) === 3
+  const stronger = 14 - r
+  return [
+    'Always 1, lets the neuron learn an offset',
+    'Four seats → 4 ÷ 5',
+    'Three cards → 3 ÷ 6',
+    'Called 2, won 0 → (2 − 0) ÷ 4',
+    'Still need two, so false',
+    'Two wins in three tricks is feasible',
+    'Can lose one trick, so false',
+    'Two wins from three → 2 ÷ 3',
+    '(0.35 + 8 ÷ 24 + 0.6) ÷ 4 for 8♠ and A♣',
+    '(2 − (0.35 + 8 ÷ 24 + 0.6)) ÷ 3',
+    'Only 8♠ → 1 ÷ 4',
+    'Nobody has played yet',
+    'Empty trick → 0 ÷ 4',
+    'First of four, so false',
+    'No led suit yet, so false',
+    'No winner yet. Encoder defaults winner need to 0, so true',
+    'Default need 0 ≠ 1',
+    'Default need 0 ≠ 3',
+    label(choice) + ' → ' + r + ' ÷ 14',
+    'No plays yet → 1 − ' + stronger + ' ÷ 12',
+    stronger + ' higher ranks unplayed, including any in your hand. Is that zero?',
+    label(choice) + ' is ' + (spade ? 'trump' : 'a club'),
+    'First card always leads provisionally',
+    spade ? 'One spade → 1 ÷ 5' : 'Two clubs → 2 ÷ 5',
+    spade ? '8♠ is your only spade' : 'You hold both A♣ and 2♣',
+    spade ? 'A spade cannot empty a plain suit' : 'Another club remains',
+    'No leads yet → 0 ÷ 3',
+    'Nobody has failed to follow this suit yet',
+    'Takes lead but still need two',
+    'Takes lead with target still possible',
+    'Takes lead but need only two of three',
+    'Takes lead as first player, not last',
+  ]
+}
+
 export function networkValues(kind, action) {
   const bid = kind === 'bid'
   const model = bid ? bidder : player
@@ -126,6 +208,7 @@ function activationCurve(sum) {
 
 export function networkLab(kind = 'card', choice = 45, unit = 0) {
   const bid = kind === 'bid'
+  const examples = workedInputs(kind, choice)
   const options = bid ? [0, 1, 2, 3] : hand
   const { x, hidden, output, parts, raw, weights } = networkValues(kind, choice)
   const Y = (i, count) => 42 + (i * 306) / (count - 1)
@@ -175,7 +258,13 @@ export function networkLab(kind = 'card', choice = 45, unit = 0) {
     </svg>
     <div class="lab-tabs"><button data-step="-1" aria-label="Previous neuron">←</button><b>Neuron ${unit + 1} / 16</b><button data-step="1" aria-label="Next neuron">→</button><button data-step="0">Replay</button></div>
     <details class="inputs"><summary>Inspect all ${x.length} inputs · neuron ${unit + 1}</summary>
-    <p>Flags are 0 or 1. Rank runs from 2 to 14. Plain suits exclude spades. Values are rounded here only.</p>
+    <p>Cards [45, 25, 13] represent 8♠, A♣, 2♣. IDs count from 0 using 13 × suit index + rank − 2. Suit order is ♦ ♣ ♥ ♠. Only the derived numbers below reach the network.</p>
+    <p>${bid ? 'Candidate bid ' + choice + ' · formula bid ' + estimateCall(hand, 4) : 'Candidate ' + label(choice) + ' (ID ' + choice + ') · calls [2,1,0,1] · won [0,0,0,0] · empty trick and play history'}</p>
+    <details><summary>See every calculation and the literal input vector</summary>
+    <ol>${examples.map((e, j) => `<li><b>${featureNames[kind][j]}</b><br>${e}<br><code>${'x[' + j + '] = ' + x[j]}</code></li>`).join('')}</ol>
+    <p>Ordered numeric vector · zero-based indices</p>
+    <code style="overflow-wrap:anywhere;display:block">${JSON.stringify(x).replaceAll(',', ', ')}</code></details>
+    <p>Flags are 0 or 1. Rank runs from 2 to 14. Plain suits exclude spades. The weight table below rounds to three decimals.</p>
     <p>${bid ? 'Strength sums (rank − 2) / 12. Short means zero or one card. A protected king has a suit companion. Potential ruffs = min(spades, short suits). A top run starts at the ace and counts consecutive ranks. Long means at least four cards. Short with honors counts plain suits of one or two cards containing Q, K or A. Bid deviation = bid − formula estimate (' + estimateCall(hand, 4) + ').' : 'Need = call − tricks won. Impossible means need is negative or exceeds cards left. Strength adds 0.35 + rank / 24 per spade and 0.6 per plain ace or king. Higher ranks count all cards above this one except cards already played. A lead takes first place provisionally. With no current winner the encoder uses zero for that player’s need. A void signals risk unless that rival also showed a spade void.'}</p>
     <table><thead><tr><th>Input</th><th>Value</th><th>Weight</th><th>Product</th></tr></thead>
     <tbody>${x.map((v, j) => `<tr class="${j === strongest ? 'highlight' : ''}"><td>${j + 1}. ${featureNames[kind][j]}</td><td>${fixed(v)}</td><td>${fixed(weights[unit * x.length + j])}</td><td>${fixed(contributions[j])}</td></tr>`).join('')}</tbody></table>
@@ -243,8 +332,10 @@ export function labClick(button) {
     const choice = d.kind ? (kind === 'card' ? 45 : 2) : Number(d.choice ?? lab.dataset.choice)
     const unit = (Number(lab.dataset.unit) + Number(d.step ?? 0) + width) % width
     const expanded = lab.querySelector('.inputs')?.open
+    const worked = lab.querySelector('.inputs details')?.open
     lab.outerHTML = networkLab(kind, choice, unit)
     if (expanded) parent.querySelector('.inputs').open = true
+    if (worked) parent.querySelector('.inputs details').open = true
   }
   parent.querySelector(`[data-${key}="${d[key]}"]`)?.focus({ preventScroll: true })
 }

@@ -129,6 +129,7 @@ export function finish(
       const taken = winner(trick)
       turn = taken.seat
       if (trace) {
+        trace.tricks?.push(trick)
         if (turn === trace.seat) trace.wins[taken.card] += trace.weight
         else if (suit(taken.card) === 3 && suit(trick[0].card) !== 3) {
           // Count only a card played in the led suit that a spade beats.

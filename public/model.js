@@ -153,7 +153,7 @@ export function futureScores(size, seats, random) {
   return simulateRounds(size - 1, 1, seats.length, random)
 }
 
-export function simulateRounds(maximumSize, minimumSize, seatCount, random) {
+export function simulateRounds(maximumSize, minimumSize, seatCount, random, onRound) {
   const levels = Array(seatCount).fill(null)
   const styles = levels.map(() => style())
   const scores = levels.map(() => 0)
@@ -173,6 +173,7 @@ export function simulateRounds(maximumSize, minimumSize, seatCount, random) {
       undefined,
       policy,
     )
+    onRound?.({ size: n, calls, won, neural: policy.strong[0] })
     won.forEach((w, i) => {
       scores[i] += points(calls[i], w)
     })
@@ -182,7 +183,7 @@ export function simulateRounds(maximumSize, minimumSize, seatCount, random) {
 
 // Incremental, paired Monte Carlo. Candidates share deals, sampled future
 // scores, and random seeds. Never show a simulated actor the other hands.
-export function createSearch(view, seats, random = Math.random, onlyAction) {
+export function createSearch(view, seats, random = Math.random, onlyAction, evidenceFor = playEvidence) {
   // This round may use public history, never the actual policy behind a seat.
   const levels = Array(seats.length).fill(null)
   const { me, size, trick, phase, turn } = view
@@ -238,7 +239,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction) {
       else for (let s = 0; s < 3; s++) if (!(mask & (1 << s))) h.ruff[s] += weight
     }
   }
-  const evidence = calling || view.known || solved ? null : playEvidence(view, levels, styles)
+  const evidence = calling || view.known || solved ? null : evidenceFor(view, levels, styles)
   const tree =
     !calling && !view.known && !solved && me === turn && view.hand.length >= 3 && view.hand.length <= 6
       ? informationTree(me)
@@ -249,7 +250,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction) {
     squared = 0,
     hasFuture = false
 
-  function add(future, train = false) {
+  function add(future, train = false, onTrial) {
     if (future) hasFuture = true
     const hands = sample?.(random)
     const policy = policyFor(styles, random)
@@ -270,6 +271,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction) {
     const seed = Math.floor(random() * 4294967296)
     for (let index = 0; index < sum.length; index++) {
       const row = sum[index]
+      const tricks = onTrial ? [] : null
       let won = solved?.actions.get(row.action).won
       if (!won) {
         const rng = seeded(seed)
@@ -305,6 +307,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction) {
             : {
                 seat: me,
                 weight,
+                tricks,
                 wins: row.wins,
                 trumped: row.trumped,
               },
@@ -312,6 +315,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction) {
         )
       }
       const scores = won.map((w, i) => base[i] + points(calls[i], w))
+      onTrial?.({ action: row.action, hands, calls: [...calls], weight, neural: policy.strong, tricks, won, scores })
       const earned = points(calls[me], won[me])
       if (train) {
         const rival = Math.max(...scores.filter((_, i) => i !== me))

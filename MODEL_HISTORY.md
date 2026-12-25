@@ -129,3 +129,48 @@ Run artifacts are local under `experiments/selfplay-g6-44x16-42891283-600000-400
 ### Hard CPU benchmark
 
 Run `node scripts/check-hard.js experiments/selfplay-g6-44x16-42891283-600000-40000/generation-5.json 1000 93618253` to start or resume the separate full-search test. One Hard seat faces three Medium seats in 1,000 pairs of four-player games. Both versions use the production decision budgets, bidding and card play, independent randomness for dealing, and matched search seeds. Only the rollout network changes. Results update after each pair in `generation-5.hard-93618253.json` next to the checkpoint. Do not run two writers on the same report. The predefined endpoint is the paired change in game win rate over all 1,000 pairs. Small differences may remain inconclusive.
+
+## Public-information research cycle · Generation 6 baseline
+
+All new models in this cycle are offline candidates. The browser still uses Generation 6. A lower Brier score means smaller squared errors in predicted probabilities. Margins below are approximate 95% paired intervals expressed as a half-width.
+
+### Probability calibration
+
+Generate one forecast in each of 4,096 independent simulated games. Draw a stable Easy, Medium or learned policy separately for each seat. Use 3–6 players, half bidding and half playing, with up to 128 simulations per decision. The outcome includes actual one-card playoffs. Use only the first 2,048 games to fit separate logistic corrections to the game-win and exact-call forecasts. Evaluate each correction against the original predictions on the same remaining 2,048 games.
+
+The original probability is clipped to [0.001, 0.999] before taking its log odds. Add a learned correction based on a constant, those log odds, the difference between the focal seat's public style estimate and the mean rival estimate, and that difference times log(round size). Train with logistic loss and L2 regularization. The correction receives no roster identities, private opponent cards, policy assignments or future actions. Each forecast is for one seat. Applying independent corrections to a whole table could violate the requirement that win shares sum to one.
+
+| Forecast | Brier before → after | Paired change ± margin | Log loss | Ten-bin absolute calibration error |
+| --- | --- | --- | --- | --- |
+| Game win | 0.103760 → 0.101942 | −0.001818 ± 0.002012 | 0.32274 → 0.31803 | 1.45 → 1.21 pp |
+| Exact call | 0.151546 → 0.151790 | +0.000243 ± 0.001004 | 0.44262 → 0.44326 | 2.33 → 1.91 pp |
+
+Both Brier intervals include zero. Binning alone would make exact calls look better despite slightly worse squared and logarithmic losses. The confirmation below rechecks the frozen corrections with 8,192 new games at 512 trials. Production uses much larger budgets. Synthetic evidence does not establish calibration for people. Never apply an empirical correction to a proved event.
+
+Run from the repository root. The generator refuses to overwrite an existing sample file. For an existing sample, run only the reporting step.
+
+```sh
+node scripts/calibrate.js 4096 128 --pilot
+node scripts/forecast-pilot.js experiments/public-calibration-4096-128.jsonl
+node scripts/calibrate.js 8192 512 --pilot --confirm
+node scripts/forecast-pilot.js experiments/public-calibration-4096-128.jsonl experiments/public-calibration-confirm-8192-512.jsonl
+```
+
+The confirmation uses indices 4096–12287 and the original fit. Results are in experiments/public-confirm-results.log.
+
+| Confirmation | Brier before → after | Paired change ± margin | Log loss | Ten-bin absolute calibration error |
+| --- | --- | --- | --- | --- |
+| Game win | 0.106441 → 0.104529 | −0.001912 ± 0.001003 | 0.32981 → 0.32515 | 1.16 → 1.41 pp |
+| Exact call | 0.149669 → 0.150159 | +0.000490 ± 0.000486 | 0.44196 → 0.44330 | 1.02 → 0.86 pp |
+
+The correction lowered game-win Brier by 1.8% relative, particularly during play (−0.002526 ± 0.001439). The bidding subset was inconclusive (−0.001297 ± 0.001399). Grouped win calibration worsened despite better average squared error. Keep testing the game-win candidate offline and reject this exact-call correction. Require improved Brier score on independent forecasts, inspect bidding and play separately, and test joint table normalization before deployment.
+
+### Hidden cards, game strategy and Hard
+
+- [Hidden-card inference](INFERENCE.md) replays voluntary choices against each candidate layout. On 1,200 fresh synthetic positions, location Brier fell from 0.500822 to 0.491134. Effective samples fell from 400 to 259 per 512 draws. Test equal-time forecast accuracy and random opponents before promotion.
+- [Score-aware card play](STRATEGY.md) adds 20 features to the live 32, including collective demand, score gaps and threats. Full fine-tuning lost 1.85 pp in the pilot. Freezing the original weights helped preserve strength, but the larger 10,000-pair test gained only 0.03 ± 0.60 pp. Averaging up to 16 matched futures yielded −0.17 ± 0.60 pp on the same holdout.
+- Existing strategic Generation 5 inside Hard reached 527/1,000 pairs at the restart checkpoint. Candidate 429 wins versus 442 for live, −2.47 ± 3.54 pp. This is an interim observation only. Keep the original 1,000-pair endpoint.
+
+### Bidder roadmap
+
+Keep the existing bidder as the baseline. Refresh bid training with the current card policy and matched counterfactual bids on the same deals. Recompute the first leader and all replies for each bid. Measure exact hits, expected round points and final game wins separately. Compare a score-aware bidder only after isolating the card policy, especially in one- and two-card rounds and late games with narrow score gaps. Never expose simultaneous rival calls during training as inference inputs.

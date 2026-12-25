@@ -1,3 +1,4 @@
+import { trialLesson } from './trial-lesson.js'
 import { networkValues, networkLab, dealLab, endingLab, labClick } from './labs.js'
 
 const pages = [
@@ -7,6 +8,7 @@ const pages = [
    <h3>From a hand to a recommendation</h3>
    <p>The networks choose actions inside simulated games. The coach counts outcomes across games. A solver handles small, known endings.</p>
    <div class="flow"><b>Known cards</b><b>Legal choices</b><b>Play out deals</b><b>Compare odds</b></div>
+   ${trialLesson()}
    <h4>What does 100,000 mean?</h4>
    <p>The coach aims for 100,000 shared scenarios. It plays out each legal choice in each scenario, so four choices can produce 400,000 outcomes. Results appear as the work progresses. While waiting for another player or when an ending is solved, fewer scenarios may be used. A network evaluation scores a possible bid or card using weights fixed after training. Simulated players can also use rule-based strategies.</p>
    <details><summary>Trace one trial from start to finish</summary>
@@ -53,6 +55,7 @@ const pages = [
     'Simulation',
     () => `
     <h3>Run the future many times</h3>
+    ${trialLesson()}
     <div class="flow"><b>Sample deal</b><b>Try each choice</b><b>Finish game</b><b>Average</b></div>
     <p>Monte Carlo means estimating an average by sampling. For each deal, try every legal choice using the same rival bids, future scores and starting random seed. A higher call can change who leads. Each simulated player sees its own hand and the public position. Choices can lead to different subsequent decisions.</p>
     <p>For the current round, a simulated seat draws a formula or neural policy from its observed style. In later rounds each new deal gets one common policy for all seats, chosen evenly between the two. Two-seat card play uses the formula. Later scores can be reused across choices because every round is freshly shuffled. Equal future skill can understate an advantage over weaker players.</p>

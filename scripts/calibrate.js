@@ -1,3 +1,4 @@
+import { appendFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { learnedCall } from '../public/bidding.js'
 import { neuralPlay } from '../public/card-policy.js'
 import model from '../public/play-weights.js'
@@ -15,19 +16,32 @@ const balanced = process.argv.includes('--balanced')
 const confirm = process.argv.includes('--confirm')
 const mixed = process.argv.includes('--mixed')
 assert(Number.isSafeInteger(games) && games >= 10 && Number.isSafeInteger(trials) && trials >= 16)
+const pilot = process.argv.includes('--pilot')
+const offset = pilot && confirm ? 4096 : 0
+if (pilot) mkdirSync('experiments', { recursive: true })
+const file =
+  'experiments/public-calibration-' + (offset ? 'confirm-' : '') + games + '-' + trials + '.jsonl'
+if (pilot) writeFileSync(file, '', { flag: 'wx' })
 const rows = []
-for (let i = 0; i < games; i++) {
-  const actual = seeded((confirm ? 9173514 : mixed ? 471272 : 653951) + Math.imul(i, 170167)),
-    simulation = seeded((confirm ? 4492123 : mixed ? 571289 : 3250112) + Math.imul(i, 532033))
+for (let i = offset; i < games + offset; i++) {
+  const actual = seeded(
+      (pilot ? 71538521 : confirm ? 9173514 : mixed ? 471272 : 653951) + Math.imul(i, 170167),
+    ),
+    simulation = seeded(
+      (pilot ? 62285199 : confirm ? 4492123 : mixed ? 571289 : 3250112) + Math.imul(i, 532033),
+    )
   const count = 3 + (i % 4)
   const game = new Game(count, actual)
-  const roster = game.active.map((j) =>
-    j === 1 && hard ? 'Hard' : !balanced && j % 3 === 2 ? 'Easy' : 'Medium',
-  )
+  // Independent of the dealer. Rotate the focal player's strength as well.
+  const assignment = seeded(718931 + Math.imul(i, 119039))
+  const policies = game.active.map(() => ['Easy', 'Medium', 'Learned'][Math.floor(assignment() * 3)])
+  const roster = pilot
+    ? policies.map((p) => (p === 'Learned' ? 'Medium' : p))
+    : game.active.map((j) => (j === 1 && hard ? 'Hard' : !balanced && j % 3 === 2 ? 'Easy' : 'Medium'))
   const size = 1 + Math.floor(actual() * game.rounds)
   const atCall = !!(i & 4)
   const target = atCall ? 0 : Math.floor(actual() * size)
-  const strong = mixed && !!(i & 8)
+  const strong = pilot ? policies[0] === 'Learned' : mixed && !!(i & 8)
   let row
   while (game.phase !== 'over') {
     if (game.phase === 'trick') {
@@ -42,24 +56,25 @@ for (let i = 0; i < games; i++) {
     const seat = calling ? game.calls.indexOf(null) : game.turn
     const view = game.view(seat)
     const levels = game.active.map((j) => roster[j])
-    const action =
-      strong && view.active[seat] === 0
-        ? calling
-          ? learnedCall(view.hand, levels.length)
-          : levels.length === 2
-            ? botMove(view, levels, actual)
-            : neuralPlay(
-                view.hand,
-                view.trick,
-                {
-                  seat,
-                  calls: view.calls,
-                  won: view.won,
-                  info: observations(levels.length, [...view.played, ...view.trick]),
-                },
-                model,
-              )
-        : botMove(view, levels, actual)
+    const action = (
+      pilot ? policies[view.active[seat]] === 'Learned' : strong && view.active[seat] === 0
+    )
+      ? calling
+        ? learnedCall(view.hand, levels.length)
+        : levels.length === 2
+          ? botMove(view, levels, actual)
+          : neuralPlay(
+              view.hand,
+              view.trick,
+              {
+                seat,
+                calls: view.calls,
+                won: view.won,
+                info: observations(levels.length, [...view.played, ...view.trick]),
+              },
+              model,
+            )
+      : botMove(view, levels, actual)
     if (
       !row &&
       seat === 0 &&
@@ -79,6 +94,7 @@ for (let i = 0; i < games; i++) {
         atCall,
         strong,
         size,
+        ...(pilot ? { profiles: view.profiles, id: i } : {}),
         win: result.win,
         exact: result.exact,
       }
@@ -89,6 +105,7 @@ for (let i = 0; i < games; i++) {
   const round = game.results[game.rounds - size]
   row.winner = Number(game.finalists[0] === 0)
   row.hit = Number(round.calls[0] === round.won[0])
+  if (pilot) appendFileSync(file, JSON.stringify(row) + '\n')
   rows.push(row)
   if ((i + 1) % 500 === 0) console.log('Completed', i + 1)
 }
