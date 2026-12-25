@@ -7,8 +7,9 @@ import { observations } from '../public/strategy.js'
 
 // The callback receives public observations at round start and post-round
 // scores. It never sees the policy assignment or any sealed rival calls.
-export function playGame(id, boundary, decision, balanced = false) {
-  const expanded = balanced === 'expanded' || balanced === 'search'
+export function playGame(id, boundary, decision, balanced = false, afterGame) {
+  const third = balanced === 'v3'
+  const expanded = third || balanced === 'expanded' || balanced === 'search'
   const count = expanded ? 2 + (id % 9) : 3 + (id % 4)
   const search = seeded(Math.imul(id, 795341) + 191)
   let futures = []
@@ -32,7 +33,7 @@ export function playGame(id, boundary, decision, balanced = false) {
     }
     return strategies[Math.floor(assignment() * strategies.length)]
   })
-  if (balanced === 'search' || (expanded && Math.floor(id / 9) % 32 === 7))
+  if (balanced === 'search' || (expanded && Math.floor(id / 9) % (third ? 8 : 32) === 7))
     roster[Math.floor(assignment() * count)] = 'Search'
   let profiles
   while (game.phase !== 'over') {
@@ -57,7 +58,7 @@ export function playGame(id, boundary, decision, balanced = false) {
             view,
             levels.map(() => null),
             search,
-            16,
+            third ? 32 : 16,
             futures,
           )
         : levels[seat] !== 'Learned'
@@ -79,5 +80,6 @@ export function playGame(id, boundary, decision, balanced = false) {
     if (call) game.call(seat, action)
     else game.play(seat, action)
   }
+  afterGame?.(game.history)
   return game.finalists[0]
 }

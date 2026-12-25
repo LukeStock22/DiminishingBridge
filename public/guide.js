@@ -1,3 +1,4 @@
+import { blendLesson, updateBlend } from './blend-lesson.js'
 import { cpuLesson, valueLesson, valueDemo, metricsLesson, metricExample, historyLesson } from './model-lessons.js'
 import { researchLesson } from './research-lesson.js'
 import { trialLesson } from './trial-lesson.js'
@@ -149,6 +150,7 @@ const pages = [
   ],
   ['CPU styles', cpuLesson],
   ['Game value', valueLesson],
+  ['Dynamic odds', blendLesson],
   ['Forecast accuracy', metricsLesson],
   ['Model history', historyLesson],
   [
@@ -186,6 +188,7 @@ export function openGuide(dialog) {
   root.addEventListener('click', (e) => {
     const button = e.target.closest('button')
     if (!button) return
+    if (button.dataset.mix) return updateBlend(button, root)
     if (button.dataset.gap !== undefined || button.dataset.prob !== undefined) {
       const isGap = button.dataset.gap !== undefined
       const key = isGap ? 'gap' : 'prob'

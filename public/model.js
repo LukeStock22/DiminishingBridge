@@ -183,7 +183,7 @@ export function simulateRounds(maximumSize, minimumSize, seatCount, random, onRo
 
 // Incremental, paired Monte Carlo. Candidates share deals, sampled future
 // scores, and random seeds. Never show a simulated actor the other hands.
-export function createSearch(view, seats, random = Math.random, onlyAction, evidenceFor = playEvidence) {
+export function createSearch(view, seats, random = Math.random, onlyAction, evidenceFor = playEvidence, profileFor = style) {
   // This round may use public history, never the actual policy behind a seat.
   const levels = Array(seats.length).fill(null)
   const { me, size, trick, phase, turn } = view
@@ -219,7 +219,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction, evid
   const playedBy = levels.map(() => [])
   for (const { seat, card } of history) playedBy[seat].push(card)
   const observed = observations(levels.length, history)
-  const styles = levels.map((_, i) => style(view.profiles?.[i]))
+  const styles = levels.map((_, i) => profileFor(view.profiles?.[i], i))
   const holdings = levels.map(() => ({ spades: 0, noTrump: 0, ruff: [0, 0, 0] }))
   const unseen = deck.filter((c) => !observed.seen[c] && !view.hand.includes(c))
   const owners = new Float64Array(52)

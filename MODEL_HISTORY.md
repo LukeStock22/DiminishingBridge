@@ -458,3 +458,56 @@ Repeat set after training the combined model. Each row uses the same 8,000 core 
 | Strategic card challenger | 754 / 1,000 | 614 vs 626 | −1.59 ± 2.96 pp |
 
 All four are interim, with approximate paired 95% margins overlapping zero. They do not establish a benefit or equivalence. Different completion counts prevent direct unpaired model rankings. Check experiments/*.hard-*.json and the strategic card subdirectory for later progress.
+
+## Position-dependent win forecasts · December 25
+
+**Status** Research only. Live game rankings and displayed odds are unchanged. The lesson uses the fitted model. No player identities, actual CPU settings or later cards are included in the prediction inputs.
+
+### How the dynamic weight works
+
+For every seat let s be the ordinary game-win estimate, v the frozen Generation 2 estimate on the same projected scoreboards and y the one-hot winner after playoffs. Compute one weight α for the entire table. Display s + α(v − s). A single convex combination keeps all seats nonnegative and their probabilities summing to one. The experimental recommendation maximizes v before the display adjustment. Evaluations below assess the actual recorded action, not the policy of choosing the highest forecast. See scripts/dynamic-recommendation.js.
+
+Fit α = clip(x·w,0,1) with nine inputs. These are 1, √(32/trials), twice the mixed-table estimate minus one, ordinary rounds remaining divided by the maximum after round one, (players − 4.5)/1.5, a bid indicator, four times the total variation distance between the forecasts capped at one, the highest simulated win probability and the product of the noise and mixed evidence terms. The learned table estimate uses public evidence from the 16,000-game table study. It is an estimate of the simulated population, not a rating of a person.
+
+The fitting objective before clipping sums squared residuals ||(y−s) − (v−s)(x·w)||² with ridge regularization on all slopes. The penalty is λ times the sum of weighted ||v−s||². Solve the small normal equations by coordinate descent. Select λ from .001 to 1 using five folds grouped by game ID and clipped Brier error. Chosen λ = .1. The display limits the fitted weight to 0–1. Coefficients are in public/dynamic-weights.js and research/dynamic-model.json. A separate weight fitted by trial budget alone was .91548, .89823 and .61819 at 32, 96 and 384 trials. These are useful controls, not the dynamic model.
+
+Training uses earlier V2 development and validation games (2,400 at 192 and 4,800 at 384). Those earlier results are now development data for this model. Add 1,600 new games at three budgets with weight 1/3 per snapshot. Total 8,800 distinct games. Test on 3,200 untouched games (IDs 1501600–1504799), half bids and half cards, half all-Medium and half mixed. Results at the three budgets reuse games. The 32 and 96 checkpoints include the same 384 warmups as the 384 checkpoint when applicable, so they are not CPU runtime comparisons. The simulation and V2 forecasts use the same deal weights.
+
+| Trials | Simulation Brier | Fixed .7405 | V2 | Budget only | Dynamic | Mean V2 weight |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 | .536951 | .516937 | .515484 | .515640 | .515934 | 78.60% |
+| 96 | .522419 | .513830 | .513419 | .513420 | .513158 | 76.75% |
+| 384 | .517769 | .512864 | .512752 | .513206 | .512473 | 75.52% |
+
+Primary comparison at 384 trials. Dynamic minus fixed Brier −.000391 ± .000558, minus simulation −.005296 ± .002552, minus V2 −.000279 ± .000641. Approximate paired 95% margins are exploratory. Dynamic log loss .94206 vs fixed .94345 and V2 .94254. ECE .541 pp vs fixed .584, V2 .589 and simulation .510. Dynamic weights averaged 83.16% mixed vs 67.89% all-Medium. Exploratory Δ vs fixed −.001189 ± .000938 mixed, +.000407 ± .000602 all-Medium. The one weight per game is predictive, not a causal explanation of playing strength. Do not promote on the small overall difference.
+
+For reproducibility, generate both older V2 studies as above, then run `node scripts/dynamic-games.js 0` through shard 3 and `node scripts/train-share.js fit` followed by `node scripts/train-share.js report`. Each position has its own atomic output and can be resumed. The reporting script falls back to the checked-in model if the local fit is absent. The locked second test uses 8,192 new games beginning at ID 4000000 with 1,024 trials and up to 1,024 warmups. Append `--confirm` to each generation command and run `node scripts/train-share.js confirm`. The local run is chained to report automatically after all shards. Primary endpoint is change from the fixed blend in Brier at 1,024. These observations extrapolate beyond 384. No tuning on the second test.
+
+### High-budget dynamic check
+
+Use `node scripts/train-share.js high`. Reconstruct only public table-mix inputs from the same game IDs, check replay winners and reuse the 100k forecasts. The first 128 are exploratory because earlier blocks were already inspected. The script additionally reports games after the first 128 separately. At 96 fully blocked games, simulation / V2 / fixed / dynamic Brier = .579705 / .569663 / .571440 / .569292. Dynamic minus fixed −.002148 ± .002173 and minus V2 −.000371 ± .003273. Corresponding log losses 1.05633 / 1.04316 / 1.04485 / 1.04080. Calibration error 3.772 / 3.544 / 3.399 / 3.484 pp. Little evidence for a best method at this budget. Do not mix partial, faster worker blocks into the comparison.
+
+### Behavioral estimates inside search
+
+Run `node scripts/check-behavior-search.js` with the checked-in lookup from the 48,000-game behavior training set. 1,200 fresh games (IDs 3200000–3201199), one recorded midround play each, 128 sampled deals, shared future scores and seeds. Use the exact-call forecast lift to adjust the prior for learned play by half the difference in predicted hit rates, bounded to .05–.95. For push and ruff, pool the history group’s predicted rate over public contexts relative to the matching context-only rate, multiply the observed style by the square root of that ratio, limit to .03–.97. This avoids treating a raw rate on all leads as the chance of trumping when void. Use those adjusted tendencies in bid evidence, play evidence and simulated replies. Compare ordinary evidence and the alternative that replays earlier legal choices. The original hidden hand is used only for scoring. A style prior remains an assumption. These tests do not change production defaults.
+
+| Method | Location Brier | Winner Brier | Winner ECE (pp) |
+| --- | ---: | ---: | ---: |
+| Live | .478564 | .476689 | 1.221 |
+| Adjusted profiles | .478539 | .476806 | 1.104 |
+| Replay | .471901 | .481218 | 1.007 |
+| Both | .471901 | .481092 | .804 |
+
+Profile-only location Δ −.000025 ± .000018, winner +.000117 ± .000620. Replay location Δ −.006664 ± .001108, winner +.004529 ± .004270. Both winner +.004403 ± .004335. The profile adjustment alone had little effect. Better card estimates do not guarantee better game-win odds. Test higher effective sample sizes and held-out human play before any release.
+
+### Strategic training across hidden deals
+
+`node scripts/hidden-training.js` uses 2,000 four-player mixed games, one nonforced midround choice per game with 2–8 cards initially. Rank all legal cards using the frozen champion as a reference. Compare 4,164 action pairs. The reference learner gets the first plausible allocation. The other averages 256 allocations per position with public evidence weights, shared between actions. For each finish, V2 estimates the difference between game win with actual standings and a tied starting scoreboard. The difference of these adjustments for the two actions is added to the original card preference. Only 20 extra inputs receive updates over eight passes. Simulation rollouts use the current round only. The true hidden hand and future winner are not training labels.
+
+On 5,000 fresh paired games the live model won 1,236, single-deal 1,230 and multi-deal 1,237. Multi minus single +.14 ± .26 pp. Multi minus live +.02 ± .34 pp. No basis for replacing Generation 6.
+
+### V3 candidate and continuing full-budget trials
+
+`node scripts/train-value.js 48000 --v3 --width=64` uses IDs 2000000–2047999, 2–10 seats, 6,003 games containing one 32-trial search opponent. The earlier expanded sample used 495 games with one 16-trial seat. The 64-neuron network uses the existing 12 inputs. The run is chained to `node scripts/validate-v3.js` on completion with 8,000 standard, 5,400 broader and 450 dedicated reduced-search games. It compares against V2, the previous broader network and the previous 64-neuron V2. No V3 performance claim until training and evaluation finish.
+
+08:33 local checkpoint, candidate vs live. Hard V1 169 vs 164 after 204/500 (+2.45 ± 5.35 pp), V2 160 vs 158 after 196/500 (+1.02 ± 5.30 pp), bidder 196 vs 204 after 237/500 (−3.38 ± 4.81 pp), strategic cards 621 vs 632 after 764/1,000 (−1.44 ± 2.96 pp). All comparisons remain open.

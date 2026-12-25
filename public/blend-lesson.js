@@ -1,0 +1,110 @@
+import { share, signals, inputNames } from './dynamic-share.js'
+import weights from './dynamic-weights.js'
+
+const pct = (x) => (x * 100).toFixed(1) + '%'
+const controls = [
+  [
+    'p',
+    'Evidence of mixed strategies',
+    [
+      [0.2, 'Low'],
+      [0.5, 'Unclear'],
+      [0.8, 'High'],
+    ],
+  ],
+  [
+    'size',
+    'Rounds after this one',
+    [
+      [2, '1'],
+      [6, '5'],
+      [11, '10'],
+    ],
+  ],
+  [
+    'trials',
+    'Trials per choice',
+    [
+      [32, '32'],
+      [384, '384'],
+      [100000, '100k'],
+    ],
+  ],
+  [
+    'bid',
+    'Decision',
+    [
+      [1, 'Bid'],
+      [0, 'Card'],
+    ],
+  ],
+]
+export function blendDemo(options = {}) {
+  const state = { p: 0.5, size: 6, trials: 384, bid: 0, ...options }
+  const row = { ...state, equity: [0.4, 0.3, 0.2, 0.1], second: [0.55, 0.2, 0.15, 0.1] }
+  const alpha = share(row, weights)
+  const x = signals(row)
+  const raw = x.reduce((s, v, i) => s + v * weights[i], 0)
+  const values = [
+    'A constant 1',
+    '√(32 ÷ trials)',
+    '2 × mixed probability − 1',
+    'Rounds left ÷ 12',
+    '(4 players − 4.5) ÷ 1.5',
+    '1 for a bid, 0 for a card',
+    'Half the sum of absolute forecast gaps × 4, capped at 1',
+    'Highest simulated win probability',
+    'Sampling noise × mixed evidence',
+  ]
+  return `<div class="lab blend-demo">
+  ${controls.map(([key, name, choices]) => `<p>${name}</p><div role="group" aria-label="${name}" class="lab-tabs">${choices.map(([v, label]) => `<button data-mix="${key}" data-value="${v}" aria-pressed="${state[key] === v}">${label}</button>`).join('')}</div>`).join('')}
+  <div aria-live="polite">
+  <div class="value-row"><span>V2 weight</span><span><i style="width:${pct(alpha)}"></i></span><b>${pct(alpha)}</b></div>
+  <div class="value-row"><span>Sim. weight</span><span><i style="width:${pct(1 - alpha)}"></i></span><b>${pct(1 - alpha)}</b></div>
+  <div class="equation">Your estimated game win<br>40% + ${alpha.toFixed(3)} × (55% − 40%) = ${pct(0.4 + 0.15 * alpha)}</div></div>
+  <p>${state.trials === 100000 ? '100k is beyond the training range. Treat this projection as experimental.' : 'For reference, the earlier fixed blend gives 51.1%.'}</p>
+  <details><summary>Inspect all nine inputs and weights</summary>
+  <p>For this four-player example, simulation gives 40%, 30%, 20%, 10%. V2 gives 55%, 20%, 15%, 10%. Multiply each input by its learned weight. Add all nine products and limit the result to 0–1.</p>
+  <ol>${x.map((v, i) => `<li><b>${inputNames[i]}</b><br>${values[i]}<br><code>x[${i}] = ${v.toFixed(4)}</code><br>${v.toFixed(4)} × ${weights[i].toFixed(4)} = ${(v * weights[i]).toFixed(4)}</li>`).join('')}</ol>
+  <p>Sum ${raw.toFixed(4)} · V2 share ${pct(alpha)}. Values shown are rounded.</p></details>
+  </div>`
+}
+export function updateBlend(button, root) {
+  const lab = button.closest('.blend-demo')
+  const state = Object.fromEntries(
+    [...lab.querySelectorAll('button[aria-pressed=true]')].map((b) => [
+      b.dataset.mix,
+      Number(b.dataset.value),
+    ]),
+  )
+  state[button.dataset.mix] = Number(button.dataset.value)
+  const open = lab.querySelector('details').open
+  lab.outerHTML = blendDemo(state)
+  root.querySelector('.blend-demo details').open = open
+  root
+    .querySelector('[data-mix="' + button.dataset.mix + '"][aria-pressed=true]')
+    .focus({ preventScroll: true })
+}
+export function blendLesson() {
+  return `<h3>When should we trust the network?</h3>
+  <p>Suppose simulation gives your move a 40% chance of winning and V2 gives it 55%. Keep those estimates fixed and see how the experimental model changes their weights. This demonstration uses fitted coefficients. The live coach still uses simulation.</p>
+  ${blendDemo()}
+  <details><summary>Did changing the weight help?</summary>
+  <p>We tested the same 3,200 fresh games at three trial counts. Lower whole-table Brier means smaller squared forecast errors. The fixed blend always uses 74.05% V2.</p>
+  <table><thead><tr><th>Trials</th><th>Fixed</th><th>V2</th><th>Dynamic</th></tr></thead><tbody>
+  <tr><td>32</td><td>0.5169</td><td>0.5155</td><td>0.5159</td></tr>
+  <tr><td>96</td><td>0.5138</td><td>0.5134</td><td>0.5132</td></tr>
+  <tr><td>384</td><td>0.5129</td><td>0.5128</td><td>0.5125</td></tr>
+  </tbody></table>
+  <p>At 384 trials the dynamic blend beat simulation alone (0.5178). Its advantage over the fixed blend was 0.00039 ± 0.00056. That range includes zero. Small differences in this table may be luck.</p>
+  <p>At 384 trials, average V2 weight was 83.2% at mixed tables and 67.9% at all-Medium tables. We used the actual table types only to summarize results. The model infers the mix from public history.</p></details>
+  <details><summary>What do the two methods share?</summary>
+  <p>For each possible deal, finish this round using your chosen action. Simulation plays later rounds. V2 uses the new scoreboard and public history to estimate the winner. Neither sees the true future. A single table-wide weight blends their probabilities so the seats still add to 100%.</p>
+  <p>One method can be more accurate on average and still be worse in some positions. A blend helps when their mistakes differ. If both misread the same hidden hand, mixing cannot undo that.</p></details>
+  <details><summary>How did the model learn?</summary>
+  <p>We used 8,800 simulated games. We tried several trial counts on some games and gave each game equal total weight. A lookup estimates whether past bids resemble a mixed table using earlier public results. It never reads CPU labels.</p>
+  <p>For each game, subtract the simulated probabilities from the actual winner vector (1 for the winner, 0 elsewhere). Predict that difference by multiplying the gap between V2 and simulation by a weighted sum of nine inputs.</p>
+  <div class="equation">s = simulation · v = V2<br>α = sum of input × weight<br>prediction = s + α × (v − s)</div>
+  <p>Ridge regression minimizes squared errors plus a penalty for large coefficients. We picked the penalty by splitting games into five groups and testing each group against a fit on the other four. All snapshots from one game stay together. The final test uses 3,200 separate games.</p>
+  <p>A noisy forecast does not automatically mean V2 is more accurate. The model was fitted at 32 to 384 trials. The 100,000-trial experiment checks whether its behavior carries over. A large V2 weight describes a forecasting choice, not certainty that a play is right.</p></details>`
+}

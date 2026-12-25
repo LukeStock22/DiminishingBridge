@@ -8,6 +8,7 @@ const second = process.argv.includes('--v2')
 const blind = process.argv.includes('--blind')
 const width = Number(process.argv.find((a) => a.startsWith('--width='))?.slice(8) ?? defaultWidth)
 if (![16, 32, 64].includes(width)) throw Error('Invalid width')
+const third = process.argv.includes('--v3')
 const expanded = process.argv.includes('--expanded')
 const random = seeded(637524)
 const offset = inputs * width
@@ -19,14 +20,14 @@ const rows = []
 for (let i = 0; i < games; i++) {
   const states = []
   const winner = playGame(
-    expanded ? 700000 + i : second ? 200000 + i : i,
+    third ? 2000000 + i : expanded ? 700000 + i : second ? 200000 + i : i,
     (scores, profiles, left) => {
       const xs = features(scores, profiles, left)
       if (blind) for (const x of xs) x.fill(0, 6, 11)
       states.push(xs)
     },
     null,
-    expanded ? 'expanded' : second ? 'diverse' : false,
+    third ? 'v3' : expanded ? 'expanded' : second ? 'diverse' : false,
   )
   for (const xs of states) rows.push({ xs, winner })
   if (i % 1000 === 999) console.log('games', i + 1, 'positions', rows.length)
@@ -68,7 +69,7 @@ if (!w.every(Number.isFinite)) throw Error('Invalid weights')
 mkdirSync('experiments', { recursive: true })
 writeFileSync(
   'experiments/value-' +
-    (expanded ? 'expanded-' : '') +
+    (third ? 'v3-' : expanded ? 'expanded-' : '') +
     (width !== 16 ? width + 'w-' : '') +
     (second ? 'v2-' : '') +
     (blind ? 'blind-' : '') +
