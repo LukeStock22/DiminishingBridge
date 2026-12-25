@@ -70,6 +70,7 @@ const smallScreen = matchMedia('(max-width: 680px), (pointer: coarse) and (max-w
 let mobilePanel = 'coach'
 let name = localStorage.bridgeName || 'You'
 const recentRoomKey = 'bridge.lastRoom'
+const recentRoomInfoKey = 'bridge.lastRoomInfo'
 let signedIn = false
 let accountRoom
 const identityReady = fetch('/api/config', { cache: 'no-store' }).then(async (response) => {
@@ -94,23 +95,29 @@ function send(type, value, fields) {
   socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
 }
 function home() {
-  const recent = accountRoom || localStorage.getItem(recentRoomKey)
+  const recent = accountRoom?.code || localStorage.getItem(recentRoomKey)
   const code = recent && /^[A-Z2-9]{6}$/.test(recent) ? recent : null
+  let details = accountRoom
+  if (!details) {
+    try { details = JSON.parse(localStorage.getItem(recentRoomInfoKey)) } catch {}
+  }
+  const summary = details?.code === code && Number.isInteger(details.players)
+    ? `${details.players} players · ${details.phase === 'lobby' ? 'In lobby' : details.round > details.rounds ? 'Playoff' : `Round ${details.round} of ${details.rounds}`}`
+    : 'Return to your table'
   root.innerHTML = `<section class="home-hero" aria-labelledby="home-title">
     <div class="home-copy"><span class="home-eyebrow">Play online</span>
       <h2 id="home-title">Diminishing Bridge</h2>
       <p>Play against CPUs, invite friends, or try today’s bidding challenge.</p>
-      <div class="home-primary">${code ? `<a class="home-continue" href="/?room=${code}">${icon('right')}<span><b>Continue game</b><small>Return to your table</small></span></a>` : ''}
+      <div class="home-primary">${code ? `<a class="home-continue" href="/?room=${code}">${icon('right')}<span><b>Continue game</b><small>${escape(summary)}</small></span></a>` : ''}
       <button class="gold home-quick" data-do="practice">${icon('plus')} Quick start <span>Play against 3 CPUs</span></button></div>
     </div>
-    <div class="home-art" aria-hidden="true"><div class="home-orbit"></div><div class="home-card card-back-home">♠</div><div class="home-card card-face-home"><span>A<br>♠</span><b>♠</b><span>A<br>♠</span></div><div class="home-chip">♠ <span>Spades are trump</span></div></div>
+    <div class="home-art" aria-hidden="true"><div class="home-orbit"></div><div class="home-card card-back-home">♠</div><div class="home-card card-face-home"><span>A<br>♠</span><b>♠</b><span>A<br>♠</span></div><div class="home-insight"><div class="home-insight-label">GAME ANALYSIS <span>●</span></div><svg viewBox="0 0 190 58" fill="none"><path class="home-grid" d="M0 15H190M0 35H190M0 55H190"/><path class="home-chart" d="M2 45 L28 37 L52 42 L78 24 L102 31 L128 14 L151 19 L187 5"/><circle class="home-chart-point" cx="187" cy="5" r="3"/></svg><div class="home-insight-footer"><span>Decisions</span><span>Review</span></div></div></div>
   </section>
   <section class="home-options" aria-label="Ways to play">
     <button class="home-option" data-do="new"><span class="home-option-icon">${icon('group')}</span><span><b>Create room</b><small>Invite friends or add CPUs</small></span>${icon('right')}</button>
     <button class="home-option" data-do="join"><span class="home-option-icon">${icon('join')}</span><span><b>Join room</b><small>Enter a table code</small></span>${icon('right')}</button>
     <button class="home-option home-daily" data-do="daily"><span class="home-option-icon">${icon('calendar')}</span><span><b>Daily Bid</b><small>One challenge, every day</small></span>${icon('right')}</button>
-  </section>
-  <div class="home-footer"><span>New to the game?</span><button class="plain" data-do="rules">Learn how to play ${icon('right')}</button></div>`
+  </section>`
 }
 function connect() {
   socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
@@ -126,7 +133,7 @@ function connect() {
         fetch('/api/rooms', { cache: 'no-store' }).then((response) => response.ok ? response.json() : [])
           .then((rooms) => {
             if (!getCode() && !data && rooms[0]?.code) {
-              accountRoom = rooms[0].code
+              accountRoom = rooms[0]
               home()
             }
           }).catch(() => {})
@@ -167,7 +174,12 @@ function connect() {
     sessionStorage['seat-' + data.code] = data.token
     if (data.view?.phase === 'over') {
       if (localStorage.getItem(recentRoomKey) === data.code) localStorage.removeItem(recentRoomKey)
-    } else localStorage.setItem(recentRoomKey, data.code)
+      localStorage.removeItem(recentRoomInfoKey)
+    } else {
+      localStorage.setItem(recentRoomKey, data.code)
+      localStorage.setItem(recentRoomInfoKey, JSON.stringify({ code: data.code, players: data.players.length,
+        round: data.view?.round ?? null, rounds: data.view?.rounds ?? null, phase: data.view?.phase ?? 'lobby' }))
+    }
     history.replaceState(null, '', '?room=' + data.code)
     render()
     animate?.()

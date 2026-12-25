@@ -125,7 +125,10 @@ export class GameStore {
       WHERE p.player_id = $1 ORDER BY r.updated_at DESC LIMIT 20`, [player])
     return result.rows.flatMap(({ code, snapshot }) => {
       const saved = JSON.parse(gunzipSync(snapshot))
-      return saved.game?.phase === 'over' ? [] : [{ code }]
+      const game = saved.game
+      if (game?.phase === 'over') return []
+      const round = game ? game.results.length + (game.phase === 'round' ? 0 : 1) : null
+      return [{ code, players: saved.players.length, round, rounds: game?.rounds ?? null, phase: game?.phase ?? 'lobby' }]
     })
   }
 
