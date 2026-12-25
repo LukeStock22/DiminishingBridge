@@ -56,6 +56,10 @@ export class GameStore {
       game_id uuid NOT NULL REFERENCES bridge_game_archives(game_id), player_id text NOT NULL,
       seat integer NOT NULL, PRIMARY KEY (game_id, player_id)
     )`)
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_room_players (
+      room_code text NOT NULL REFERENCES bridge_rooms(code) ON DELETE CASCADE,
+      player_id text NOT NULL, PRIMARY KEY (room_code, player_id)
+    )`)
     await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_attempts (
       player_id text NOT NULL, day text NOT NULL, display_name text NOT NULL,
       state jsonb NOT NULL, result jsonb, score double precision,
@@ -115,6 +119,16 @@ export class GameStore {
     return room
   }
 
+  async activeRooms(player) {
+    const result = await this.pool.query(`SELECT r.code, r.snapshot FROM bridge_rooms r
+      JOIN bridge_room_players p ON p.room_code = r.code
+      WHERE p.player_id = $1 ORDER BY r.updated_at DESC LIMIT 20`, [player])
+    return result.rows.flatMap(({ code, snapshot }) => {
+      const saved = JSON.parse(gunzipSync(snapshot))
+      return saved.game?.phase === 'over' ? [] : [{ code }]
+    })
+  }
+
   async save(room) {
     const snapshot = roomSnapshot(room)
     const bytes = gzipSync(JSON.stringify(snapshot))
@@ -127,6 +141,12 @@ export class GameStore {
         revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, updated_at = now()
         WHERE bridge_rooms.revision < EXCLUDED.revision`, [room.code, revision, bytes])
       if (!written.rowCount) throw Error('Stale table revision.')
+      await client.query('DELETE FROM bridge_room_players WHERE room_code = $1', [room.code])
+      for (const player of room.players) {
+        if (player.userId && !player.level)
+          await client.query(`INSERT INTO bridge_room_players (room_code, player_id) VALUES ($1, $2)
+            ON CONFLICT (room_code, player_id) DO NOTHING`, [room.code, player.userId])
+      }
       if (room.game?.phase === 'over' && room.gameId) {
         await client.query(`INSERT INTO bridge_game_archives (game_id, room_code, snapshot)
           VALUES ($1, $2, $3) ON CONFLICT (game_id) DO NOTHING`, [room.gameId, room.code, bytes])

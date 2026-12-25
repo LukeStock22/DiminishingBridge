@@ -46,6 +46,8 @@ test('Postgres commits rooms and immutable completed games, and rejects stale re
   assert.equal(await store.exists(original.code), false)
   await store.save(original)
   assert.equal(await store.exists(original.code), true)
+  assert.deepEqual(await store.activeRooms('verified-user'), [{ code: original.code }])
+  assert.deepEqual(await store.activeRooms('another-user'), [])
   const stale = await store.load(original.code)
   const restored = await store.load(original.code)
   assert.deepEqual(restored.game.view(0), original.game.view(0))
@@ -55,6 +57,7 @@ test('Postgres commits rooms and immutable completed games, and rejects stale re
   const finishedId = restored.gameId
   restored.game.phase = 'over'
   await store.save(restored)
+  assert.deepEqual(await store.activeRooms('verified-user'), [])
   restored.game = new Game(2)
   restored.gameId = randomUUID()
   await store.save(restored)

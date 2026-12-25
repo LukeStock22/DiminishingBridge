@@ -42,6 +42,15 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify(summary))
     }
+    if (path === '/api/rooms') {
+      if (req.method !== 'GET') return res.writeHead(405).end()
+      const user = identity && await identity.user(req)
+      if (!user) return res.writeHead(401).end()
+      if (!store) return res.writeHead(503).end()
+      const rooms = await store.activeRooms(user.id)
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify(rooms))
+    }
     if (path === '/api/games' || /^\/api\/games\/[0-9a-f-]{36}$/.test(path)) {
       if (req.method !== 'GET') return res.writeHead(405).end()
       const user = identity && await identity.user(req)

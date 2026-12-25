@@ -69,7 +69,9 @@ let socket,
 const smallScreen = matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 960px)')
 let mobilePanel = 'coach'
 let name = localStorage.bridgeName || 'You'
+const recentRoomKey = 'bridge.lastRoom'
 let signedIn = false
+let accountRoom
 const identityReady = fetch('/api/config', { cache: 'no-store' }).then(async (response) => {
   if (!(await response.json()).identity) return
   const identity = await import('/identity-sdk.js')
@@ -91,6 +93,25 @@ function send(type, value, fields) {
   if (!socket || socket.readyState !== 1) return toast('Reconnecting…')
   socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
 }
+function home() {
+  const recent = accountRoom || localStorage.getItem(recentRoomKey)
+  const code = recent && /^[A-Z2-9]{6}$/.test(recent) ? recent : null
+  root.innerHTML = `<section class="home-hero" aria-labelledby="home-title">
+    <div class="home-copy"><span class="home-eyebrow">Play online</span>
+      <h2 id="home-title">Diminishing Bridge</h2>
+      <p>Play against CPUs, invite friends, or try today’s bidding challenge.</p>
+      <div class="home-primary">${code ? `<a class="home-continue" href="/?room=${code}">${icon('right')}<span><b>Continue game</b><small>Return to your table</small></span></a>` : ''}
+      <button class="gold home-quick" data-do="practice">${icon('plus')} Quick start <span>Play against 3 CPUs</span></button></div>
+    </div>
+    <div class="home-art" aria-hidden="true"><div class="home-orbit"></div><div class="home-card card-back-home">♠</div><div class="home-card card-face-home"><span>A<br>♠</span><b>♠</b><span>A<br>♠</span></div><div class="home-chip">♠ <span>Spades are trump</span></div></div>
+  </section>
+  <section class="home-options" aria-label="Ways to play">
+    <button class="home-option" data-do="new"><span class="home-option-icon">${icon('group')}</span><span><b>Create room</b><small>Invite friends or add CPUs</small></span>${icon('right')}</button>
+    <button class="home-option" data-do="join"><span class="home-option-icon">${icon('join')}</span><span><b>Join room</b><small>Enter a table code</small></span>${icon('right')}</button>
+    <button class="home-option home-daily" data-do="daily"><span class="home-option-icon">${icon('calendar')}</span><span><b>Daily Bid</b><small>One challenge, every day</small></span>${icon('right')}</button>
+  </section>
+  <div class="home-footer"><span>New to the game?</span><button class="plain" data-do="rules">Learn how to play ${icon('right')}</button></div>`
+}
 function connect() {
   socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
   socket.onopen = async () => {
@@ -99,7 +120,18 @@ function connect() {
     const token = sessionStorage['seat-' + code]
     if (code && (token || signedIn)) send('resume', null, { code, token })
     else if (code) showJoin(code)
-    else send('practice', null, { name })
+    else {
+      home()
+      if (signedIn) {
+        fetch('/api/rooms', { cache: 'no-store' }).then((response) => response.ok ? response.json() : [])
+          .then((rooms) => {
+            if (!getCode() && !data && rooms[0]?.code) {
+              accountRoom = rooms[0].code
+              home()
+            }
+          }).catch(() => {})
+      }
+    }
   }
   socket.onmessage = ({ data: raw }) => {
     const next = JSON.parse(raw)
@@ -110,10 +142,12 @@ function connect() {
           return toast(next.error)
         }
         delete sessionStorage['seat-' + getCode()]
+        accountRoom = null
+        if (localStorage.getItem(recentRoomKey) === getCode()) localStorage.removeItem(recentRoomKey)
         data = null
         history.replaceState(null, '', '/')
         modal.close()
-        send('practice', null, { name })
+        home()
       } else if (!data) showJoin(getCode())
       if (data && !next.expired) render()
       return toast(next.error)
@@ -131,6 +165,9 @@ function connect() {
     syncOpportunities(data)
     preview = undefined
     sessionStorage['seat-' + data.code] = data.token
+    if (data.view?.phase === 'over') {
+      if (localStorage.getItem(recentRoomKey) === data.code) localStorage.removeItem(recentRoomKey)
+    } else localStorage.setItem(recentRoomKey, data.code)
     history.replaceState(null, '', '?room=' + data.code)
     render()
     animate?.()
@@ -619,8 +656,7 @@ function roomForm(code) {
   }
 }
 function showJoin(code = '') {
-  if (!data)
-    root.innerHTML = '<p class="loading">Enter a name to join, or <a href="/">play against CPUs</a>.</p>'
+  if (!data) home()
   roomForm(code)
 }
 function showProfile(i) {
@@ -765,9 +801,9 @@ document.addEventListener('click', async (event) => {
     case 'join':
       return showJoin()
     case 'practice':
-      name = $('input[name=name]').value.trim() || name
+      name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
-      modal.close()
+      if (modal.open) modal.close()
       return send('practice', null, { name })
     case 'copy':
       try {
