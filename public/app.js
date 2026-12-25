@@ -1,4 +1,5 @@
 import { openDaily } from './daily-game.js'
+import { sceneMarkup, startScene } from './home-scene.js'
 import { bidReveal } from './bid-reveal.js'
 import { standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
@@ -65,7 +66,9 @@ let socket,
   section = 'all',
   nav,
   preview,
-  messageTimer
+  messageTimer,
+  queued,
+  leavingHome = false
 const smallScreen = matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 960px)')
 let mobilePanel = 'coach'
 let name = localStorage.bridgeName || 'You'
@@ -91,33 +94,58 @@ function toast(text) {
 }
 
 function send(type, value, fields) {
-  if (!socket || socket.readyState !== 1) return toast('Reconnecting…')
+  if (!socket || socket.readyState !== 1) {
+    // Keep a choice made on the home page while the server is still waking up.
+    if (!data && ['practice', 'create', 'join', 'resume'].includes(type)) {
+      queued = [type, value, fields]
+      return
+    }
+    return toast('Reconnecting…')
+  }
   socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
 }
-function home() {
-  const recent = accountRoom?.code || localStorage.getItem(recentRoomKey)
-  const code = recent && /^[A-Z2-9]{6}$/.test(recent) ? recent : null
-  let details = accountRoom
-  if (!details) {
-    try { details = JSON.parse(localStorage.getItem(recentRoomInfoKey)) } catch {}
-  }
-  const summary = details?.code === code && Number.isInteger(details.players)
-    ? `${details.players} players · ${details.phase === 'lobby' ? 'In lobby' : details.round > details.rounds ? 'Playoff' : `Round ${details.round} of ${details.rounds}`}`
-    : 'Return to your table'
-  root.innerHTML = `<section class="home-hero" aria-labelledby="home-title">
-    <div class="home-copy"><span class="home-eyebrow">Play online</span>
-      <h2 id="home-title">Diminishing Bridge</h2>
-      <p>Play against CPUs, invite friends, or try today’s bidding challenge.</p>
-      <div class="home-primary">${code ? `<a class="home-continue" href="/?room=${code}">${icon('right')}<span><b>Continue game</b><small>${escape(summary)}</small></span></a>` : ''}
-      <button class="gold home-quick" data-do="practice">${icon('plus')} Quick start <span>Play against 3 CPUs</span></button></div>
+function savedRoom() {
+  let local
+  try { local = JSON.parse(localStorage.getItem(recentRoomInfoKey)) } catch {}
+  const code = accountRoom?.code || localStorage.getItem(recentRoomKey)
+  if (!code || !/^[A-Z2-9]{6}$/.test(code)) return null
+  const token = local?.code === code ? local.token : undefined
+  const details = accountRoom || (local?.code === code ? local : {})
+  return { ...details, code, token }
+}
+function roundSteps(round, rounds) {
+  return `<span class="continue-steps" aria-hidden="true">${Array.from({ length: rounds }, (_, i) => `<i class="${i < round - 1 ? 'past' : i === round - 1 ? 'now' : ''}" style="--h:${(rounds - i) / rounds}"></i>`).join('')}</span>`
+}
+function homeActions() {
+  const room = savedRoom()
+  const playing = room && Number.isInteger(room.round)
+  const summary = !room || !Number.isInteger(room.players)
+    ? 'Return to your table'
+    : `${room.players} players · ${!playing ? 'In lobby' : room.round > room.rounds ? 'Playoff' : `Round ${room.round} of ${room.rounds}`}`
+  const left = Math.ceil((86400000 - (Date.now() % 86400000)) / 60000)
+  const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return `${room ? `<button class="gold home-main" data-do="continue"><span><b>Continue game</b><small>${escape(summary)}</small></span>${playing && room.round <= room.rounds ? roundSteps(room.round, room.rounds) : icon('right')}</button>` : ''}
+    <button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>New game against 3 CPUs</small></span>${icon('right')}</button>
+    <div class="home-pair">
+      <button data-do="new">${icon('group')}<b>Create room</b></button>
+      <button data-do="join">${icon('join')}<b>Join room</b></button>
     </div>
-    <div class="home-art" aria-hidden="true"><div class="home-orbit"></div><div class="home-card card-back-home">♠</div><div class="home-card card-face-home"><span>A<br>♠</span><b>♠</b><span>A<br>♠</span></div><div class="home-insight"><div class="home-insight-label">GAME ANALYSIS <span>●</span></div><svg viewBox="0 0 190 58" fill="none"><path class="home-grid" d="M0 15H190M0 35H190M0 55H190"/><path class="home-chart" d="M2 45 L28 37 L52 42 L78 24 L102 31 L128 14 L151 19 L187 5"/><circle class="home-chart-point" cx="187" cy="5" r="3"/></svg><div class="home-insight-footer"><span>Decisions</span><span>Review</span></div></div></div>
-  </section>
-  <section class="home-options" aria-label="Ways to play">
-    <button class="home-option" data-do="new"><span class="home-option-icon">${icon('group')}</span><span><b>Create room</b><small>Invite friends or add CPUs</small></span>${icon('right')}</button>
-    <button class="home-option" data-do="join"><span class="home-option-icon">${icon('join')}</span><span><b>Join room</b><small>Enter a table code</small></span>${icon('right')}</button>
-    <button class="home-option home-daily" data-do="daily"><span class="home-option-icon">${icon('calendar')}</span><span><b>Daily Bid</b><small>One challenge, every day</small></span>${icon('right')}</button>
-  </section>`
+    <button class="home-daily" data-do="daily"><span><b>Daily Bid</b><small>${day} · New hands in ${left >= 60 ? Math.floor(left / 60) + 'h ' : ''}${left % 60}m</small></span>
+      <span class="home-week" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</span></button>`
+}
+function home() {
+  document.body.classList.add('at-home')
+  if ($('#home-actions')) {
+    $('#home-actions').innerHTML = homeActions()
+    return
+  }
+  const letters = (word, start) => `<span class="home-word">${[...word].map((c, i) => `<i style="--i:${start + i}">${c}</i>`).join('')}</span>`
+  root.innerHTML = `<div class="home">
+    <h2 class="home-title" aria-label="Diminishing Bridge"><span aria-hidden="true">${letters('Diminishing', 0)} ${letters('Bridge', 11)}</span></h2>
+    <div class="home-actions" id="home-actions">${homeActions()}</div>
+    <section class="home-table" aria-label="Example game with live win chances">${sceneMarkup}</section>
+  </div>`
+  startScene($('.home-table'))
 }
 function connect() {
   socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
@@ -125,10 +153,15 @@ function connect() {
     await identityReady
     const code = getCode()
     const token = sessionStorage['seat-' + code]
+    if (code) queued = undefined
     if (code && (token || signedIn)) send('resume', null, { code, token })
     else if (code) showJoin(code)
     else {
       home()
+      if (queued) {
+        send(...queued)
+        queued = undefined
+      }
       if (signedIn) {
         fetch('/api/rooms', { cache: 'no-store' }).then((response) => response.ok ? response.json() : [])
           .then((rooms) => {
@@ -177,19 +210,28 @@ function connect() {
       localStorage.removeItem(recentRoomInfoKey)
     } else {
       localStorage.setItem(recentRoomKey, data.code)
-      localStorage.setItem(recentRoomInfoKey, JSON.stringify({ code: data.code, players: data.players.length,
+      localStorage.setItem(recentRoomInfoKey, JSON.stringify({ code: data.code, token: data.token, players: data.players.length,
         round: data.view?.round ?? null, rounds: data.view?.rounds ?? null, phase: data.view?.phase ?? 'lobby' }))
     }
     history.replaceState(null, '', '?room=' + data.code)
-    render()
-    animate?.()
+    const show = () => {
+      leavingHome = false
+      document.body.classList.remove('at-home')
+      render()
+      animate?.()
+    }
+    // A newer update can arrive before the transition draws. It uses the latest data.
+    if (leavingHome) return
+    leavingHome = Boolean($('.home') && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (leavingHome) document.startViewTransition(show)
+    else show()
   }
   socket.onclose = ({ code }) => {
     if (code === 4001 || code === 4002) {
       delete sessionStorage['seat-' + getCode()]
       modal.close()
       root.innerHTML =
-        '<p class="loading">This seat is no longer connected. <a href="/">Return to practice</a></p>'
+        '<p class="loading">This seat is no longer connected. <a href="/">Return home</a></p>'
       return
     }
     toast('Connection lost. Reconnecting…')
@@ -812,7 +854,19 @@ document.addEventListener('click', async (event) => {
       return roomForm()
     case 'join':
       return showJoin()
+    case 'continue': {
+      const room = savedRoom()
+      if (!room) return home()
+      button.disabled = true
+      if (room.token) sessionStorage['seat-' + room.code] = room.token
+      history.replaceState(null, '', '?room=' + room.code)
+      return send('resume', null, { code: room.code, token: room.token })
+    }
     case 'practice':
+      if (button.closest('#home-actions')) {
+        button.disabled = true
+        button.querySelector('small').textContent = 'Dealing…'
+      }
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
@@ -963,5 +1017,8 @@ if (params.has('history')) {
     data = await response.json()
     syncOpportunities(data)
     render()
-  }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return to practice</a></p>' })
-} else connect()
+  }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return home</a></p>' })
+} else {
+  if (!getCode()) home()
+  connect()
+}

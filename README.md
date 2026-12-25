@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3106 npm start` and open [port 3106](http://127.0.0.1:3106). The first visit deals a four-player practice game. **New game** creates a lobby where you can name yourself, invite friends, and choose a profile for each CPU. Two players can start immediately. Pick **Join table** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
+Open [the game](http://127.0.0.1:3000). If that port is occupied, use `PORT=3106 npm start` and open [port 3106](http://127.0.0.1:3106). The home page offers **Quick start** for a four-player game against CPUs, **Create room**, **Join room**, **Daily Bid** and, when this browser or your account has an unfinished table, **Continue game**. **Create room** opens a lobby where you can name yourself, invite friends, and choose a profile for each CPU. Two players can start immediately. Pick **Join room** to enter a code. To simulate two humans locally, use a separate browser or private window for the invite.
 
 The default server listens only on this computer. For a trusted local network, start it with `HOST=0.0.0.0 PORT=3000 npm start` and open the computer’s LAN address on the host browser before copying the invite. A link to 127.0.0.1 only works on the host computer.
 
@@ -38,6 +38,10 @@ Progress and results stay in this browser. Closing the dialog leaves the current
 On the daily result screen, Share result opens the device share sheet or copies the result when sharing is unavailable. The link opens Daily Bid without sharing the hand or bids.
 
 To add the game to an iPhone home screen, open it in Safari and choose Share → Add to Home Screen. On supported Android browsers, use Install app or Add to Home screen from the browser menu. The home-screen app needs an internet connection and uses its own browser storage; it does not currently sync games or Daily Bid results across devices.
+
+## Home page
+
+The table on the home page replays the last five rounds of a recorded CPU game. The percentages are the production search's own estimates at 50 to 20,000 simulations per choice, saved in `public/home-game.js`, so the page runs no analysis itself. `public/home-scene.js` animates it. It pauses off screen and holds still under reduced motion until someone presses Play. Run `node scripts/home-game.js write 4556` to regenerate the recording, or `scan` to look for another game.
 
 ## Rules and recovery
 
