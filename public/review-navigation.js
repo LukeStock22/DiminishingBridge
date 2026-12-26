@@ -70,6 +70,16 @@ export function switchPlayer(history, index, seat, section = 'all') {
     ?.index
 }
 
+// Overall first, then you, then everyone else in seat order. seat is undefined on Overall.
+export function reviewTabs({ players, seat: own }, seat, { avatar, escape }) {
+  const order = [own, ...players.keys()].filter((id, i, all) => players[id] && all.indexOf(id) === i)
+  const tab = (id) => `<button data-do="review-player" data-id="${id}" class="${id === own ? 'own' : ''}" aria-current="${id === seat ? 'page' : 'false'}">${avatar(players[id])}<span>${id === own ? 'You' : escape(players[id].name)}</span></button>`
+  return `<nav class="review-tabs" aria-label="Game review">
+    <div class="review-tab-list"><button data-do="overall" aria-current="${seat === undefined ? 'page' : 'false'}">${icon('chart')}<span>Overall</span></button>${order.map(tab).join('')}</div>
+    <button class="plain" data-do="exit" aria-label="Exit review" title="Exit review">${icon('x')}<span>Exit review</span></button>
+  </nav>`
+}
+
 export function reviewTools(nav) {
   const { section, moves, position, current, roundMoves, previous, forward } = nav
   const bidding = section === 'call'
@@ -105,7 +115,6 @@ export function reviewTools(nav) {
     <button class="outline" data-do="previous" aria-label="Previous move" title="Previous move (←)" ${previous === undefined ? 'disabled' : ''}>${icon('left')}</button>
     <strong aria-live="polite">${unit} ${position + 1} of ${moves.length}</strong>
     <button class="outline" data-do="forward" aria-label="Next move" title="Next move (→)" ${forward === undefined ? 'disabled' : ''}>${icon('right')}</button>
-    <button class="plain" data-do="exit">Exit review</button>
   </div>
   <div class="round-moves" role="group" aria-label="${bidding ? 'Bids by round' : current.round + (section === 'play' ? ' cards' : ' call and tricks')}">${choices}</div>`
 }

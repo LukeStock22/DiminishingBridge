@@ -3,6 +3,8 @@ import { sceneMarkup, startScene } from './home-scene.js'
 import { bidReveal } from './bid-reveal.js'
 import { movement, standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
+import { analyzeEveryone, retryAnalysis, syncAnalysis } from './game-analysis.js'
+import { closeOverview, renderOverview } from './overview.js'
 import { openGuide } from './guide.js'
 import { openRecords } from './records.js'
 import { motionLeft, playMotion, queueMotion } from './motion.js'
@@ -10,6 +12,7 @@ import {
   completedTrick,
   navigation,
   playerMoves,
+  reviewTabs,
   reviewTools,
   switchPlayer,
 } from './review-navigation.js'
@@ -68,6 +71,7 @@ let socket,
   timing,
   bid = 0,
   review = -1,
+  overall = false,
   section = 'all',
   nav,
   preview,
@@ -106,6 +110,7 @@ function startLesson() {
   clearTimeout(lessonTimer)
   if (modal.open) modal.close()
   lesson = createLesson()
+  overall = false
   bid = 0
   preview = undefined
   review = -1
@@ -271,6 +276,7 @@ function connect() {
       bid = 0
       preview = undefined
       review = -1
+      overall = false
       mobilePanel = 'coach'
       // Help, records and sign-in have nothing to do with the round, so they stay open.
       if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code')) modal.close()
@@ -286,6 +292,7 @@ function connect() {
     data = next
     if (data.view?.phase !== 'over') setCoach(data.live)
     syncOpportunities(data)
+    syncAnalysis(data)
     preview = undefined
     sessionStorage['seat-' + data.code] = data.token
     if (data.view?.phase === 'over') {
@@ -634,6 +641,14 @@ function lessonStrip() {
 }
 function render() {
   if (!data) return
+  if (overall) {
+    nav = null
+    view = tableView = data.view
+    stopCoach()
+    renderReview(data, null, escape)
+    return renderOverview(root, data, { avatar, escape, tabs: reviewTabs(data, undefined, { avatar, escape }) })
+  }
+  closeOverview()
   nav = review >= 0 ? navigation(data.history, review, section) : null
   if (nav) review = nav.current.index
   view = nav ? nav.current.move.before : data.view
@@ -661,7 +676,7 @@ function render() {
   const away = data.players.findIndex((p) => !p.level && !p.online)
   const practice = data.players.filter((p) => !p.level).length === 1
   const others = view.active.length - (view.me < 0 ? 0 : 1)
-  root.innerHTML = `<div class="layout ${lesson ? 'solo' : ''}"><div class="game">
+  root.innerHTML = `${nav ? reviewTabs(data, nav.seat, { avatar, escape }) : ''}<div class="layout ${lesson ? 'solo' : ''}"><div class="game">
     ${nav ? reviewTools(nav) : lesson ? lessonStrip() : tableInfo()}
     <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${others === 9 ? 3 : Math.floor(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
       <div class="felt"></div>
@@ -684,6 +699,9 @@ function render() {
     </div>
   </div>${lesson ? '' : `<aside data-panel="${mobilePanel}">${panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside>`}</div>`
   if (nav) {
+    const tabs = $('.review-tab-list')
+    const tab = tabs.querySelector('[aria-current="page"]')
+    tabs.scrollLeft = tab.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2
     const strip = $('.round-moves')
     const selected = strip.querySelector('[aria-current="step"]')
     strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2
@@ -991,6 +1009,12 @@ document.addEventListener('click', async (event) => {
       return dialog('Bids &amp; plays by round', mapPanel(nav))
     case 'map-jump':
       modal.close()
+      if (overall) {
+        overall = false
+        section = 'all'
+        goToMove(value, '.round-moves [aria-current="step"]')
+        return scrollTo({ top: 0 })
+      }
       section = data.history[value].before.phase
       goToMove(value, '.round-moves [aria-current="step"]')
       return $('.reviewtools').scrollIntoView({ block: 'nearest' })
@@ -1158,13 +1182,33 @@ document.addEventListener('click', async (event) => {
       setCoach(true)
       section = 'all'
       showCompleted = false
-      return goToMove(playerMoves(data.history, data.seat)[0]?.index)
+      review = -1
+    // falls through
+    case 'overall':
+      overall = true
+      render()
+      return scrollTo({ top: 0 })
+    case 'review-player': {
+      const fresh = review < 0
+      const from = overall
+      overall = false
+      analyzeEveryone()
+      goToMove(
+        fresh ? playerMoves(data.history, value)[0]?.index : switchPlayer(data.history, review, value, section),
+        `.review-tabs [data-id="${value}"]`,
+      )
+      if (from) scrollTo({ top: 0 })
+      return
+    }
+    case 'retry-analysis':
+      return retryAnalysis()
     case 'previous':
     case 'forward':
       return goToMove(nav[action], `[data-do="${action}"]`)
     case 'exit':
       mobilePanel = 'coach'
       review = -1
+      overall = false
       break
     default:
       return send(action, value)
@@ -1179,8 +1223,6 @@ document.addEventListener('change', (event) => {
     if (!data) home()
   }
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
-  if (event.target.id === 'review-player')
-    goToMove(switchPlayer(data.history, review, Number(event.target.value), section), '#review-player')
   if (event.target.id === 'review-round')
     goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')
 })
@@ -1214,6 +1256,7 @@ if (params.has('history')) {
     if (!response.ok) throw Error()
     data = await response.json()
     syncOpportunities(data)
+    syncAnalysis(data)
     render()
   }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return home</a></p>' })
 } else {

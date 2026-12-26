@@ -1,43 +1,30 @@
 import { accuracyHighlights, decisionMap, roundMisses } from './decision-map.js'
+import { onAnalysis, prioritize, record, scores } from './game-analysis.js'
 import { sections } from './review-navigation.js'
 import { grade } from './review.js'
 import { label } from './rules.js'
 
-let worker, game, owner, redraw
+let redraw
 let wholeGame = true
 export function toggleChart() {
   wholeGame = !wholeGame
   redraw?.()
 }
-const scores = new Map()
 const pct = (x) => (x * 100).toFixed(1) + '%'
 const pp = (x) => (x * 100).toFixed(1) + ' pp'
 export function mapPanel(nav) {
   return '<div id="decision-map">' + decisionMap(nav, scores) + '</div>'
 }
 export function updateGrade(index, stats, action) {
-  if (stats.trials < 256 || stats.trials <= (scores.get(index)?.trials ?? 0)) return
-  scores.set(index, grade(stats, action))
-  redraw?.()
+  if (stats.trials >= 256) record(index, grade(stats, action))
 }
-function stopReview() {
-  redraw = null
-  worker?.terminate()
-  worker = null
-  owner = null
-}
+onAnalysis(() => redraw?.())
 export function renderReview(data, nav, escape) {
   const root = document.querySelector('#recap')
-  if (!root) {
-    wholeGame = true
-    stopReview()
+  if (!nav || !root) {
+    if (!data?.history) wholeGame = true
+    redraw = null
     return
-  }
-  const id = data.code + '-' + data.version
-  if (game !== id) {
-    stopReview()
-    game = id
-    scores.clear()
   }
   const {
     seat,
@@ -45,26 +32,10 @@ export function renderReview(data, nav, escape) {
     moves,
     current: { index },
   } = nav
-  if (owner !== seat || !worker) {
-    stopReview()
-    owner = seat
-    const items = nav.allMoves.filter((m) => !scores.has(m.index))
-    worker = new Worker('/review-worker.js', { type: 'module' })
-
-    worker.postMessage({
-      items: items.map(({ index, move }) => ({
-        index,
-        move: { action: move.action, before: { ...move.before, known: undefined } },
-      })),
-    })
-  }
+  prioritize(seat)
   // Redraw in the current selection even if analysis started on a different move.
   redraw = draw
-  worker.onmessage = ({ data: result }) => {
-    if ((scores.get(result.index)?.trials ?? 0) >= result.trials) return
-    scores.set(result.index, result)
-    draw()
-  }
+  let shown
   const bidding = section === 'call'
   const results = bidding
     ? moves.map(({ move: { before, action } }) => ({
@@ -119,8 +90,8 @@ export function renderReview(data, nav, escape) {
       <tbody><tr><td>This ${current.trick ? 'play' : 'bid'}</td>${current.grade ? `<td>${current.points.toFixed(2)}</td><td>${pp(current.gap)}</td>` : '<td colspan="2">Analyzing…</td>'}</tr>
       ${bidding ? '' : `<tr><td>${round} · Card plays</td>${totals.pending ? `<td colspan="2">${totals.total - totals.pending}/${totals.total} analyzed</td>` : `<td>${totals.points.toFixed(2)}</td><td>${pp(totals.gap)}</td>`}</tr>`}
       </tbody></table>`
-    if (!root.querySelector('#review-player'))
-      root.innerHTML = `<div class="paneltitle"><h2>Game review</h2><select aria-label="Review player" id="review-player">${data.players.map((p, i) => `<option value="${i}" ${i === seat ? 'selected' : ''}>${i === data.seat ? 'My moves' : escape(p.name)}</option>`).join('')}</select></div>
+    if (!root.querySelector('.review-body'))
+      root.innerHTML = `<h2>${seat === data.seat ? 'Your game' : escape(data.players[seat].name) + '’s game'}</h2>
    <div class="review-body"></div>
    <details class="review-help"><summary>How to read this review</summary>
    <p>Both accuracy scores cover the full game. The chart and top choices follow your move filter. The arrow points from the actual move to the top simulated game-win estimate. Select a bar to replay that decision. Height shows the game-win forecast, including V2 at 3–6 seats when later rounds remain. Coral marks a gap larger than sampling uncertainty.</p>
@@ -143,10 +114,9 @@ export function renderReview(data, nav, escape) {
     const scroll = body.querySelector(
       wholeGame && !bidding ? '.timeline.whole' : '.timeline:not(.whole)',
     )?.scrollLeft
-    body.innerHTML = `
+    const html = `
    ${accuracyHighlights(nav, scores)}
    <button class="outline map-open" data-do="map">Bids &amp; plays by round <span aria-hidden="true">↗</span></button>
-   <button class="outline map-open" data-do="opportunities">Hand opportunities</button>
    <div class="recap-title">${bidding ? 'Game win by bid' : `${wholeGame ? 'Full game' : current.round} · Game win <button class="plain" data-do="chart">${wholeGame ? 'Show round' : 'Show full game'}</button>`}</div>
    <div class="win-chart"><div aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><div class="timeline${wholeGame && !bidding ? ' whole' : ''}">${select}</div></div>
    ${bidding ? `<div class="bid-results"><b>${made}/${results.length} exact calls</b><span>${current.round} · Called ${current.move.action}, won ${results[nav.position].won}</span></div>` : ''}
@@ -154,17 +124,22 @@ export function renderReview(data, nav, escape) {
    ${missed}
    <div class="recap-title">${sections[section]} <span>${ready.length}/${moves.length} analyzed</span></div>
    <div class="recap-metrics"><div>Top choices<b>${scored.length ? picks + '/' + scored.length : '–'}</b></div><div>Close<b>${scored.filter((r) => r.grade === 'Close').length}</b></div><div>Avg. win drop<b>${scored.length ? pp(loss / scored.length) : '–'}</b></div></div>
-   <div class="recap-title">Biggest opportunities <span>Full game</span></div>
+   <div class="recap-title">Biggest misses <span>Full game</span></div>
    ${
      important
        .slice(0, 3)
        .map(
          (r) =>
-           `<button class="moment" data-do="jump" data-id="${r.index}"><span>${r.round.replace('Round ', 'R')}${r.trick ? ' · T' + r.trick : ''} · ${fmt(r, r.move.action)} → ${fmt(r, r.best)}</span><b>+${pp(r.gap)}</b></button>`,
+           `<button class="moment" data-do="jump" data-id="${r.index}"><span>${r.round.replace('Round ', 'R')}${r.trick ? ' · T' + r.trick : ''} · ${fmt(r, r.move.action)} → ${fmt(r, r.best)}</span><b>−${pp(r.gap)}</b></button>`,
        )
        .join('') ||
      (ready.length < moves.length ? '<p>Analyzing decisions…</p>' : '<p>No clear misses found.</p>')
-   }`
+   }
+   <button class="outline map-open" data-do="opportunities">Hand opportunities <span aria-hidden="true">↗</span></button>`
+    // Replacing a button mid-tap loses the tap, so leave the page alone unless something changed.
+    if (html === shown) return
+    shown = html
+    body.innerHTML = html
     const chart = body.querySelector('.timeline')
     const chosen = chart.querySelector('.chosen')
     if (scroll !== undefined) chart.scrollLeft = scroll
