@@ -70,7 +70,8 @@ let socket,
   messageTimer,
   queued,
   leavingHome = false,
-  triedCode
+  triedCode,
+  ready = false
 const smallScreen = matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 960px)')
 let mobilePanel = 'coach'
 let name = localStorage.bridgeName || 'You'
@@ -96,7 +97,7 @@ function toast(text) {
 }
 
 function send(type, value, fields) {
-  if (!socket || socket.readyState !== 1) {
+  if (!ready || socket.readyState !== 1) {
     // Keep a choice made on the home page while the server is still waking up.
     if (!data && ['practice', 'create', 'join', 'resume'].includes(type)) {
       queued = [type, value, fields]
@@ -150,9 +151,12 @@ function home() {
   startScene($('.home-table'))
 }
 function connect() {
+  ready = false
   socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
   socket.onopen = async () => {
     await identityReady
+    // Until here a choice waits in the queue. Sent any earlier, it would be followed by a second resume.
+    ready = true
     const code = getCode()
     const token = sessionStorage['seat-' + code]
     if (code) queued = undefined

@@ -65,7 +65,12 @@ test('a committed private game resumes after an abrupt server restart', { timeou
   assert.equal(resumed.state.view.called[0], true)
   assert.equal(resumed.state.view.known, undefined)
   assert.equal(resumed.state.history, undefined)
+  // Someone opening an invite has no seat yet, so the page must not treat it as a lost one.
+  const visitor = await connect(second.url, { type: 'resume', code })
+  assert.equal(visitor.state.error, 'Your seat is no longer available.')
+  assert.equal(visitor.state.unseated, true)
   const denied = await connect(second.url, { type: 'resume', code, token: 'invalid' })
+  assert.equal(denied.state.unseated, false)
   assert.equal(denied.state.expired, true)
   assert.equal(guest.state.players[0].name, 'Host')
 })
