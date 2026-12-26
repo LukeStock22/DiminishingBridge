@@ -1189,6 +1189,16 @@ input[type='checkbox'] {
   .played {
     width: min(9cqw, 78px, calc(100% / var(--count) - 6px));
   }
+  /* Two rows of cards leave less room for the text above them. */
+  .deep .hand {
+    --w: min(10cqw, 88px, 10vh);
+  }
+  .deep .played {
+    width: min(9cqw, 78px, 8.5vh);
+  }
+  .deep .plays {
+    top: 42%;
+  }
   .fan {
     height: calc(var(--back) * 1.16);
   }
