@@ -13,3 +13,15 @@ export function standings(players, scores, latest) {
     }
   }).sort((a, b) => b.score - a.score || a.seat - b.seat)
 }
+
+// Places are shared on a tie, so nobody appears to move because of their seat.
+const places = (scores) => scores.map((score) => 1 + scores.filter((other) => other > score).length)
+
+// Each seat's place now, and how many places it climbed (negative for dropped) in the
+// latest round. There is nothing to compare with after the first round.
+export function movement(scores, results) {
+  const latest = results.at(-1)
+  const now = places(scores)
+  const before = places(scores.map((score, seat) => score - (latest.earned[latest.active.indexOf(seat)] ?? 0)))
+  return now.map((place, seat) => ({ place, moved: results.length > 1 ? before[seat] - place : null }))
+}

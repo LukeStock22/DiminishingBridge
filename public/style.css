@@ -306,9 +306,6 @@ nav .gold {
   color: var(--gold);
 }
 @media (max-width: 440px) {
-  .crowd .seat .badge .avatar {
-    display: none;
-  }
   .trick-switch button {
     padding-inline: 7px;
     font-size: 11px;
@@ -910,8 +907,6 @@ td:last-child {
 .identity .avatar {
   width: 35px;
 }
-.mine strong,
-.mine td:last-child,
 .highlight,
 .recommend b {
   color: var(--gold);
@@ -1336,7 +1331,7 @@ input[type='checkbox'] {
   }
   .seat {
     top: 17% !important;
-    left: clamp(16%, var(--pos), 84%) !important;
+    left: var(--phone-x) !important;
   }
   .seat .badge {
     min-width: 0;
@@ -1359,26 +1354,8 @@ input[type='checkbox'] {
   .stage:not(.crowd) .seat[style*='left:50%'] {
     top: 10% !important;
   }
-  .stage.crowd .seat {
-    width: 23%;
-    top: var(--mobile-y) !important;
-    left: var(--mobile-x) !important;
-  }
-  .crowd .badge {
-    padding: 2px 4px;
-  }
   .crowd .fan {
     display: none;
-  }
-  .crowd .badge .avatar {
-    width: 22px;
-  }
-  .crowd .badge strong {
-    font-size: 11px;
-  }
-  .crowd .call,
-  .crowd .plays {
-    top: 51%;
   }
   .call,
   .plays,
@@ -1443,16 +1420,12 @@ input[type='checkbox'] {
   }
   .crowd .pile {
     flex-wrap: wrap;
-    max-width: 95%;
     margin: 5px auto;
   }
-  .crowd .played {
-    width: 17%;
-    max-width: 43px;
-  }
   .crowd .played small {
-    font-size: 9px;
-    margin-top: 1px;
+    font-size: 11px;
+    line-height: 14px;
+    margin-top: 2px;
   }
   .crowd .plays h2 {
     font-size: 18px;
@@ -1571,21 +1544,6 @@ input[type='checkbox'] {
   }
 }
 @media (max-width: 680px) {
-  .crowd .plays {
-    top: 52%;
-    width: 68%;
-  }
-  .stage.crowd .seat {
-    width: 23%;
-  }
-  .crowd .pile {
-    width: 100%;
-    gap: 4px;
-  }
-  .crowd .plays .played {
-    width: calc((100% - (var(--columns) - 1) * 4px) / var(--columns));
-    max-width: 45px;
-  }
   .crowd .played small {
     display: block;
     overflow: hidden;
@@ -2647,9 +2605,6 @@ dialog:has(#guide) {
   }
 }
 @media (max-width: 360px) {
-  .seat .badge .avatar {
-    display: none;
-  }
   .nav h1 {
     line-height: 1.15;
     max-width: 92px;
@@ -2867,12 +2822,12 @@ dialog:has(#guide) {
   .results table {
     table-layout: fixed;
   }
-  .results td:first-child {
+  .results .place + td {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .results th:first-child {
+  .results .place + th {
     width: 32%;
   }
   .results h2,
@@ -2905,9 +2860,6 @@ dialog:has(#guide) {
   }
   .stage .seat {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .stage.crowd .seat {
-    width: 26%;
   }
   .crowd .seat .badge small {
     white-space: nowrap;
@@ -3024,3 +2976,250 @@ dialog:has(#guide) {
 .brand img { width: 42px; }
 @media (max-width: 680px) { .brand { gap: 6px; }.brand img { width: 32px; } }
 @media (max-width: 360px) { .brand img { width: 28px; } }
+
+/* Total points in the player bubbles, wherever the scoreboard is not beside the table */
+.badge .points {
+  display: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 7px;
+  border-left: 1px solid #ffffff24;
+  text-align: center;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.points b {
+  display: block;
+  color: var(--gold);
+  font-size: 15px;
+}
+.badge .points small {
+  font-size: 10px;
+}
+.badge > div {
+  flex: 1 1 auto;
+}
+.reviewing .badge .points {
+  display: block;
+}
+@media (max-width: 960px) {
+  .badge .points {
+    display: block;
+  }
+}
+@media (min-width: 681px) {
+  .badge small {
+    white-space: nowrap;
+  }
+  .reviewing .seat {
+    width: 21%;
+  }
+  .reviewing.many .unit {
+    display: none;
+  }
+}
+@media (min-width: 681px) and (max-width: 960px) {
+  .seat {
+    width: 21%;
+  }
+  .many .unit {
+    display: none;
+  }
+}
+/* A crowded trick takes two rows wherever the table is tall enough for both. */
+@media (min-width: 681px) and (max-width: 960px) {
+  .many .pile {
+    --card: min(64px, 8cqw);
+    flex-wrap: wrap;
+    margin: 8px auto;
+    max-width: calc(var(--across) * (var(--card) + 6px));
+  }
+  .many .played {
+    width: var(--card);
+  }
+}
+@media (min-width: 961px) and (min-height: 960px) {
+  .packed:not(.reviewing) .pile {
+    --card: min(76px, 8cqw, 6.7dvh);
+    flex-wrap: wrap;
+    margin: 8px auto;
+    max-width: calc(var(--across) * (var(--card) + 6px));
+  }
+  .packed:not(.reviewing) .played {
+    width: var(--card);
+  }
+}
+@media (max-width: 350px) {
+  .badge .unit,
+  .narrow-seats .badge .avatar {
+    display: none;
+  }
+  .stage.narrow-seats .seat .badge {
+    padding-left: 10px;
+  }
+}
+@media (max-width: 680px) {
+  .stage {
+    --table-h: clamp(510px, 63dvh, 630px);
+    --seat-row: 45px;
+    --seats-end: calc(18px + var(--rows) * var(--seat-row));
+    min-height: var(--table-h);
+  }
+  .stage.many {
+    --table-h: clamp(560px, 66dvh, 640px);
+  }
+  .stage.packed {
+    --table-h: clamp(600px, 70dvh, 660px);
+    --seat-row: 42px;
+    --hand: 23cqw;
+  }
+  .stage.packed .hand {
+    --w: min(15.5cqw, 72px);
+  }
+  .stage .seat {
+    width: 43%;
+  }
+  .stage.narrow-seats .seat {
+    width: 32%;
+  }
+  .stage .seat .badge {
+    width: 100%;
+    min-width: 0;
+    gap: 6px;
+    padding: 3px 11px 3px 4px;
+  }
+  .stage .badge .avatar {
+    width: 32px;
+  }
+  .stage .badge strong {
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .stage .badge small {
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+  .narrow-seats .seat .badge {
+    gap: 4px;
+    padding: 3px 8px 3px 3px;
+  }
+  .narrow-seats .badge .avatar {
+    width: 27px;
+  }
+  .narrow-seats .badge .points {
+    padding-left: 5px;
+  }
+  .narrow-seats .badge .unit {
+    display: none;
+  }
+  .stage.narrow-seats:not(.crowd) .seat:not([style*='left:50%']) {
+    top: 22% !important;
+  }
+  .stage:not(.crowd) .plays {
+    top: 51%;
+  }
+  .stage.crowd .seat {
+    top: calc(18px + (var(--row) + 0.5) * var(--seat-row)) !important;
+  }
+  /* Centred between the bubbles and the hand, with cards as large as that space allows. */
+  .stage.crowd :is(.call, .plays) {
+    --free: calc(var(--table-h) * 0.93 - var(--hand, 27cqw) - var(--seats-end));
+    top: calc(var(--seats-end) + var(--free) / 2);
+    width: 92%;
+  }
+  .stage.crowd .pile {
+    --card: min(
+      70px,
+      calc((86cqw - (var(--across) - 1) * 4px) / var(--across)),
+      calc(((var(--free) - 76px) / var(--lines) - 18px) * 5 / 7)
+    );
+    gap: 4px;
+    min-height: 0;
+    max-width: calc(var(--across) * (var(--card) + 4px));
+  }
+  .stage.crowd .played {
+    width: var(--card);
+  }
+  .narrow-seats .ready {
+    gap: 1px;
+  }
+  .narrow-seats .ready .icon {
+    width: 11px;
+  }
+  .results th {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+}
+
+/* Your own entry in any table or list: add class="you" to the row, or to each cell of a column */
+.you {
+  --you: #f3cb8420;
+}
+:is(tr, li).you {
+  color: var(--gold);
+  font-weight: 800;
+}
+tr.you > td,
+:is(td, th, li).you {
+  background: var(--you);
+}
+tr.you > td {
+  border-top-color: transparent;
+  font-weight: 800;
+}
+tr.you > td:first-child {
+  border-radius: 9px 0 0 9px;
+  box-shadow: inset 3px 0 var(--gold);
+}
+tr.you > td:last-child {
+  border-radius: 0 9px 9px 0;
+}
+li.you {
+  border-radius: 9px;
+  box-shadow: inset 3px 0 var(--gold);
+}
+:is(td, th).you {
+  color: var(--gold);
+}
+:is(.board, .results) :is(td, th):first-child {
+  padding-left: 9px;
+}
+:is(.board, .results) :is(td, th):last-child {
+  padding-right: 9px;
+}
+
+/* Place, and how it changed in the latest round */
+.results .place {
+  width: 46px;
+  text-align: left;
+  white-space: nowrap;
+  color: #c7ddd2;
+}
+.results .you .place {
+  color: inherit;
+}
+.results .place + :is(td, th) {
+  text-align: left;
+}
+.move {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  margin-left: 7px;
+  vertical-align: 3px;
+  border-radius: 2px;
+  background: #a9bbb5;
+}
+.move:is(.up, .down) {
+  height: 9px;
+  vertical-align: 0;
+  border-radius: 0;
+  background: #6fe39f;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.move.down {
+  background: #ff8d7e;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
