@@ -276,10 +276,6 @@ nav .daily-launch {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.daily-ranks .you {
-  background: #f3cb8420;
-  border-radius: 9px;
-}
 .daily-ranks .you > * {
   color: var(--gold);
 }
