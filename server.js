@@ -6,6 +6,7 @@ import { Worker } from 'node:worker_threads'
 import { Game } from './game.js'
 import { cpuProfiles, resolveProfile } from './public/opponents.js'
 import { botMove } from './public/model.js'
+import { SearchStats } from './search-stats.js'
 
 const fonts = {
   '/sans.woff2': 'manrope/files/manrope-latin-wght-normal.woff2',
@@ -33,6 +34,12 @@ const server = createServer(async (req, res) => {
     if (path === '/api/config') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify({ identity: Boolean(identity), rankedDaily: Boolean(identity && store) }))
+    }
+    if (path === '/api/hard-searches') {
+      if (req.method !== 'GET') return res.writeHead(405).end()
+      const summary = await hardStats.summary()
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify(summary))
     }
     if (path === '/api/account/analytics') {
       if (req.method !== 'GET') return res.writeHead(405).end()
@@ -144,6 +151,17 @@ if (process.env.DATABASE_URL) {
     process.exit(1)
   }
 }
+// Longest time Hard may think, in milliseconds. 0 removes the limit.
+const hardLimit = Number(process.env.HARD_LIMIT_MS ?? 3000)
+const hardStats = new SearchStats(store?.pool, hardLimit)
+// Losing these counts must never stop a game.
+await hardStats.initialize().catch(() => console.warn('Could not prepare the Hard search counts.'))
+const flushStats = () => hardStats.flush().catch(() => console.warn('Could not save the Hard search counts.'))
+setInterval(flushStats, 60000).unref()
+process.once('SIGTERM', async () => {
+  await Promise.race([flushStats(), new Promise((resolve) => setTimeout(resolve, 2000))])
+  process.exit(0)
+})
 const { createDailyHandler } = await import('./daily-api.js')
 const handleDaily = createDailyHandler({ store, identity, origin: appOrigin })
 // All game mutations, including timer and worker replies, are ordered with saves.
@@ -212,11 +230,12 @@ function add(room, name, ws, level, user) {
 // Keep search off the socket thread, and discard replies to obsolete positions.
 const jobs = new Map()
 let nextJob = 0
-const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url))
-botWorker.on('message', ({ id, value, error }) => {
+const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { workerData: { limit: hardLimit } })
+botWorker.on('message', ({ id, value, error, search }) => {
   const job = jobs.get(id)
   jobs.delete(id)
   if (!job) return
+  hardStats.add(job.view, search)
   if (job.calling) {
     const pending = job.room.pendingCalls?.get(job.seat)
     if (pending?.id !== id) return
@@ -271,7 +290,7 @@ function startHardSearch(room, seat, calling) {
   if (calling) room.pendingCalls.set(seat, job)
   else room.pendingPlay = job
   jobs.set(id, job)
-  botWorker.postMessage({ id, view })
+  botWorker.postMessage({ id, view, at: Date.now() })
 }
 
 async function update(room, cosmetic = false) {

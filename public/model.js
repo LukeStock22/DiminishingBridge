@@ -449,18 +449,28 @@ export function analyze(view, levels, trials, random = Math.random, futures = nu
   return search.results().rows
 }
 
-export function hardDecision(view, levels, random = Math.random, budget, futures = []) {
+// Every choice is tried on each simulated deal, so stopping early keeps the comparison fair.
+// `until` is a time on the Date.now() clock. A few simulations always run.
+export function hardSearch(view, levels, random = Math.random, budget, futures = [], until = Infinity) {
   const options = view.phase === 'play' ? legal(view.hand, view.trick) : null
-  if (options?.length === 1) return options[0]
+  const target = budget ?? (view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048)
+  if (options?.length === 1) return { action: options[0], trials: 0, target: 0 }
   const search = createSearch(view, levels, random)
-  const trials = budget ?? (view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048)
-  if (search.warmup) for (let i = 0; i < Math.min(trials, 512); i++) search.warmup()
-  for (let t = 0; t < trials; t++) {
-    futures[t] ??= futureScores(view.size, levels, random)
-    search.add(futures[t])
-    if (search.finished) break
+  // Practice deals get the same third of the time that they take in a full search.
+  const start = Date.now()
+  if (search.warmup)
+    for (let i = 0; i < Math.min(target, 512) && Date.now() < start + (until - start) / 3; i++) search.warmup()
+  let trials = 0
+  while (trials < target && (trials < 16 || Date.now() < until)) {
+    futures[trials] ??= futureScores(view.size, levels, random)
+    search.add(futures[trials++])
+    if (search.finished) return { action: search.results().rows[0].action, trials, target: trials }
   }
-  return search.results().rows[0].action
+  return { action: search.results().rows[0].action, trials, target }
+}
+
+export function hardDecision(view, levels, random = Math.random, budget, futures = []) {
+  return hardSearch(view, levels, random, budget, futures).action
 }
 
 export function botMove(view, levels, random = Math.random) {
