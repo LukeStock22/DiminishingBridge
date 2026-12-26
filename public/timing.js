@@ -125,8 +125,9 @@ function timeline({ plays, wins, round, miss }, size = plays.length) {
 export function timingPanel(view, i, summary) {
   const { rows, wins, spades, leads, multi, runs, longest } = summary
   const history = [...view.played, ...view.trick]
+  // Without live analysis the earlier tricks of this round are withheld.
   const current =
-    ['play', 'trick'].includes(view.phase) && history.length
+    view.hidden === undefined && ['play', 'trick'].includes(view.phase) && history.length
       ? timeline(trickTiming(history, view.active.length)[i], view.size)
       : ''
   if (!current && !rows.length)

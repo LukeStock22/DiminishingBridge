@@ -112,7 +112,7 @@ test(
     let version
     async function send(type, value) {
       const reply = once(ws, 'message')
-      ws.send(JSON.stringify({ type, value, name: 'Player', open: true, version }))
+      ws.send(JSON.stringify({ type, value, name: 'Player', version }))
       const [raw] = await reply
       const next = JSON.parse(raw)
       assert.equal(next.error, undefined)
@@ -120,6 +120,7 @@ test(
       return next
     }
     await send('create')
+    assert.equal((await send('allHands', 0)).players[0].allHands, true)
     for (const profile of ['Random', 'Cautious', 'Bold', 'Mystery']) await send('cpu', profile)
     const game = await send('start')
     assert.deepEqual(
@@ -159,21 +160,37 @@ test(
       await response
       assert.ok(!ws.state.error, ws.state.error)
     }
-    await action(host, 'create', null, { open: true })
+    await action(host, 'create')
     await action(guest, 'join', null, { code: host.state.code })
     while (host.state.players.length < 2) await once(host, 'message')
     await action(host, 'cpu', 'Medium')
     while (guest.state.players.length < 3) await once(guest, 'message')
     await action(guest, 'avatar', 2)
     while (host.state.players[1].avatar !== 2) await once(host, 'message')
+    // All Hands is its own switch, starts off, and cannot outlast live analysis.
+    assert.deepEqual(host.state.players.map((p) => p.allHands), [false, false, false])
+    await action(host, 'allHands', 0)
+    await action(host, 'allHands', 1)
+    assert.equal(host.state.players[1].allHands, true)
     await action(host, 'analysis', 1)
     assert.equal(host.state.players[1].analysis, false)
+    assert.equal(host.state.players[1].allHands, false)
+    assert.equal(host.state.players[0].allHands, true)
+    const lobby = host.state
+    const refused = once(host, 'message')
+    host.send(JSON.stringify({ type: 'allHands', value: 1, version: lobby.version }))
+    assert.match(JSON.parse((await refused)[0]).error, /unavailable/)
+    host.state = lobby
     await action(host, 'start')
     while (!guest.state.view) await once(guest, 'message')
     assert.ok(host.state.view.known)
     assert.equal(guest.state.view.known, undefined)
     assert.equal(guest.state.players[1].avatar, 2)
     assert.equal(new Set(host.state.players.map((p) => p.avatar)).size, 3)
+    // The player's own switch cannot override the host.
+    await action(guest, 'coach', true)
+    assert.equal(guest.state.live, false)
+    assert.equal(guest.state.view.known, undefined)
     const version = host.state.version
     for (const ws of [host, guest])
       ws.send(JSON.stringify({ type: 'call', version, value: { round: 1, call: ws === host ? 2 : 1 } }))
@@ -236,4 +253,73 @@ test('tied bids reveal together and play waits for the chosen leader', { timeout
   current.send(JSON.stringify({ type: 'play', value: current.state.view.hand[0], version: current.state.version }))
   await next
   assert.equal(current.state.view.trick.length, 1)
+})
+
+test('the server withholds earlier tricks and other hands while live analysis is off', { timeout: 40000 }, async (t) => {
+  const server = spawn(process.execPath, ['server.js'], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+  })
+  t.after(() => server.kill())
+  const [start] = await once(server.stdout, 'data')
+  const url = 'ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1)
+  async function connect(fields) {
+    const ws = new WebSocket(url)
+    t.after(() => ws.terminate())
+    ws.on('message', (raw) => {
+      const message = JSON.parse(raw)
+      if (!message.error) ws.state = message
+    })
+    await once(ws, 'open')
+    ws.send(JSON.stringify(fields))
+    await once(ws, 'message')
+    return ws
+  }
+  const act = (ws, type, value) => ws.send(JSON.stringify({ type, value, version: ws.state.version }))
+  async function until(ws, predicate) {
+    while (!predicate(ws.state)) await once(ws, 'message')
+  }
+  const host = await connect({ type: 'create', name: 'Host' })
+  // The guest had live analysis off before the game started.
+  const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest', coach: false })
+  await until(host, (s) => s.players.length === 2)
+  act(host, 'allHands', 0)
+  await until(host, (s) => s.players[0].allHands)
+  act(host, 'start')
+  await until(host, (s) => s.view)
+  await until(guest, (s) => s.view)
+  assert.equal(host.state.live, true)
+  assert.equal(host.state.view.known.length, 2)
+  assert.equal(guest.state.live, false)
+  for (const ws of [host, guest]) act(ws, 'call', { round: 1, call: 0 })
+  for (const ws of [host, guest]) await until(ws, (s) => s.view.phase === 'play' && !s.bidReveal)
+  const tricks = async (n) => {
+    while (host.state.view.played.length < 2 * n) {
+      const { view, version } = host.state
+      if (view.phase === 'play') {
+        const ws = view.turn === 0 ? host : guest
+        await until(ws, (s) => s.version === version)
+        act(ws, 'play', legal(ws.state.view.hand, view.trick)[0])
+      }
+      await until(host, (s) => s.version > version)
+      await until(guest, (s) => s.version === host.state.version)
+      const seen = guest.state.view
+      assert.ok(seen.played.length <= (seen.phase === 'trick' ? 0 : 2))
+    }
+  }
+  await tricks(3)
+  assert.equal(host.state.view.hidden, undefined)
+  assert.equal(guest.state.view.hidden, 2)
+  assert.deepEqual(guest.state.view.played, host.state.view.played.slice(-2))
+  // Turned off during the game: earlier tricks and other hands stop at once.
+  const { version } = host.state
+  act(host, 'coach', false)
+  await until(host, (s) => !s.live)
+  assert.equal(host.state.version, version)
+  assert.equal(host.state.view.known, undefined)
+  assert.equal(host.state.view.hidden, 2)
+  assert.equal(host.state.view.played.length, 2)
+  act(host, 'coach', true)
+  await until(host, (s) => s.live)
+  assert.equal(host.state.view.known.length, 2)
+  assert.equal(host.state.view.played.length, 6)
 })

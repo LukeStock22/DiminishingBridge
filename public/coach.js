@@ -6,7 +6,7 @@ import { icon } from './icons.js'
 
 const pct = (n) => (100 * n).toFixed(1) + '%'
 const worker = new Worker('/worker.js', { type: 'module' })
-let enabled = localStorage.coach !== 'off',
+let enabled = true,
   open = false,
   key,
   prediction,
@@ -21,9 +21,9 @@ export function stopCoach(pause = false) {
   prediction = null
 }
 
-export function toggleCoach() {
-  enabled = !enabled
-  localStorage.coach = enabled ? 'on' : 'off'
+export function setCoach(on) {
+  enabled = on
+  if (!on) open = false
 }
 export function changeView() {
   open = !open
@@ -101,7 +101,7 @@ export function coachPanel(context, onUpdate) {
   const { phase, me, known } = view
   const full = open && !!known
   const header = `<div class="paneltitle"><h2>${icon('activity')}${review ? 'Move analysis' : 'Live analysis'}</h2>
-    <button role="switch" aria-label="Live analysis" aria-checked="${enabled}" data-do="coach"><i></i></button></div>`
+    <button role="switch" aria-label="Live analysis" aria-checked="${enabled}" data-do="coach" data-on="${enabled ? 0 : 1}"><i></i></button></div>`
   if (!enabled || me < 0 || !['call', 'play'].includes(phase)) stopCoach(!enabled)
   if (!enabled) return header
   if (me < 0 || !['call', 'play'].includes(phase)) {
