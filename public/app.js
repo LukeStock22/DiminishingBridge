@@ -322,9 +322,9 @@ function connect() {
     if (leavingHome) document.startViewTransition(show).ready.catch(() => {})
     else show()
   }
-  socket.onclose = ({ code }) => {
-    // Without a seat there is nothing to lose, so the page stays as it is until it is used.
-    if (code === 4001 && !data) return reconnect.rest()
+  socket.onclose = ({ code, reason }) => {
+    // Nobody has used this table or page for a while. It stays as it is, and resumes on the next touch.
+    if (code === 4001 && reason === 'idle') return reconnect.rest()
     if (code === 4001 || code === 4002) {
       delete sessionStorage['seat-' + getCode()]
       modal.close()

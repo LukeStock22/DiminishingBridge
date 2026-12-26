@@ -589,13 +589,26 @@ sockets.on('connection', (ws, request) => {
   }))
 })
 
-// Tell a forgotten home page to stop just before the host sleeps at 15 quiet minutes.
-// Otherwise a tab from before the page learned to wait would wake the server at once.
+// Tell forgotten pages to stop just before the host sleeps at 15 quiet minutes. Otherwise a tab
+// from before the page learned to wait would wake the server at once. Tables are already saved.
 const forgottenAfter = Number(process.env.FORGOTTEN_MS ?? 13 * 60000)
 setInterval(() => {
-  const seated = new Set([...rooms.values()].flatMap((room) => room.players.map((p) => p.ws)))
+  const quiet = (at) => Date.now() - at >= forgottenAfter
+  const seated = new Set()
+  for (const room of rooms.values()) {
+    const present = room.players.filter((p) => p.ws)
+    for (const p of present) seated.add(p.ws)
+    // One person's move keeps everyone at the table connected.
+    if (!quiet(Math.max(room.updated, ...present.map((p) => p.ws.used)))) continue
+    for (const p of present) {
+      const { ws } = p
+      // Letting go of the seat first means the close saves nothing, so the database stays asleep.
+      p.ws = null
+      ws.close(4001, 'idle')
+    }
+  }
   for (const ws of sockets.clients)
-    if (!seated.has(ws) && Date.now() - ws.used >= forgottenAfter) ws.close(4001)
+    if (!seated.has(ws) && quiet(ws.used)) ws.close(4001, 'idle')
 }, Math.min(60000, forgottenAfter)).unref()
 
 // Clear stale seats even if a sleeping client never sends a close frame.

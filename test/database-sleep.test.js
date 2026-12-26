@@ -49,16 +49,31 @@ test('starting up and showing the home page leave the database alone, and a forg
   assert.ok(reached > 0)
 })
 
-test('a seated player is never let go for thinking', { timeout: 30000 }, async (t) => {
+test('a quiet table is let go and can be resumed, while one move keeps everyone connected', { timeout: 30000 }, async (t) => {
   const server = spawn(process.execPath, ['server.js'], {
-    env: { ...process.env, DATABASE_URL: '', PORT: '0', HOST: '127.0.0.1', FORGOTTEN_MS: '200' },
+    env: { ...process.env, DATABASE_URL: '', PORT: '0', HOST: '127.0.0.1', FORGOTTEN_MS: '1000' },
   })
   t.after(() => server.kill())
   const [startup] = await once(server.stdout, 'data')
-  const player = new WebSocket('ws://127.0.0.1:' + startup.toString().trim().split(' ').at(-1))
-  await once(player, 'open')
-  player.send(JSON.stringify({ type: 'create', name: 'Host' }))
-  await once(player, 'message')
-  await new Promise((resolve) => setTimeout(resolve, 1200))
-  assert.equal(player.readyState, 1)
+  async function sit(message) {
+    const ws = new WebSocket('ws://127.0.0.1:' + startup.toString().trim().split(' ').at(-1))
+    await once(ws, 'open')
+    ws.send(JSON.stringify(message))
+    return { ws, state: JSON.parse((await once(ws, 'message'))[0]) }
+  }
+  const host = await sit({ type: 'create', name: 'Host' })
+  const guest = await sit({ type: 'join', code: host.state.code, name: 'Guest' })
+  const closed = once(guest.ws, 'close')
+  for (let i = 0; i < 12; i++) {
+    host.ws.send(JSON.stringify({ type: 'coach', value: i % 2 === 0 }))
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  assert.equal(host.ws.readyState, 1)
+  assert.equal(guest.ws.readyState, 1)
+  const [code, reason] = await closed
+  assert.equal(code, 4001)
+  assert.equal(reason.toString(), 'idle')
+  const back = await sit({ type: 'resume', code: guest.state.code, token: guest.state.token })
+  assert.equal(back.state.error, undefined)
+  assert.equal(back.state.seat, guest.state.seat)
 })
