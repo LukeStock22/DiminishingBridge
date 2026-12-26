@@ -62,7 +62,7 @@ export function blendDemo(options = {}) {
   <div class="value-row"><span>V2 weight</span><span><i style="width:${pct(alpha)}"></i></span><b>${pct(alpha)}</b></div>
   <div class="value-row"><span>Sim. weight</span><span><i style="width:${pct(1 - alpha)}"></i></span><b>${pct(1 - alpha)}</b></div>
   <div class="equation">Your estimated game win<br>40% + ${alpha.toFixed(3)} × (55% − 40%) = ${pct(0.4 + 0.15 * alpha)}</div></div>
-  <p>${state.trials === 100000 ? '100k is beyond the training range. Treat this projection as experimental.' : 'For reference, the earlier fixed blend gives 51.1%.'}</p>
+  <p>${state.trials === 100000 ? 'Trained at 32–384 trials and tested separately at 100,000.' : 'For reference, the earlier fixed blend gives 51.1%.'}</p>
   <details><summary>Inspect all nine inputs and weights</summary>
   <p>For this four-player example, simulation gives 40%, 30%, 20%, 10%. V2 gives 55%, 20%, 15%, 10%. Multiply each input by its learned weight. Add all nine products and limit the result to 0–1.</p>
   <ol>${x.map((v, i) => `<li><b>${inputNames[i]}</b><br>${values[i]}<br><code>x[${i}] = ${v.toFixed(4)}</code><br>${v.toFixed(4)} × ${weights[i].toFixed(4)} = ${(v * weights[i]).toFixed(4)}</li>`).join('')}</ol>
@@ -87,8 +87,11 @@ export function updateBlend(button, root) {
 }
 export function blendLesson() {
   return `<h3>When should we trust the network?</h3>
-  <p>Suppose simulation gives your move a 40% chance of winning and V2 gives it 55%. Keep those estimates fixed and see how the experimental model changes their weights. This demonstration uses fitted coefficients. The live coach still uses simulation.</p>
+  <p>Suppose simulation gives your move a 40% chance of winning and V2 gives it 55%. Keep those estimates fixed and see how the live model changes their weights. The demo lets you vary inputs beyond the tested 3–6 seats.</p>
+  <p>Personal view uses this blend for game-win percentages at 3–6 seats when later rounds remain. Simulation still ranks moves. All hands, other table sizes and the last round use simulation alone.</p>
   ${blendDemo()}
+  <details><summary>Why use V2 at 100,000 trials?</summary>
+  <p>On 896 fresh games the average V2 weight was 74.6%. Whole-table Brier fell from 0.50538 with simulation to 0.49939 with the blend. The calibration gap fell from 1.84 to 0.99 percentage points. See Model history for V3 and the full comparison.</p></details>
   <details><summary>Did changing the weight help?</summary>
   <h4>8,192 new games · 1,024 trials each</h4>
   <p>Yes, by a small amount. We predicted the winner after one recorded bid or play per game. Lower Brier means the odds were closer to the result. A smaller calibration gap means groups of similar predictions matched how often those players won.</p>
