@@ -25,3 +25,8 @@ export function movement(scores, results) {
   const before = places(scores.map((score, seat) => score - (latest.earned[latest.active.indexOf(seat)] ?? 0)))
   return now.map((place, seat) => ({ place, moved: results.length > 1 ? before[seat] - place : null }))
 }
+
+// Points to show while a round is in progress: one for each trick won so far. The 10 for an
+// exact call arrives with the round's results, which already include the tricks.
+export const liveScores = ({ phase, scores, won }) =>
+  ['play', 'trick'].includes(phase) ? scores.map((score, i) => score + won[i]) : scores

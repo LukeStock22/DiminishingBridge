@@ -245,7 +245,7 @@ function collect(root, elapsed, { end, winner }) {
 function credit(root, elapsed, { winner }) {
   return () =>
     run(
-      root.querySelector(`.seat[data-seat="${winner}"] .badge`),
+      root.querySelector(`[data-seat="${winner}"] .badge`),
       [{ scale: 1 }, { scale: 1.09 }, { scale: 1 }],
       elapsed,
       360,
@@ -345,7 +345,7 @@ export function queueMotion(previous, next, root) {
   })
   if (next.phase === 'trick') {
     const taker = root.querySelector(
-      next.turn === next.me ? '.hand' : `.seat[data-seat="${next.turn}"]`,
+      next.turn === next.me ? '.own-seat' : `.seat[data-seat="${next.turn}"]`,
     )
     add(collect, 1600, { end: spot(taker, root), winner: next.turn })
     add(credit, 1800, { winner: next.turn })

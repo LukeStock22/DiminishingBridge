@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { movement, standings } from '../public/standings.js'
+import { liveScores, movement, standings } from '../public/standings.js'
 
 test('final standings retain every player after a playoff and map scores to original seats', () => {
   const players = ['A', 'B', 'C', 'D', 'E', 'F'].map((name) => ({ name }))
@@ -36,4 +36,13 @@ test('movement treats ties as one shared place and has nothing to compare after 
 test('movement keeps players outside a playoff in place', () => {
   const playoff = { active: [2, 0], earned: [11, 0] }
   assert.deepEqual(movement([20, 5, 31], [{}, playoff]).map((m) => [m.place, m.moved]), [[2, -1], [3, 0], [1, 0]])
+})
+
+test('tricks count as they are won, and the exact-call 10 waits for the round to end', () => {
+  const view = { scores: [20, 5], calls: [2, 0], won: [2, 1] }
+  assert.deepEqual(liveScores({ ...view, phase: 'call', won: [0, 0] }), [20, 5])
+  assert.deepEqual(liveScores({ ...view, phase: 'play' }), [22, 6])
+  assert.deepEqual(liveScores({ ...view, phase: 'trick' }), [22, 6])
+  // The server has added the round by now, so nothing is counted twice.
+  assert.deepEqual(liveScores({ ...view, phase: 'round', scores: [32, 6] }), [32, 6])
 })
