@@ -1,4 +1,7 @@
 // Offline paired games. Only this process sees the candidate weights.
+import { forecastSearch } from '../public/forecast.js'
+import { futureScores } from '../public/model.js'
+import { legal } from '../public/rules.js'
 import { valueDecision } from './value-search.js'
 import secondValue from '../public/value-v2.js'
 import firstValue from '../public/value-weights.js'
@@ -8,7 +11,8 @@ import { Game } from '../game.js'
 import { botMove, hardDecision, seeded } from '../public/model.js'
 import cardPolicy from '../public/play-weights.js'
 import bidder from '../public/weights.js'
-const valueTest = process.argv.includes('--value')
+const dynamic = process.argv.includes('--dynamic')
+const valueTest = dynamic || process.argv.includes('--value')
 const bidTest = process.argv.includes('--bidder')
 const policy = bidTest ? bidder : cardPolicy
 
@@ -21,7 +25,12 @@ assert(
   'Expected a local experiment checkpoint',
 )
 assert(Number.isSafeInteger(games) && games >= 2 && Number.isSafeInteger(seed))
-const valueFiles = { 'experiments/value-v1.json': firstValue, 'experiments/value-v2.json': secondValue }
+if (dynamic) assert.equal(path, 'experiments/dynamic-v2.json')
+const valueFiles = {
+  ...(dynamic ? { 'experiments/dynamic-v2.json': secondValue } : {}),
+  'experiments/value-v1.json': firstValue,
+  'experiments/value-v2.json': secondValue,
+}
 if (valueTest) assert(valueFiles[path])
 const data = valueTest ? valueFiles[path] : JSON.parse(readFileSync(path, 'utf8'))
 const { generation, model, baseGeneration } = valueTest
@@ -59,6 +68,23 @@ assert.equal(progress.generation, generation)
 assert.equal(progress.baseGeneration, baseGeneration)
 assert.equal(progress.seed, seed)
 
+// Match Hard's sampling budget, random stream and tie breaks. Change ranking only.
+function blendedDecision(view, random, futures) {
+  const cards = view.phase === 'play' && legal(view.hand, view.trick)
+  if (cards.length === 1) return cards[0]
+  const levels = view.calls.map(() => null)
+  const search = forecastSearch(view, levels, random)
+  const trials = view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048
+  if (search.warmup) for (let i = 0; i < Math.min(trials, 512); i++) search.warmup()
+  for (let i = 0; i < trials; i++) {
+    futures[i] ??= futureScores(view.size, levels, random)
+    search.add(futures[i])
+    if (search.finished) break
+  }
+  const rows = search.results().rows
+  return rows.reduce((best, r) => (r.forecast?.win > best.forecast?.win ? r : best)).action
+}
+
 function play(network, pair) {
   if (!valueTest) Object.assign(policy, network)
   // The deal and lead tie-break stream is independent of search and CPU play.
@@ -83,7 +109,9 @@ function play(network, pair) {
     const action =
       game.active[seat] === 0
         ? valueTest && network === model
-          ? valueDecision(view, searchSeed, futures, model)
+          ? dynamic
+            ? blendedDecision(view, random, futures)
+            : valueDecision(view, searchSeed, futures, model)
           : hardDecision(
               view,
               game.active.map(() => null),
