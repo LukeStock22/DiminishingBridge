@@ -132,3 +132,10 @@
   .overview-players :is(td, th):nth-child(2) { width: 30%; }
   .overview-players .avatar { width: 22px; height: 22px; }
 }
+
+.overview-head > .outline { flex: none; height: 44px; margin-left: auto; padding: 0 16px; }
+@media (max-width: 680px) {
+  .overview-head { flex-wrap: wrap; }
+  .overview-head h2 { flex: 1 1 100%; }
+  .overview-head > .outline { margin-left: 0; font-size: 13px; }
+}

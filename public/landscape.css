@@ -1,0 +1,111 @@
+/* A phone held sideways. It is wide but very short, so the table and its panel sit side by side. */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 960px) and (max-height: 500px) {
+  .nav.nav { height: 42px; }
+  .nav .brand img { width: 26px; }
+  .nav nav button { height: 38px; }
+  body .wrap { width: calc(100% - 20px); }
+
+  /* Homepage: what to play on the left, the table on the right. */
+  .home.home { display: grid; grid-template: 'actions table' auto / minmax(306px, 42%) minmax(0, 1fr); gap: 0 14px; }
+  .home .home-actions { grid-template-columns: minmax(0, 1fr); }
+  .home .home-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .home .home-actions { gap: 7px; margin-top: 4px; }
+  .home .home-actions .home-main { min-height: 54px; padding: 6px 16px; }
+  .home .home-actions .home-pair button { min-height: 46px; padding-block: 4px; }
+  .home .home-actions .home-daily { min-height: 52px; padding-block: 6px; }
+  .home .scene-stage { width: auto; margin-inline: 0; height: calc(100dvh - 56px); min-height: 230px; }
+  .home .scene-hud { left: auto; right: 0; }
+  .home .scene-hud .scene-steps { display: none; }
+  .home .scene-seat { pointer-events: none; }
+  .home .scene-seat[data-player='1'] { left: 17%; }
+  .home .home-week { zoom: 0.8; }
+  .at-home .brand { font-size: 17px; }
+
+  /* Table on the left. Play card, trick history and the panel on the right. */
+  .layout.layout { display: grid; grid-template: 'info side' auto 'stage side' 1fr / minmax(0, 1fr) clamp(190px, 28vw, 250px); gap: 0 12px; padding: 0; }
+  .layout > .game { display: contents; }
+  .layout .tableinfo, .layout .lesson-strip { grid-area: info; height: 26px; }
+  .layout .reviewtools { grid-area: info; }
+  .layout .stage.stage.stage { grid-area: stage; height: calc(100dvh - 82px); min-height: 232px; margin: 0 0 12px; --w: 52px; }
+  .layout .felt { border-width: 7px; border-radius: 60px; box-shadow: inset 0 0 0 1.5px #d9ac6a99, inset 0 8px 28px #0006, 0 0 0 1px #a97a48, 0 4px 0 #4a2f1b; }
+  .layout .felt::after { inset: 7px; border-radius: 52px; }
+  .layout .stage .fan { display: none; }
+  .layout .stage .seat.seat.seat {
+    --step: min(38px, calc((100cqh - 96px) / var(--levels)));
+    --own: clamp(94px, 14vw, 118px);
+    width: var(--own); left: calc(var(--side) * (100% - var(--own)) + var(--own) / 2) !important; top: calc(6px + (var(--level) + 0.5) * var(--step)) !important;
+  }
+  .layout .stage .seat .badge.badge { width: 100%; min-width: 0; gap: 4px; padding: 1px 9px 1px 2px; }
+  .layout .stage .badge .avatar { display: block; width: 24px; padding: 2px; }
+  .layout .stage .badge strong { font-size: 12px; line-height: 15px; }
+  .layout .stage .badge small { font-size: 10px; line-height: 12px; }
+  .layout .stage .badge .points { padding-left: 5px; }
+  .layout .stage .badge :is(.unit, .points small) { display: none; }
+  .layout .stage .hand.hand { --w: 54px; bottom: 9px; }
+  .layout .stage.deep .hand { --w: 48px; }
+  .layout .stage .held { transform: translate(calc(-50% + var(--x) * var(--gap)), calc(var(--curve) * 0.2px)) rotate(calc(var(--x) * 1.1deg)); }
+  .layout .stage .held:is([aria-pressed='true'], .marked) { transform: translate(calc(-50% + var(--x) * var(--gap)), calc(var(--curve) * 0.2px - 10px)) rotate(calc(var(--x) * 1.1deg)); }
+  .layout .stage .stepper button { width: 38px; }
+  .layout .stage .stepper output { min-width: 34px; }
+  .layout .stage .actions { gap: 8px; }
+  .layout .stage .actions .gold { padding: 0 14px; font-size: 14px; }
+  .layout .stage :is(.stepper, .actions .gold) { height: 46px; }
+  .layout .stage :is(.call, .plays).call.call, .layout .stage :is(.call, .plays).plays.plays { top: calc((100% - 104px) / 2); width: calc(100% - 2 * clamp(94px, 14vw, 118px) - 8px); }
+  .layout .stage.deep :is(.call, .plays).call.call, .layout .stage.deep :is(.call, .plays).plays.plays { top: calc((100% - 104px) / 2); }
+  .layout .stage :is(.flourish, .call p, .plays > small) { display: none; }
+  .layout .stage .call h2 { margin: 0 0 10px; font-size: 20px; }
+  .layout .stage .plays h2 { margin: 3px 0 0; font-size: 17px; }
+  .layout .stage .tricklabel { font-size: 11px; }
+  .layout .stage .pile.pile { --card: min(46px, calc((100cqw - 2 * clamp(94px, 14vw, 118px) - 24px) / var(--across) - 4px)); flex-wrap: wrap; gap: 4px; min-height: 0; max-width: none; margin: 4px auto 0; }
+  .layout .stage.many .pile { --card: 31px; max-width: calc(var(--across) * 35px); }
+  .layout .stage .pile > .icon { width: 40px; height: 40px; }
+  .layout .stage .pile .played { width: var(--card); max-width: none; }
+  .layout .stage .played small { margin-top: 2px; font-size: 10px; }
+  .layout .stage.many .played small { display: none; }
+
+  .layout aside.aside, .layout aside[data-panel] { grid-area: side; position: sticky; top: 4px; height: calc(100dvh - 60px); min-height: 254px; margin: 0; padding: 82px 0 10px; overflow-y: auto; gap: 8px; box-sizing: border-box; scrollbar-width: none; }
+  .layout aside .panel { flex: none; padding: 10px 12px; }
+  .layout aside .panel-picker { flex: none; }
+  .layout .footer { grid-area: side; z-index: 2; align-self: start; height: 34px; margin: 0; padding: 0 4px; }
+  .layout .footer .plain { min-height: 34px; }
+  .layout .footer > span { font-size: 0; }
+  .layout .footer > span .dot { display: inline-block; }
+  .layout .tap-play { grid-area: side; z-index: 2; align-self: start; margin-top: 36px; padding: 0; gap: 8px; }
+  .layout .tap-play span { font-size: 11px; line-height: 1.25; }
+  .layout .tap-play button { min-width: 100px; height: 40px; padding: 0 10px; }
+  .layout:not(:has(.tap-play)) aside { padding-top: 38px; }
+
+  .stage .results.results { position: absolute; top: 50%; left: 50%; width: calc(100% - 40px); max-height: calc(100% - 20px); padding-block: 6px; transform: translate(-50%, -50%); overflow-y: auto; }
+  .stage .results h2 { font-size: 20px; }
+  .stage .results table { margin: 6px 0; }
+
+  /* Dialogs use the whole height, with the button that finishes them always in view. */
+  dialog.dialog, dialog[open] { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 12px); padding: 12px 18px; }
+  #quick-setup .chips { margin-top: 8px; gap: 6px; }
+  #quick-setup .chips legend { margin-bottom: 5px; font-size: 14px; }
+  #quick-setup .chips span { height: 38px; padding: 0 11px; }
+  #quick-setup .chips.counts { grid-template-columns: repeat(9, 1fr); }
+  #quick-setup .chips.counts span { padding: 0; }
+  #quick-setup { display: grid; grid-template-columns: 1fr 170px; gap: 0 14px; }
+  #quick-setup fieldset { grid-column: 1 / -1; }
+  #quick-setup #quick-hint { min-height: 0; margin: 10px 0; }
+  #quick-setup button.full { height: 42px; margin: 8px 0 0; }
+  dialog[open]:has(#guide) { overflow-x: clip; }
+  .daily-intro .daily-hand { display: none; }
+  .daily-intro h3 { margin: 8px 0; font-size: 22px; }
+  .daily-intro p { margin: 8px auto; }
+
+  .layout aside :is(.paneltitle, .recap-title) h2 { font-size: 17px; white-space: nowrap; }
+  .layout aside .metrics > div > span { white-space: nowrap; }
+  .layout aside .metrics strong, .layout aside .accuracy strong { font-size: 20px; }
+  .layout .reviewtools select { min-width: 104px; font-size: 14px; }
+  .layout .review-accuracy > div { padding: 8px; }
+  .layout .review-accuracy strong { font-size: 18px; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 740px) and (max-height: 500px) {
+  .layout aside .paneltitle h2 .icon, .layout aside .paneltitle > .icon { display: none; }
+  .layout aside .paneltitle h2 { font-size: 16px; }
+  .layout aside .metrics > div { padding-inline: 0 4px; }
+  .layout .tap-play span { font-size: 10px; line-height: 1.15; }
+  .layout .tap-play button { min-width: 84px; }
+}

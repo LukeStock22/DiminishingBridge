@@ -23,6 +23,9 @@ import { icon } from './icons.js'
 import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
 import { burst } from './celebrate.js'
 import { reconnect, watchPage } from './reconnect.js'
+import { gameShareText } from './game-share.js'
+import { shareDaily } from './daily-share.js'
+import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
 import { cpuChoices, cpuSetup, setupText } from './quick-start.js'
 import { file, label, legal, suit, winner } from './rules.js'
@@ -63,6 +66,7 @@ const avatar = (p) =>
   `<img class="avatar" alt="" style="--bg:${colors[p.avatar]}" src="/avatars/${animals[p.avatar]}.png">`
 const countText = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
 const rankOrder = (hand) => [...hand].sort((a, b) => b - a)
+const archiveId = new URLSearchParams(location.search).get('history') ?? undefined
 const getCode = () => new URLSearchParams(location.search).get('room')?.toUpperCase()
 let socket,
   data,
@@ -109,6 +113,8 @@ function toast(text) {
 let lesson, lessonTimer
 function startLesson() {
   clearTimeout(lessonTimer)
+  // Back leaves the practice hand instead of the site.
+  if (!history.state?.lesson) history.pushState({ lesson: true }, '')
   if (modal.open) modal.close()
   lesson = createLesson()
   overall = false
@@ -223,6 +229,57 @@ function home() {
   </div>`
   startScene($('.home-table'))
 }
+// A table opened from the homepage gets its own step, so Back returns there.
+function openTable(code) {
+  const step = getCode() || history.state?.lesson ? 'replaceState' : 'pushState'
+  history[step](null, '', '/?room=' + code)
+}
+addEventListener('popstate', () => {
+  // The practice hand has no table to leave. Anything else loads the page it went back to.
+  if (!lesson) return location.reload()
+  endLesson()
+  if (modal.open) modal.close()
+  home()
+})
+// The host can start again while someone is still reviewing. The new game waits until they join it.
+let waiting
+const reviewing = () => review >= 0 || overall
+const nextGame = document.body.appendChild(document.createElement('div'))
+nextGame.id = 'next-game'
+nextGame.setAttribute('role', 'status')
+function showWaiting() {
+  const text = waiting && (waiting.view ? 'The new game has started.' : 'The host is setting up a new game.')
+  if (nextGame.dataset.text === (text ?? '')) return
+  nextGame.dataset.text = text ?? ''
+  nextGame.innerHTML = text ? `<span>${text}</span><button class="gold" data-do="join-next">Join</button>` : ''
+}
+function joinNext() {
+  const next = waiting
+  waiting = undefined
+  showWaiting()
+  review = -1
+  overall = false
+  if (modal.open) modal.close()
+  receive(next)
+}
+let restored = false
+// Runs once per page, so finishing a game never opens its review by itself.
+function restoreReview() {
+  if (restored) return
+  restored = true
+  if (!data.history?.length) return
+  const place = readPlace(reviewId(data, archiveId), data.history.length)
+  if (!place && !data.archive) return
+  if (place && !place.open) return
+  mobilePanel = 'recap'
+  setCoach(true)
+  if (!place || place.overall) overall = true
+  else {
+    review = place.index
+    section = place.section
+    analyzeEveryone()
+  }
+}
 function connect() {
   ready = false
   socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
@@ -267,6 +324,8 @@ function connect() {
         }
         delete sessionStorage['seat-' + getCode()]
         accountRoom = null
+        waiting = undefined
+        showWaiting()
         if (localStorage.getItem(recentRoomKey) === getCode()) localStorage.removeItem(recentRoomKey)
         data = null
         history.replaceState(null, '', '/')
@@ -276,59 +335,22 @@ function connect() {
       if (data && !next.expired) render()
       return toast(next.error)
     }
-    if (next.code !== data?.code || next.view?.round !== data?.view?.round) {
-      bid = 0
-      preview = undefined
-      review = -1
-      overall = false
-      mobilePanel = 'coach'
-      // Help, records and sign-in have nothing to do with the round, so they stay open.
-      if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code')) modal.close()
+    if (waiting ? next.code === data.code : reviewing() && next.code === data?.code && data.view?.phase === 'over' && next.view?.phase !== 'over') {
+      waiting = next
+      sessionStorage['seat-' + next.code] = next.token
+      return showWaiting()
     }
-    if (next.view && $('#access')) modal.close()
-    if (next.view) localStorage['bridge.played'] = '1'
-    const chosen = next.code === data?.code && next.version === data.version ? preview : undefined
-    if (review < 0) queueMotion(data?.view, next.view, root)
-    const before = next.code === data?.code ? data.view : undefined
-    if (review < 0) playSound(soundFor(before, next.view, next.scores, next.seat))
-    const ended = before && next.view?.phase === 'over' && before.phase !== 'over'
-    const exact = before && next.view?.phase === 'round' && before.phase !== 'round' && next.view.me >= 0 && next.view.calls[next.view.me] === next.view.won[next.view.me]
-    data = next
-    if (data.view?.phase !== 'over') setCoach(data.live)
-    syncOpportunities(data)
-    syncAnalysis(data)
-    preview = undefined
-    sessionStorage['seat-' + data.code] = data.token
-    if (data.view?.phase === 'over') {
-      if (localStorage.getItem(recentRoomKey) === data.code) localStorage.removeItem(recentRoomKey)
-      localStorage.removeItem(recentRoomInfoKey)
-    } else {
-      localStorage.setItem(recentRoomKey, data.code)
-      localStorage.setItem(recentRoomInfoKey, JSON.stringify({ code: data.code, token: data.token, players: data.players.length,
-        round: data.view?.round ?? null, rounds: data.view?.rounds ?? null, phase: data.view?.phase ?? 'lobby' }))
-    }
-    if (getCode() !== data.code) history.replaceState(null, '', '?room=' + data.code)
-    const show = () => {
-      leavingHome = false
-      document.body.classList.remove('at-home')
-      render()
-      // Another player's icon or analysis switch should not clear a card chosen on a phone.
-      if (smallScreen.matches && chosen !== undefined && isTurn()) selectCard(chosen)
-      if (ended) burst($('.winner'), { count: 110 })
-      else if (exact) burst($('.exact-stamp'), { count: 26, duration: 1500, power: 0.5 })
-    }
-    // A newer update can arrive before the transition draws. It uses the latest data.
-    if (leavingHome) return
-    leavingHome = Boolean($('.home') && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    // Resizing the window cancels the animation, but the table is still drawn.
-    if (leavingHome) document.startViewTransition(show).ready.catch(() => {})
-    else show()
+    waiting = undefined
+    showWaiting()
+    receive(next)
   }
   socket.onclose = ({ code, reason }) => {
     // Nobody has used this table or page for a while. It stays as it is, and resumes on the next touch.
     if (code === 4001 && reason === 'idle') return reconnect.rest()
     if (code === 4001 || code === 4002) {
       delete sessionStorage['seat-' + getCode()]
+      waiting = undefined
+      showWaiting()
       modal.close()
       root.innerHTML =
         '<p class="loading">This seat is no longer connected. <a href="/">Return home</a></p>'
@@ -336,6 +358,57 @@ function connect() {
     }
     if (reconnect.closed()) toast('Connection lost. Reconnecting…')
   }
+}
+function receive(next) {
+  if (next.code !== data?.code || next.view?.round !== data?.view?.round) {
+    bid = 0
+    preview = undefined
+    review = -1
+    overall = false
+    mobilePanel = 'coach'
+    // Help, records and sign-in have nothing to do with the round, so they stay open.
+    if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code')) modal.close()
+  }
+  if (next.view && $('#access')) modal.close()
+  if (next.view) localStorage['bridge.played'] = '1'
+  const chosen = next.code === data?.code && next.version === data.version ? preview : undefined
+  if (review < 0) queueMotion(data?.view, next.view, root)
+  const before = next.code === data?.code ? data.view : undefined
+  if (review < 0) playSound(soundFor(before, next.view, next.scores, next.seat))
+  const ended = before && next.view?.phase === 'over' && before.phase !== 'over'
+  const exact = before && next.view?.phase === 'round' && before.phase !== 'round' && next.view.me >= 0 && next.view.calls[next.view.me] === next.view.won[next.view.me]
+  data = next
+  if (data.view?.phase !== 'over') setCoach(data.live)
+  else if (!before) restoreReview()
+  restored = true
+  syncOpportunities(data)
+  syncAnalysis(data)
+  preview = undefined
+  sessionStorage['seat-' + data.code] = data.token
+  if (data.view?.phase === 'over') {
+    if (localStorage.getItem(recentRoomKey) === data.code) localStorage.removeItem(recentRoomKey)
+    localStorage.removeItem(recentRoomInfoKey)
+  } else {
+    localStorage.setItem(recentRoomKey, data.code)
+    localStorage.setItem(recentRoomInfoKey, JSON.stringify({ code: data.code, token: data.token, players: data.players.length,
+      round: data.view?.round ?? null, rounds: data.view?.rounds ?? null, phase: data.view?.phase ?? 'lobby' }))
+  }
+  if (getCode() !== data.code) openTable(data.code)
+  const show = () => {
+    leavingHome = false
+    document.body.classList.remove('at-home')
+    render()
+    // Another player's icon or analysis switch should not clear a card chosen on a phone.
+    if (smallScreen.matches && chosen !== undefined && isTurn()) selectCard(chosen)
+    if (ended) burst($('.winner'), { count: 110 })
+    else if (exact) burst($('.exact-stamp'), { count: 26, duration: 1500, power: 0.5 })
+  }
+  // A newer update can arrive before the transition draws. It uses the latest data.
+  if (leavingHome) return
+  leavingHome = Boolean($('.home') && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  // Resizing the window cancels the animation, but the table is still drawn.
+  if (leavingHome) document.startViewTransition(show).ready.catch(() => {})
+  else show()
 }
 
 const player = (i) => data.players[view.active[i]]
@@ -365,6 +438,11 @@ function fan(count) {
 }
 // On phones a full table sits in rows above the cards: two columns for an even number of
 // opponents, three for an odd number with only the top row using the middle.
+// On a phone held sideways, players sit down both sides and leave the middle for the cards.
+function sideSpot(j, n) {
+  const left = Math.ceil(n / 2)
+  return j < left ? { side: 0, level: left - 1 - j } : { side: 1, level: j - left }
+}
 function phoneSpot(j, n) {
   if (n < 4) return { x: [[50], [27, 73], [17.5, 50, 82.5]][n - 1][j], row: 0 }
   // Nine fill a square. Each column starts beside the end of the last, so turns stay adjacent.
@@ -392,7 +470,7 @@ function seat(i, pos, phone) {
           ? '<span class="ready">Called ' + icon('check') + '</span>'
           : 'Calling…'
         : won[i] + ' / ' + calls[i] + '<span class="unit"> tricks</span>'
-  return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--phone-x:${phone.x}%;--row:${phone.row}">
+  return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--phone-x:${phone.x}%;--row:${phone.row};--side:${phone.side};--level:${phone.level}">
     ${fan(count)}
     <div class="badge">${analyzing ? `<span class="analyzing" role="img" aria-label="Live analysis on" title="Live analysis on">${icon('activity')}</span>` : ''}${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div><span class="points"><b>${scores[i]}</b><small>pts</small></span></div>
   </div>`
@@ -466,7 +544,7 @@ function seats() {
   }
   const n = view.me < 0 ? count : count - 1
   const coords = locations[n]
-  for (let j = 0; j < n; j++) players.push(seat((view.me + j + 1) % count, coords[j], phoneSpot(j, n)))
+  for (let j = 0; j < n; j++) players.push(seat((view.me + j + 1) % count, coords[j], { ...phoneSpot(j, n), ...sideSpot(j, n) }))
   return players.join('')
 }
 function cardImage(c) {
@@ -648,6 +726,8 @@ function lessonStrip() {
 }
 function render() {
   if (!data) return
+  if (data.history?.length && data.view.phase === 'over')
+    savePlace(reviewId(data, archiveId), { open: reviewing(), overall, index: review, section })
   if (overall) {
     nav = null
     view = tableView = data.view
@@ -685,7 +765,7 @@ function render() {
   const others = view.active.length - (view.me < 0 ? 0 : 1)
   root.innerHTML = `${nav ? reviewTabs(data, nav.seat, { avatar, escape }) : ''}<div class="layout ${lesson ? 'solo' : ''}"><div class="game">
     ${nav ? reviewTools(nav) : lesson ? lessonStrip() : tableInfo()}
-    <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${others === 9 ? 3 : Math.floor(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
+    <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${others === 9 ? 3 : Math.floor(others / 2)};--levels:${Math.ceil(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
       <div class="felt"></div>
       ${finished ? (lesson ? lessonResult(lesson.state) : results()) : seats() + center() + hand()}
       ${!nav && data.bidReveal && view.phase === 'play' ? bidReveal(view, data.players, data.seat, escape, data.bidReveal) : ''}
@@ -737,10 +817,7 @@ function lobby() {
   const { analysis, allHands } = players[data.seat]
   root.innerHTML = `<section class="panel lobby">
     <h2>Table lobby</h2>
-    <p>Invite friends with the link or fill seats with CPUs.</p>
-    <details class="cpu-list"><summary>CPU playing styles</summary>${Object.entries(cpuProfiles)
-      .map(([level, description]) => `<p><b>${level}</b> · ${description}</p>`)
-      .join('')}</details>
+    <p>${host ? 'Invite friends with the link or fill seats with CPUs.' : 'Invite friends with the link.'}</p>
     <button class="outline copy" data-do="copy">Table ${code} ${canShare() ? icon('share') + ' Share invite' : icon('copy') + ' Copy invite link'}</button>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
     ${host ? '<button class="outline" data-do="access">Analysis access</button>' : `<span>${analysis === false ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
@@ -781,9 +858,9 @@ function results() {
     const name = (row) => row.seat === data.seat ? 'You' : escape(row.player.name)
     const winner = final[0]
     return `<div class="results"><div class="winner">${avatar(winner.player)}<h2>${name(winner)} ${winner.seat === data.seat ? 'win' : 'wins'}!</h2></div>
+      <div class="result-actions"><button class="gold" data-do="review">Review game</button>${data.host ? '<button class="outline" data-do="rematch">Play again</button>' : ''}<button class="outline" data-do="share-result">Share result</button></div>
       <table><thead><tr>${placeHead}<th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
-      <tbody>${final.map((row) => `<tr class="${row.seat === data.seat ? 'you' : ''}">${moveMark(moves[row.seat])}<td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table>
-      <button class="gold" data-do="review">Review game</button>${data.host ? ' <button class="outline" data-do="rematch">Play again</button>' : ''}</div>`
+      <tbody>${final.map((row) => `<tr class="${row.seat === data.seat ? 'you' : ''}">${moveMark(moves[row.seat])}<td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table></div>`
   }
   const rows = latest.active.map((_, i) => i).sort((a, b) => view.scores[b] - view.scores[a])
   const headline = title(view) + ' complete'
@@ -1049,6 +1126,7 @@ document.addEventListener('click', async (event) => {
       stepLesson()
       return $('[data-do=lesson-next]')?.focus({ preventScroll: true })
     case 'leave-lesson':
+      if (history.state?.lesson) return history.back()
       endLesson()
       return home()
     case 'records':
@@ -1064,7 +1142,7 @@ document.addEventListener('click', async (event) => {
       if (!room) return home()
       button.disabled = true
       if (room.token) sessionStorage['seat-' + room.code] = room.token
-      history.replaceState(null, '', '?room=' + room.code)
+      openTable(room.code)
       return send('resume', null, { code: room.code, token: room.token })
     }
     case 'practice':
@@ -1216,7 +1294,15 @@ document.addEventListener('click', async (event) => {
     case 'previous':
     case 'forward':
       return goToMove(nav[action], `[data-do="${action}"]`)
+    case 'join-next':
+      return joinNext()
+    case 'share-result':
+      return shareDaily(gameShareText(data, location.origin)).then((result) => {
+        if (result === 'copied') toast('Result copied')
+        if (result === 'manual') dialog('Share result', `<textarea class="share-copy" aria-label="Result to copy" readonly>${escape(gameShareText(data, location.origin))}</textarea>`)
+      })
     case 'exit':
+      if (waiting) return joinNext()
       mobilePanel = 'coach'
       review = -1
       overall = false
@@ -1268,6 +1354,7 @@ if (params.has('history')) {
     data = await response.json()
     syncOpportunities(data)
     syncAnalysis(data)
+    restoreReview()
     render()
     // New game and Quick start need the server from here too.
     connect()

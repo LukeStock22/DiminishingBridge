@@ -4,8 +4,13 @@ import { markTerms, showTerm } from './glossary.js'
 import { mountWalk } from './hand-walk.js'
 import { researchLesson } from './research-lesson.js'
 import { trialLesson } from './trial-lesson.js'
+import { answerCheck, levelCheck } from './level-check.js'
+import { learned, remember } from './learned.js'
+import { icon } from './icons.js'
 import { bindInputs, networkValues, networkLab, dealLab, endingLab, labClick } from './labs.js'
 
+// Phones and tablets have no pointer to hover with.
+const touch = () => matchMedia('(hover: none)').matches
 const pages = [
   ['Follow one hand', () => '<div id="walk"></div>'],
   [
@@ -20,14 +25,14 @@ const pages = [
    <p>One fitted formula controls how much V2 contributes to the displayed odds. Open Dynamic odds to try it. These forecasts appear in both live analysis and game review for Personal decisions at 3–6 seats when later rounds remain.</p>
    <p>For a fair review we go back to the information available at your turn. Move grades use simulation. The game-win chart uses the displayed forecast. As more samples arrive the percentage can change.</p></details>
    <div class="flow"><b>Known cards</b><b>Legal choices</b><b>Play out deals</b><b>Compare odds</b></div>
-   <h4>What does 100,000 mean?</h4>
-   <p>Live analysis aims for 100,000 shared scenarios. It plays out each legal choice in each scenario, so four choices can produce 400,000 outcomes. Results appear as the work progresses. While waiting for another player or when an ending is solved, fewer scenarios may be used. A network evaluation scores a possible bid or card using weights fixed after training. Simulated players can also use rule-based strategies.</p>
+   <details><summary>What does 100,000 mean?</summary>
+    <p>Live analysis aims for 100,000 shared scenarios. It plays out each legal choice in each scenario, so four choices can produce 400,000 outcomes. Results appear as the work progresses. While waiting for another player or when an ending is solved, fewer scenarios may be used. A network evaluation scores a possible bid or card using weights fixed after training. Simulated players can also use rule-based strategies.</p></details>
    <details><summary>Example of network evaluations</summary>
    <p>In an earlier four-player, seven-card example, we counted evaluations over 1,000 scenarios and scaled the count to 100,000. These are illustrative estimates, not fixed costs for every decision.</p>
    <table><thead><tr><th>Position</th><th>Choices</th><th>Bid network</th><th>Card network</th></tr></thead><tbody><tr><td>Choosing a bid</td><td>8 bids</td><td>5.8 million</td><td>34.0 million</td></tr><tr><td>Leading a card</td><td>7 cards</td><td>6.8 million</td><td>29.2 million</td></tr></tbody></table>
    <p>Each evaluation scores one possible action, not an entire game. Simulated players may evaluate several legal actions at many decisions across the current and future rounds. Some use a rule-based policy instead. Counts vary with the position, policies, cached future rounds and model version. Training weights stay fixed during these evaluations.</p></details>
    <details><summary>How many trials turn into a percentage</summary>
-   <ol><li>In Personal view, sample opponents’ hands that fit what you know. In All hands view, use the actual remaining hands. Cards not dealt stay out of play.</li><li>Choose simulated playing styles. If bids are still hidden, estimate opponents’ bids. Simulate the later rounds once for this scenario.</li><li>Try each of your legal bids or cards separately in the same scenario. Finish each version of the current round using legal plays. A different bid can change who leads.</li><li>Add each player’s points from earlier rounds, the simulated current round and simulated later rounds. The highest final total gets win credit. If players tie, they share that credit equally. The real game uses a playoff instead.</li><li>Repeat with more scenarios. Average the results to estimate game-win chance, exact-call chance and round points. Personal view weights possible hands using evidence from public bids and plays.</li></ol>
+   <ol><li>In Personal view, sample opponents’ hands that fit what you know. In All hands view, which opens in game review, use the actual remaining hands. Cards not dealt stay out of play.</li><li>Choose simulated playing styles. If bids are still hidden, estimate opponents’ bids. Simulate the later rounds once for this scenario.</li><li>Try each of your legal bids or cards separately in the same scenario. Finish each version of the current round using legal plays. A different bid can change who leads.</li><li>Add each player’s points from earlier rounds, the simulated current round and simulated later rounds. The highest final total gets win credit. If players tie, they share that credit equally. The real game uses a playoff instead.</li><li>Repeat with more scenarios. Average the results to estimate game-win chance, exact-call chance and round points. Personal view weights possible hands using evidence from public bids and plays.</li></ol>
    <div class="equation">Estimate = Σ(weight × result) / Σ(weight)</div>
    <p>With equal weights, 38 outright wins and four two-way ties in 100 trials give (38 + 4/2) / 100 = 40% simulated game win.</p><p>For Personal forecasts at 3–6 seats with later rounds left, also run V2 on each projected end-of-round scoreboard. Average those predictions using the same deal weights. Blend the two averages using public play history and the signals in Dynamic odds. For example, 40% simulated and 60% from V2 with 75% weight gives 55%.</p></details>
    <details><summary>Which engine decides what?</summary>
@@ -38,7 +43,7 @@ const pages = [
     'The numbers',
     () => `
     <h3>What would change if I played this?</h3>
-    <p>Hover a legal card, or focus it with the keyboard. Your hand stays put. Live analysis looks up that action in the same set of simulations. Without a preview it shows the highest estimated game win chance. During bidding it shows the call in the stepper.</p>
+    <p>${touch() ? 'Tap a legal card once to preview it.' : 'Hover a legal card, or focus it with the keyboard.'} Your hand stays put. Live analysis looks up that action in the same set of simulations. Without a preview it shows the highest estimated game win chance. During bidding it shows the call in the stepper.</p>
     <div class="lesson-example"><b>Game win 45.0%</b><b>Exact call 90.7%</b><b>Round score 16.15</b></div>
     <p>These answer three questions. How often do I finish first overall? How often do I take exactly my target this round? What is my average score for this round? Open a number below for the details.</p>
     <details><summary>Round score</summary>
@@ -49,7 +54,7 @@ const pages = [
     <p><b>Exact call</b> is the chance of winning exactly the number of tricks you called. Each call that comes true earns 10 extra points.</p>
     </details>
     <details id="learn-tricks"><summary>Tricks won, under, exact and over</summary>
-    <p><b>Under / Exact / Over</b> split the distribution at your target. The histogram gives the chance of each final trick total. Its tallest bar fills the available height. Bars are relative to that peak. Hover to read the probability.</p>
+    <p><b>Under / Exact / Over</b> split the distribution at your target. The histogram gives the chance of each final trick total. Its tallest bar fills the available height. Bars are relative to that peak. ${touch() ? 'The number under a bar is the trick total.' : 'Hover to read the probability.'}</p>
     </details>
     <details id="learn-win"><summary>Game win</summary>
     <p><b>Game win</b> is your chance of finishing the whole game in first place. It combines simulation and V2 in Personal view at 3–6 seats when later rounds remain. Otherwise it uses simulation alone. Simulation adds current scores, round points and simulated later rounds. A tie among k leaders earns each 1/k in the model. The game itself plays one-card playoffs. <b>Lead after round</b> runs the same calculation before adding later rounds. “Now” is the scoreboard entering this round.</p>
@@ -80,7 +85,7 @@ const pages = [
     <p><b>Personal</b> starts with your hand and publicly played cards. Remove both from the deck. A player who failed to follow a suit cannot hold it now. For each constrained seat, enumerate possible suit counts and weight each by the product of the ways to select those cards times the number of ways to complete the remaining constrained hands. Shuffle ranks within suits. Deal the free slots uniformly and leave the remainder out of play.</p>
     </details>
     <details><summary>All hands</summary>
-    <p><b>All hands</b> fixes the real hands and out-of-play cards. Both modes keep sealed bids hidden and ignore CPU settings. Earlier scores, revealed bids, current trick and observed patterns are available. Review uses a snapshot before the decision. Switching views pauses and preserves each calculation at that position.</p>
+    <p><b>All hands</b> opens in game review. It fixes the real hands and out-of-play cards. Both modes keep sealed bids hidden and ignore CPU settings. Earlier scores, revealed bids, current trick and observed patterns are available. Review uses a snapshot before the decision. Switching views pauses and preserves each calculation at that position.</p>
     </details>
     <details><summary>Why weight a deal?</summary>
     <p>Once bids are public, restore already played cards to each proposed hand and estimate a bid. A big discrepancy makes that deal less plausible. A recent overtake or duck contributes evidence only when the reconstructed hand could do either. Forced behavior carries no such penalty.</p>
@@ -91,16 +96,17 @@ const pages = [
     'Simulation',
     () => `
     <h3>Run the future many times</h3>
-    ${trialLesson()}
     <div class="flow"><b>Sample deal</b><b>Try each choice</b><b>Finish game</b><b>Average</b></div>
     <p>Monte Carlo means estimating an average by sampling. For each deal, try every legal choice using the same rival bids, future scores and starting random seed. A higher call can change who leads. Each simulated player sees its own hand and the public position. Choices can lead to different subsequent decisions.</p>
-    <p>For the current round, a simulated seat draws a formula or neural policy from its observed style. In later rounds each new deal gets one common policy for all seats, chosen evenly between the two. Two-seat card play uses the formula. Later scores can be reused across choices because every round is freshly shuffled. Equal future skill can understate an advantage over weaker players.</p>
-    <h4>Does the total bid matter?</h4>
+    ${trialLesson()}
+    <details><summary>Who plays the simulated hands?</summary>
+    <p>For the current round, a simulated seat draws a formula or neural policy from its observed style. In later rounds each new deal gets one common policy for all seats, chosen evenly between the two. Two-seat card play uses the formula. Later scores can be reused across choices because every round is freshly shuffled. Equal future skill can understate an advantage over weaker players.</p></details>
+    <details><summary>Does the total bid matter?</summary>
     <p>Yes, indirectly. With 11 calls for 12 tricks, at least one player must win more than called. With 13 calls someone must fall short. When totals match, everyone can still miss. The engine plays out individual targets and shared trick winners. The live Generation 6 policy infers this indirectly. An experimental 44-input version also sees explicit excess demand, rivals on target and remaining trump control. The Details panel displays the imbalance after calls are public.</p>
-    <p>Need zero more? Try to duck. Need every remaining trick? Try to win them all. Already over or unable to reach the target? Seek extra points. These are tendencies. The formula also considers higher cards already seen, holding a long suit, shedding a singleton, likely trump threats and other players’ targets.</p>
-    <h4>How many trials?</h4>
+    <p>Need zero more? Try to duck. Need every remaining trick? Try to win them all. Already over or unable to reach the target? Seek extra points. These are tendencies. The formula also considers higher cards already seen, holding a long suit, shedding a singleton, likely trump threats and other players’ targets.</p></details>
+    <details><summary>How many trials?</summary>
     <p>Live analysis publishes at 48 trials per choice, then doubles with increments capped at 25,000 until 100,000. Refine continues to 500,000. Waiting for another player caps at 2,048. A solved last trick needs only one evaluation. A position change clears the search. The shared scores for up to 100,000 future deals are cached by table and hand size.</p>
-    <p>Hard evaluates 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 otherwise, using the original deal size. A time limit can stop it sooner. It skips forced plays. Medium uses a formula. Easy takes a uniform random legal play 35% of the time and uses Medium otherwise. CPU identities are excluded from the forecast.</p>
+    <p>Hard evaluates 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 otherwise, using the original deal size. A time limit can stop it sooner. It skips forced plays. Medium uses a formula. Easy takes a uniform random legal play 35% of the time and uses Medium otherwise. CPU identities are excluded from the forecast.</p></details>
     <details><summary>How the formula player bids and plays</summary>
     <p>Let n be player count, k hand size and r rank from 2 to 14. Set h = (r − 2) / 12 and t = (1 − min(1, (n − 1) × k / 36)) raised to 14 − r. A spade contributes 0.26 + 0.49h + 0.25t. Other cards contribute (0.65t + 0.35 × hⁿ⁻¹) × (1 − 0.55/n). With a spade, add 0.15 per void plain suit. Round to the nearest legal bid. With one card, count higher cards of its suit plus all spades if it is a plain card. Call one if (1 − count / 51) raised to n − 1 exceeds 0.5. These are heuristics.</p>
     <p>Easy shifts this call randomly by −1, 0 or 1. Cautious shifts it down one and Bold up one, within bounds. Random samples every bid and play uniformly from legal choices. Mystery draws a profile once per game.</p>
@@ -112,7 +118,7 @@ const pages = [
     () => `
     <h3>Follow a choice through the network</h3>
     <p>Try a bid or a card. Each dot on the left describes one fact, such as how many tricks you need. The middle dots combine those facts. The right dot gives a score for that choice.</p>
-    <p><b>Hover or tap a left dot</b> to see what it means. You can also choose an input below the diagram. Switch cards to see which numbers change.</p>
+    <p><b>${touch() ? 'Tap' : 'Hover or tap'} a left dot</b> to see what it means. You can also choose an input below the diagram. Switch cards to see which numbers change.</p>
     <details><summary>What do the numbers mean?</summary>
     <p>An <b>input</b> is one fact written as a number. Yes becomes 1 and no becomes 0. Counts are often divided by a fixed number. Four players becomes 4 ÷ 5 = 0.8. That does not mean an 80% chance.</p>
     <p>A <b>plain suit</b> is any suit except spades. A <b>void</b> means you have none of a suit. A <b>ruff</b> means you play a spade because you cannot follow the plain suit led. A <b>singleton</b> is your only card of a suit.</p>
@@ -133,14 +139,14 @@ const pages = [
     <p>Multiply every input by its learned connection weight, add the products, then apply tanh to compress the result between −1 and +1. The output is a weighted sum of 16 such values plus a bias. A constant 1 input provides hidden biases. The output ranks actions. Live analysis obtains win percentages by simulation.</p>
     <div class="equation">hᵢ = tanh(Σⱼ wᵢⱼ xⱼ)<br>score = b + Σᵢ vᵢ hᵢ</div>
     </details>
-    <h4>Bidder · 35 → 16 → 1 · 577 weights</h4>
+    <details><summary>Bidder · 35 → 16 → 1 · 577 weights</summary>
     <p>30 inputs describe hand and table, including player count, fraction dealt, spade control, short suits, longest suit, exposed honors and consecutive top cards. Five describe the candidate call, its signed and absolute differences from the formula, and flags for zero and one. The network predicts (round points − bid) / 10. Recover expected points by multiplying by 10 and adding the bid.</p>
-    <p>The learned policy tests calls within three of a formula guess, clipped to legal calls. The live comparison searches every legal bid.</p>
+    <p>The learned policy tests calls within three of a formula guess, clipped to legal calls. The live comparison searches every legal bid.</p></details>
     <details><summary>Reproduce the formula bid</summary>
     <p>Let n be players, m cards per player, r rank, h = (r − 2)/12 and t = (1 − min(1, (n − 1)m/36)) raised to (14 − r).</p>
     <ul><li>Spade contribution = 0.26 + 0.49h + 0.25t.</li><li>Plain contribution = (0.65t + 0.35h raised to (n − 1)) × (1 − 0.55/n). Only h is exponentiated in the second term.</li><li>Sum the contributions. With a spade, add 0.15 per empty plain suit. Round to nearest integer and cap at m.</li><li>For one card only, let k = 14 − r for a spade, otherwise k = 27 − r. Bid one if (1 − k/51) raised to (n − 1) exceeds 0.5, else zero.</li></ul></details>
-    <h4>Card policy · Generation 6 · 32 → 16 → 1 · 529 weights</h4>
-    <p>Inputs include remaining cards, need, hand strength, voids, trump length, current winner’s target, card rank, remaining higher ranks and whether winning now is useful. Every legal card receives a relative score. Higher wins the model’s vote. The number has no direct probability interpretation.</p>`,
+    <details><summary>Card policy · Generation 6 · 32 → 16 → 1 · 529 weights</summary>
+    <p>Inputs include remaining cards, need, hand strength, voids, trump length, current winner’s target, card rank, remaining higher ranks and whether winning now is useful. Every legal card receives a relative score. Higher wins the model’s vote. The number has no direct probability interpretation.</p></details>`,
   ],
   [
     'Endgames',
@@ -262,18 +268,53 @@ export function openGuide(dialog, { topic, playing } = {}) {
   const root = document.querySelector('#guide')
   bindInputs(root)
   let page = topic ? 'The numbers' : order[0]
+  // An offer, not a detour. The guide still opens at the start.
+  const { last } = learned()
+  let resume = !topic && order.includes(last) && last !== order[0] ? last : undefined
+  let seen, dwell
+  // A chapter counts as read once its end has been on screen for a few seconds.
+  function track() {
+    seen?.disconnect()
+    clearTimeout(dwell)
+    const name = page
+    seen = new IntersectionObserver(([entry]) => {
+      clearTimeout(dwell)
+      if (entry.isIntersecting) dwell = setTimeout(() => {
+        seen.disconnect()
+        if (root.isConnected && root.closest('dialog').open) tick(remember({ read: name }).read)
+      }, 4000)
+    }, { root: root.closest('dialog') })
+    seen.observe(root.querySelector('.guide-next'))
+  }
+  function tick(read) {
+    for (const button of root.querySelectorAll('.guide-tabs button')) {
+      const done = read.includes(button.dataset.open)
+      button.classList.toggle('read', done)
+      if (done && !button.querySelector('.icon')) button.insertAdjacentHTML('beforeend', icon('check') + '<span class="sr-only"> (read)</span>')
+    }
+    root.querySelectorAll('.guide-levels button').forEach((button, i) => {
+      if (levels[i][1].every((name) => read.includes(name))) button.querySelector('i').innerHTML = icon('check')
+    })
+  }
   function show(anchor) {
     const at = order.indexOf(page)
     const level = levels.findIndex(([, names]) => names.includes(page))
     const go = (name, text, style) => `<button class="${style}" data-open="${name}">${text}</button>`
     root.innerHTML = `<div class="guide-levels" role="group" aria-label="Level">${levels.map(([name, names], i) => `<button data-open="${names[0]}" aria-pressed="${i === level}"><i>${i + 1}</i>${name}</button>`).join('')}</div>
       <div class="guide-tabs" role="group" aria-label="${levels[level][0]}">${levels[level][1].map((name) => `<button data-open="${name}" aria-pressed="${name === page}">${name}</button>`).join('')}</div>
+      ${resume ? `<button class="plain guide-resume" data-open="${resume}">Pick up at ${resume} ${icon('right')}</button>` : ''}
       <article>${lesson(page)}</article>
+      ${levels[level][1].at(-1) === page ? levelCheck(levels[level][0]) : ''}
       <div class="guide-next">${at ? go(order[at - 1], '← Back', 'plain') : '<span></span>'}${at + 1 < order.length ? go(order[at + 1], order[at + 1] + ' →', 'outline') : ''}</div>
       ${playing ? '<div class="guide-return"><button class="gold full" data-do="close">Back to game</button></div>' : ''}`
     const walk = root.querySelector('#walk')
     if (walk) mountWalk(walk)
     markTerms(root.querySelector('article'))
+    const folds = root.querySelectorAll('article details')
+    if (folds.length > 2) root.querySelector('article').insertAdjacentHTML('afterbegin', '<button class="plain guide-expand" data-expand aria-pressed="false">Open all details</button>')
+    resume = undefined
+    tick(topic || page !== order[0] ? remember({ last: page }).read : learned().read)
+    track()
     const scroller = root.closest('dialog')
     scroller.scrollTop = 0
     const target = anchor && root.querySelector('#' + anchor)
@@ -287,6 +328,14 @@ export function openGuide(dialog, { topic, playing } = {}) {
     const button = e.target.closest('button')
     if (!button) return
     if (button.dataset.term) return showTerm(button, root.closest('dialog'))
+    if (button.dataset.answer) return answerCheck(button)
+    if (button.dataset.expand !== undefined) {
+      const open = button.getAttribute('aria-pressed') !== 'true'
+      for (const fold of root.querySelectorAll('article details')) fold.open = open
+      button.setAttribute('aria-pressed', String(open))
+      button.textContent = open ? 'Close all details' : 'Open all details'
+      return
+    }
     if (button.dataset.mix) return updateBlend(button, root)
     if (button.dataset.gap !== undefined || button.dataset.prob !== undefined) {
       const isGap = button.dataset.gap !== undefined

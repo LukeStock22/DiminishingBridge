@@ -82,6 +82,17 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
         if (!user?.id) return reply(401, { error: 'Sign in to see your past scores.' })
         return reply(200, await store.dailyHistory(user.id, day))
       }
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      if (url.pathname.endsWith('/past')) {
+        if (post) return reply(405, { error: 'Unsupported method.' })
+        const past = url.searchParams.get('day')
+        if (!past) return reply(200, { days: await store.pastDays(day, user?.id) })
+        // Today's answers stay secret until the day is over.
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(past) || past >= day) return reply(400, { error: 'Choose an earlier day.' })
+        const deals = await store.pastDeals(past)
+        if (!deals) return reply(404, { error: 'No hands were dealt that day.' })
+        return reply(200, { day: past, hands: deals, analysis: await store.loadDailyAnalysis(past), bids: await store.dailyBids(past, deals) })
+      }
       if (post && input.day !== day) throw new Conflict()
       const hands = await store.dailyDeals(day)
       const setGuest = (value, age) => {
@@ -151,7 +162,8 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
           currentHand: !complete && state.deadline > now ? visibleHand(hands[state.bids.length]) : null,
         })
       return reply(200, {
-        history: complete ? await store.dailyHistory(id, day) : undefined,
+        history: complete || !post ? await store.dailyHistory(id, day) : undefined,
+        bids: complete ? await store.dailyBids(day, hands) : undefined,
         state: { day, bids: state.bids, deadline: state.deadline },
         result: complete ? result : null, now, name, handCount,
         leaderboard: leaderboard?.rows, players: leaderboard?.players, rank: leaderboard?.rank,

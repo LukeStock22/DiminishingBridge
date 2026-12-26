@@ -36,7 +36,7 @@ function sendFile(req, res, body, type, cache) {
 const server = createServer(async (req, res) => {
   try {
     let path = req.url.split('?')[0]
-    if (path === '/api/daily' || path === '/api/daily/history') return await handleDaily(req, res)
+    if (path === '/api/daily' || path === '/api/daily/history' || path === '/api/daily/past') return await handleDaily(req, res)
     if (path === '/api/session') {
       const user = identity ? await identity.user(req) : null
       if (user && recordBook) void recordBook.remember(user.id, publicName(user)).catch(() => {})

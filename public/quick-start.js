@@ -23,7 +23,7 @@ export function cpuChoices(profiles) {
   const { count, level } = cpuSetup()
   const levels = [standard.level, ...Object.keys(profiles)]
   return `<form id="quick-setup">
-    <fieldset class="chips"><legend>CPU players</legend>${Array.from({ length: 9 }, (_, i) => `<label><input type="radio" name="count" value="${i + 1}" ${i + 1 === count ? 'checked' : ''}><span>${i + 1}</span></label>`).join('')}</fieldset>
+    <fieldset class="chips counts"><legend>CPU players</legend>${Array.from({ length: 9 }, (_, i) => `<label><input type="radio" name="count" value="${i + 1}" ${i + 1 === count ? 'checked' : ''}><span>${i + 1}</span></label>`).join('')}</fieldset>
     <fieldset class="chips"><legend>Playing style</legend>${levels.map((name) => `<label><input type="radio" name="level" value="${name}" ${name === level ? 'checked' : ''}><span>${name}</span></label>`).join('')}</fieldset>
     <p id="quick-hint">${profiles[level] ?? 'Medium, Hard and Easy in turn.'}</p>
     <button type="button" class="gold full" data-do="setup-start">Deal</button>

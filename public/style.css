@@ -2727,8 +2727,6 @@ dialog:has(#guide) {
 .icon-picker [aria-pressed=true] {border-color:var(--gold); background:#58472d}
 .icon-picker button:disabled {opacity:.35}
 .icon-picker img {max-width:100%; height:auto}
-.cpu-list summary {cursor:pointer; color:var(--gold); font-weight:700}
-.cpu-list p {font-size:13px}
 #access span { width:76px; flex:none; margin:0; display:flex; justify-content:center; white-space:nowrap }
 #access strong { flex:1; max-width:none }
 #access button { min-height:0 }
@@ -3485,3 +3483,52 @@ dialog:has(#full-scores) { width: fit-content; min-width: min(480px, 94vw); max-
 
 /* The scrolling results box cut off the winner's ring and glow. */
 .results:has(.winner) { padding-top: 12px; }
+
+/* The final buttons sit above the scores, so a full table never hides them. */
+.result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 12px; }
+.results .result-actions button { margin: 0; }
+.share-copy { width: 100%; min-height: 150px; padding: 12px; color: var(--text); background: #0d1919; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+
+/* A new game waits here while someone finishes a review. */
+#next-game:not(:empty) { position: fixed; z-index: 5; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 9px 9px 9px 18px; border: 1px solid #f3cb8480; border-radius: 16px; background: #17262a; box-shadow: 0 12px 40px #000a; font-weight: 650; }
+#next-game button { flex: none; }
+body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
+
+/* Five across on a phone and nine on wider screens, so no number sits alone. */
+.chips.counts { display: grid; grid-template-columns: repeat(9, 1fr); }
+.chips.counts span { min-width: 0; padding: 0; }
+@media (max-width: 540px) { .chips.counts { grid-template-columns: repeat(5, 1fr); } }
+
+/* Small controls answer to a finger-sized area without looking bigger. */
+@media (pointer: coarse) {
+  .home-first, .board .paneltitle button { position: relative; }
+  .home-first::after, .board .paneltitle button::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+  .walk-steps button { height: 10px; }
+  .walk-steps button::after { inset: -17px 0; }
+}
+
+/* Learning. What has been read, where to pick up, and one question per level. */
+.guide-tabs .read .icon { width: 13px; height: 13px; margin-left: 5px; color: var(--mint); }
+.guide-levels i .icon { width: 12px; height: 12px; }
+#guide .guide-resume { height: 40px; margin: -10px 0 8px; padding: 0; color: var(--gold); font-size: 14px; }
+.guide-resume .icon { width: 14px; }
+#guide .guide-expand { float: right; height: 36px; margin: -4px 0 4px 12px; padding: 0; color: var(--mint); font-size: 13px; }
+#guide .level-check { margin-top: 24px; padding: 16px 18px; border: 1px solid #f3cb8447; border-radius: 14px; }
+#guide .level-check h4 { margin: 0 0 6px; color: var(--gold); }
+.check-hand { display: flex; gap: 6px; margin: 12px 0; }
+.check-hand img { width: min(56px, 17%); }
+.check-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.check-options button { min-width: 56px; height: 46px; justify-content: center; font-size: 17px; }
+.check-options.cards button { height: auto; padding: 8px; }
+.check-options img { display: block; width: 58px; }
+#guide .check-options [aria-pressed='true'] { border-color: var(--gold); background: #f3cb841f; color: var(--gold); }
+#guide .check-answer:not(:empty) { margin-top: 14px; }
+.check-answer td i { display: inline-block; width: calc(var(--p) * 0.6); height: 8px; margin-right: 8px; border-radius: 4px; background: #5f8f7e; }
+.check-answer td + td { white-space: nowrap; }
+.check-answer small { margin-left: 6px; color: var(--gold); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 400px) {
+  .check-options:not(.cards) button { flex: 1; min-width: 0; }
+  .check-answer td i { display: none; }
+}

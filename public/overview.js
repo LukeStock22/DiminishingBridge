@@ -82,6 +82,7 @@ export function renderOverview(root, data, { avatar, escape, tabs }) {
   root.innerHTML = `${tabs}<div id="overview">
     <div class="overview-head">
       <h2>${name(winner.seat)} ${winner.seat === own ? 'win' : 'wins'}!</h2>
+      <button class="outline" data-do="share-result">Share result</button>
       <button class="gold" data-do="review-player" data-id="${own}">See your analysis ${icon('right')}</button>
     </div>
     <section class="panel overview-odds">

@@ -265,6 +265,34 @@ export class GameStore {
     }
   }
 
+  // How many finished players chose each bid, with timeouts counted separately.
+  async dailyBids(day, hands) {
+    const result = await this.pool.query(`SELECT state->'bids' AS bids FROM bridge_daily_attempts
+      WHERE day = $1 AND result IS NOT NULL`, [day])
+    return hands.map(({ size }, i) => {
+      const counts = Array(size + 1).fill(0)
+      let late = 0
+      for (const { bids } of result.rows) {
+        if (counts[bids[i]] === undefined) late++
+        else counts[bids[i]]++
+      }
+      return { counts, late }
+    })
+  }
+
+  // Finished days anyone can practice, with this player's own ranked score.
+  async pastDays(today, player) {
+    const result = await this.pool.query(`SELECT d.day, a.score FROM bridge_daily_deals d
+      LEFT JOIN bridge_daily_attempts a ON a.day = d.day AND a.player_id = $2 AND a.result IS NOT NULL
+      WHERE d.day < $1 ORDER BY d.day DESC LIMIT 60`, [today, player ?? ''])
+    return result.rows.map(({ day, score }) => ({ day, score: score === null ? null : score / 7 }))
+  }
+
+  async pastDeals(day) {
+    const result = await this.pool.query('SELECT hands FROM bridge_daily_deals WHERE day = $1', [day])
+    return result.rows[0]?.hands
+  }
+
   async listArchives(player) {
     const result = await this.pool.query(`SELECT a.game_id, a.room_code, a.finished_at, p.seat
       FROM bridge_game_archives a JOIN bridge_game_players p ON p.game_id = a.game_id
