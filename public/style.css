@@ -2713,8 +2713,14 @@ dialog:has(#guide) {
 .icon-picker img {max-width:100%; height:auto}
 .cpu-list summary {cursor:pointer; color:var(--gold); font-weight:700}
 .cpu-list p {font-size:13px}
-#access button { margin-left:auto; width:58px; height:34px; flex:none }
-#access [aria-checked=true] { color:#081c16 }
+#access span { width:76px; flex:none; margin:0; display:flex; justify-content:center; white-space:nowrap }
+#access strong { flex:1; max-width:none }
+#access button { min-height:0 }
+#access button::after { content:''; position:absolute; inset:-11px -18px }
+#access button:disabled { opacity:.35 }
+.access-head { display:flex; justify-content:flex-end; gap:12px; margin-top:20px; font-size:12px; font-weight:700; color:var(--muted) }
+.past-hidden { display:flex; justify-content:space-between; align-items:center; margin-top:22px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted) }
+.past-hidden span { display:flex; align-items:center; gap:6px }
 .member strong {overflow-wrap:anywhere;min-width:0}
 #guide details {margin-block:10px}
 #guide li {margin-bottom:9px; color:#bed0cd}
@@ -2724,7 +2730,7 @@ dialog:has(#guide) {
 .inputs td:first-child {overflow-wrap:anywhere}
 @media(max-width:540px){
   .lobby{padding:16px; margin:12px auto}
-  .member{gap:6px;font-size:12px}
+  .member,.access-head{gap:6px;font-size:12px}
   .member span{white-space:nowrap}
   .addcpu select {min-width:0}
   .lobby-tools button,.addcpu button{font-size:12px;padding:0 6px}
@@ -3257,4 +3263,35 @@ li.you {
 .move.down {
   background: #ff8d7e;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Shows which other players have live analysis on. It sits on the bubble's corner and takes no room. */
+.analyzing {
+  position: absolute;
+  pointer-events: auto;
+  z-index: 1;
+  top: -5px;
+  left: -4px;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #0d1c1a;
+  border-radius: 50%;
+  background: #41b78c;
+  color: #081c16;
+}
+.analyzing .icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+@media (max-width: 350px) {
+  .narrow-seats .analyzing {
+    top: -8px;
+    left: -6px;
+    width: 15px;
+    height: 15px;
+    border-width: 1px;
+  }
 }

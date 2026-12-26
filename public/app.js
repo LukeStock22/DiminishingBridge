@@ -24,7 +24,7 @@ import {
   deepen,
   inspect,
   comparison,
-  toggleCoach,
+  setCoach,
   changeView,
 } from './coach.js'
 
@@ -200,8 +200,10 @@ function connect() {
       modal.close()
     }
     if (next.view && $('#access')) modal.close()
+    const chosen = next.code === data?.code && next.version === data.version ? preview : undefined
     if (review < 0) queueMotion(data?.view, next.view, root)
     data = next
+    if (data.view?.phase !== 'over') setCoach(data.live)
     syncOpportunities(data)
     preview = undefined
     sessionStorage['seat-' + data.code] = data.token
@@ -218,11 +220,14 @@ function connect() {
       leavingHome = false
       document.body.classList.remove('at-home')
       render()
+      // Another player's icon or analysis switch should not clear a card chosen on a phone.
+      if (smallScreen.matches && chosen !== undefined && isTurn()) selectCard(chosen)
     }
     // A newer update can arrive before the transition draws. It uses the latest data.
     if (leavingHome) return
     leavingHome = Boolean($('.home') && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    if (leavingHome) document.startViewTransition(show)
+    // Resizing the window cancels the animation, but the table is still drawn.
+    if (leavingHome) document.startViewTransition(show).ready.catch(() => {})
     else show()
   }
   socket.onclose = ({ code }) => {
@@ -242,6 +247,7 @@ const player = (i) => data.players[view.active[i]]
 const playerName = (i) => escape(player(i).name)
 const selfName = (i) => (view.active[i] === data.seat ? 'You' : playerName(i))
 const title = (v) => (v.round > v.rounds ? 'Playoff ' + (v.round - v.rounds) : 'Round ' + v.round)
+const tricksDone = (v) => (v.hidden ?? 0) + v.played.length / v.active.length
 const isTurn = () => review < 0 && !data.bidReveal && view.phase === 'play' && view.turn === view.me
 const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
 
@@ -276,9 +282,11 @@ function phoneSpot(j, n) {
 }
 function seat(i, pos, phone) {
   const p = player(i)
-  const { phase, turn, trick, won, calls, called, size, played, scores } = tableView
-  const count = size - played.length / view.active.length - Number(trick.some((t) => t.seat === i))
+  const { phase, turn, trick, won, calls, called, size, scores } = tableView
+  const count = size - tricksDone(tableView) - Number(trick.some((t) => t.seat === i))
   const active = turn === i
+  const analyzing =
+    review < 0 && p.live && view.active[i] !== data.seat && data.players.filter((other) => !other.level).length > 1
   const status =
     !p.online && !p.level
       ? 'Offline'
@@ -289,7 +297,7 @@ function seat(i, pos, phone) {
         : won[i] + ' / ' + calls[i] + '<span class="unit"> tricks</span>'
   return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--phone-x:${phone.x}%;--row:${phone.row}">
     ${fan(count)}
-    <div class="badge">${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div><span class="points"><b>${scores[i]}</b><small>pts</small></span></div>
+    <div class="badge">${analyzing ? `<span class="analyzing" role="img" aria-label="Live analysis on" title="Live analysis on">${icon('activity')}</span>` : ''}${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div><span class="points"><b>${scores[i]}</b><small>pts</small></span></div>
   </div>`
 }
 
@@ -421,7 +429,7 @@ function center() {
           ? selfName(me) + ' played ' + label(data.history[review].action)
           : selfName(turn) + ' to play'
   return `<div class="plays">
-    <div class="tricklabel">Trick ${view.played.length / view.active.length + 1} of ${size}</div>
+    <div class="tricklabel">Trick ${tricksDone(view) + 1} of ${size}</div>
     <div class="pile" style="--count:${trick.length};--columns:${trick.length > 5 ? Math.ceil(trick.length / 2) : Math.max(1, trick.length)}">
       ${trick.map(({ seat, card }) => `<div data-seat="${seat}" data-card="${card}" class="played ${seat === winner(trick).seat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`).join('') || icon('spade')}
     </div><h2 aria-live="polite">${status}</h2>
@@ -475,6 +483,17 @@ function board() {
       <td>${phase === 'call' ? '–' : won[i]}</td><td>${scores[i]}</td></tr>`
       })
       .join('')}</tbody></table></section>`
+}
+
+function selectCard(value) {
+  preview = value
+  for (const card of root.querySelectorAll('.held:enabled'))
+    card.setAttribute('aria-pressed', String(preview === Number(card.dataset.id)))
+  const confirm = $('.tap-play button')
+  confirm.disabled = false
+  confirm.textContent = 'Play ' + label(preview)
+  $('.tap-play span').textContent = 'Tap card again or board to play'
+  refreshCoach()
 }
 
 function refreshCoach() {
@@ -566,7 +585,7 @@ function render() {
             <button data-do="trick-view" data-id="0" aria-pressed="${!showCompleted}">Before play</button>
             <button data-do="trick-view" data-id="1" aria-pressed="${showCompleted}">Completed trick</button>
           </div>`
-          : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${data.open && data.players[data.seat].analysis !== false && !practice ? ' · Open hands' : ''}</span>`
+          : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${review < 0 && view.known && !practice ? ' · All Hands' : ''}</span>`
       }
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
@@ -583,15 +602,19 @@ function render() {
 }
 
 function accessPanel() {
-  return `<div id="access"><p>Choose who gets the live coach before starting. Everyone can review the finished game.</p>
-    ${data.players.map((p, i) => (p.level ? '' : `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong><button class="outline" role="switch" aria-label="Live analysis for ${escape(p.name)}" aria-checked="${p.analysis !== false}" data-do="analysis" data-id="${i}">${p.analysis === false ? 'Off' : 'On'}</button></div>`)).join('')}</div>`
+  const toggle = (action, label, p, i, on, disabled) =>
+    `<span><button role="switch" aria-label="${label} for ${escape(p.name)}" aria-checked="${on}" data-do="${action}" data-id="${i}" ${disabled ? 'disabled' : ''}><i></i></button></span>`
+  return `<div id="access"><div class="access-head" aria-hidden="true"><span>Live analysis</span>${data.allowAllHands ? '<span>All Hands</span>' : ''}</div>
+    ${data.players.map((p, i) => (p.level ? '' : `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>${toggle('analysis', 'Live analysis', p, i, p.analysis !== false)}${data.allowAllHands ? toggle('allHands', 'All Hands', p, i, Boolean(p.allHands), p.analysis === false) : ''}</div>`)).join('')}
+    ${data.allowAllHands ? '<p>All Hands lets a player see every card during play.</p>' : ''}</div>`
 }
 function lobby() {
   if (modal.open && $('#access')) {
     if (data.host) $('#access').outerHTML = accessPanel()
     else modal.close()
   }
-  const { code, players, host, open } = data
+  const { code, players, host } = data
+  const { analysis, allHands } = players[data.seat]
   root.innerHTML = `<section class="panel lobby">
     <h2>Table lobby</h2>
     <p>Invite friends with the link or fill seats with CPUs.</p>
@@ -599,9 +622,8 @@ function lobby() {
       .map(([level, description]) => `<p><b>${level}</b> · ${description}</p>`)
       .join('')}</details>
     <button class="outline copy" data-do="copy">Table ${code} ${icon('copy')} Copy invite link</button>
-    <p>${open ? 'Open hands · Enabled seats can see all cards.' : 'Private hands · Personal analysis only.'}</p>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
-    ${host ? '<button class="outline" data-do="access">Live analysis</button>' : '<span>Analysis ' + (players[data.seat].analysis === false ? 'off' : 'on') + '</span>'}</div>
+    ${host ? '<button class="outline" data-do="access">Analysis access</button>' : `<span>${analysis === false ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
     ${players
       .map(
         (p, i) => `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>
@@ -702,9 +724,7 @@ function roomForm(code) {
     ${
       join
         ? `<label>Table code<input name="code" maxlength="6" minlength="6" required value="${escape(code)}" placeholder="ABC123"></label>`
-        : `<p>Invite friends and add CPUs in the lobby. Each table seats 2–10 players.</p>
-      <label class="check"><input type="checkbox" name="open">Allow all hands for players with analysis</label>
-      <p>Keep this off for private hands. Set each player’s analysis access in the lobby.</p>`
+        : `<p>Invite friends and add CPUs in the lobby. Each table seats 2–10 players.</p>`
     }
     <button class="gold full">${join ? 'Join table' : 'Create table'}</button>
     ${join ? '' : '<button type="button" class="outline full" data-do="practice">Quick practice with 3 CPUs</button>'}
@@ -719,7 +739,7 @@ function roomForm(code) {
     send(join ? 'join' : 'create', null, {
       name,
       code: form.get('code')?.toUpperCase(),
-      open: form.has('open'),
+      coach: localStorage.coach !== 'off',
     })
     modal.close()
   }
@@ -788,13 +808,16 @@ function showHistory() {
     const trick = plays.slice(i, i + n)
     const winningSeat = winner(trick).seat
     tricks.unshift(
-      `<h3>Trick ${i / n + 1} · ${selfName(winningSeat)} won</h3><div class="past">${trick
+      `<h3>Trick ${(view.hidden ?? 0) + i / n + 1} · ${selfName(winningSeat)} won</h3><div class="past">${trick
         .map(
           ({ card, seat }) =>
             `<div class="${seat === winningSeat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`,
         )
         .join('')}</div>`,
     )
+  }
+  if (view.hidden) {
+    tricks.push(`<div class="past-hidden"><b>${view.hidden === 1 ? 'Trick 1' : 'Tricks 1–' + view.hidden}</b><span>${icon('lock')}Hidden</span></div>`)
   }
   dialog('Trick history', tricks.join('') || '<p>Completed tricks will appear here, in play order.</p>')
 }
@@ -844,10 +867,11 @@ document.addEventListener('click', async (event) => {
       modal.close()
       return send('avatar', value)
     case 'access':
-      return dialog('Live analysis', accessPanel())
+      return dialog('Analysis access', accessPanel())
     case 'analysis':
+    case 'allHands':
       button.disabled = true
-      return send('analysis', value)
+      return send(action, value)
     case 'daily':
       return openDaily()
     case 'opportunities':
@@ -886,7 +910,7 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return send('practice', null, { name })
+      return send('practice', null, { name, coach: localStorage.coach !== 'off' })
     case 'copy':
       try {
         await navigator.clipboard.writeText(location.href)
@@ -917,16 +941,7 @@ document.addEventListener('click', async (event) => {
     case 'play':
       if (smallScreen.matches) {
         if (value === preview) return $('.tap-play button')?.click()
-        preview = value
-        for (const card of root.querySelectorAll('.held:enabled'))
-          card.setAttribute('aria-pressed', String(preview === Number(card.dataset.id)))
-        const confirm = $('.tap-play button')
-        confirm.disabled = preview === undefined
-        confirm.textContent = confirm.disabled ? 'Play card' : 'Play ' + label(preview)
-        $('.tap-play span').textContent = confirm.disabled
-          ? 'Tap a card to select'
-          : 'Tap card again or board to play'
-        return refreshCoach()
+        return selectCard(value)
       }
       preview = undefined
       return send('play', value)
@@ -935,8 +950,16 @@ document.addEventListener('click', async (event) => {
       button.disabled = true
       return send('play', preview)
     case 'coach':
-      toggleCoach()
+    {
+      const on = button.dataset.on === '1'
+      if (review < 0 && view.phase !== 'over') {
+        // The server decides what this seat receives, so the panel follows its reply.
+        if (socket?.readyState === 1) localStorage.coach = on ? 'on' : 'off'
+        return send('coach', on)
+      }
+      setCoach(on)
       return refreshCoach()
+    }
     case 'scope':
       changeView()
       return refreshCoach()
@@ -988,6 +1011,7 @@ document.addEventListener('click', async (event) => {
       return
     case 'review':
       mobilePanel = 'recap'
+      setCoach(true)
       section = 'all'
       showCompleted = false
       return goToMove(playerMoves(data.history, data.seat)[0]?.index)

@@ -7,10 +7,10 @@ import { observations } from '../public/strategy.js'
 
 // The callback receives public observations at round start and post-round
 // scores. It never sees the policy assignment or any sealed rival calls.
-export function playGame(id, boundary, decision, balanced = false, afterGame) {
+export function playGame(id, boundary, decision, balanced = false, afterGame, seatCount) {
   const third = balanced === 'v3'
   const expanded = third || balanced === 'expanded' || balanced === 'search'
-  const count = expanded ? 2 + (id % 9) : 3 + (id % 4)
+  const count = seatCount ?? (expanded ? 2 + (id % 9) : 3 + (id % 4))
   const search = seeded(Math.imul(id, 795341) + 191)
   let futures = []
   const rng = seeded(Math.imul(id, 159733) + 89591939)
