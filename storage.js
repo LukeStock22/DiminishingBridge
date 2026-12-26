@@ -9,9 +9,8 @@ export function roomSnapshot(room) {
   return {
     format: 1,
     code: room.code,
-    open: room.open,
-    players: room.players.map(({ name, level, avatar, analysis, token, strategy, userId }) =>
-      ({ name, level, avatar, analysis, token, strategy, userId })),
+    players: room.players.map(({ name, level, avatar, analysis, allHands, coach, token, strategy, userId }) =>
+      ({ name, level, avatar, analysis, allHands, coach, token, strategy, userId })),
     host: room.players.indexOf(room.host),
     version: room.version,
     updated: room.updated,
@@ -28,9 +27,13 @@ export function restoreRoom(snapshot) {
       !Array.isArray(snapshot.players) || snapshot.players.length > 10 ||
       !Number.isInteger(snapshot.host) || snapshot.host < -1 || snapshot.host >= snapshot.players.length)
     throw Error('Invalid saved table.')
-  const players = snapshot.players.map((player) => ({ ...player, ws: null }))
+  // Tables saved before All Hands was limited to the creator have no value here, so it is off.
+  const players = snapshot.players.map((player) => ({
+    ...player, ws: null,
+    allHands: Boolean(player.allHands),
+  }))
   return {
-    code: snapshot.code, open: snapshot.open, players, host: players[snapshot.host],
+    code: snapshot.code, players, host: players[snapshot.host],
     version: snapshot.version, updated: snapshot.updated, gameId: snapshot.gameId, gameOwners: snapshot.gameOwners,
     gameOwnerCutoffs: snapshot.gameOwnerCutoffs,
     game: snapshot.game ? Game.restore(snapshot.game) : null,

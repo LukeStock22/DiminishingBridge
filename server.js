@@ -3,7 +3,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
 import { Worker } from 'node:worker_threads'
-import { Game } from './game.js'
+import { Game, hidePast } from './game.js'
 import { cpuProfiles, resolveProfile } from './public/opponents.js'
 import { botMove } from './public/model.js'
 import { SearchStats } from './search-stats.js'
@@ -71,7 +71,7 @@ const server = createServer(async (req, res) => {
       if (!saved || saved.room.game?.phase !== 'over') return res.writeHead(404).end()
       const { room, seat } = saved, game = room.game
       return res.end(JSON.stringify({
-        code: room.code, open: room.open, seat, host: false, version: room.version,
+        code: room.code, seat, host: false, version: room.version,
         players: room.players.map(({ name, level, avatar, analysis }) => ({ name, level, avatar, analysis, online: false })),
         view: game.view(game.active.indexOf(seat)), scores: game.scores, results: game.results,
         finalists: game.finalists, history: game.history, archive: true,
@@ -192,7 +192,7 @@ function startGame(room) {
   room.gameOwnerCutoffs = room.players.map(() => null)
 }
 const send = (ws, payload) => ws.send(JSON.stringify(payload))
-async function createRoom(open) {
+async function createRoom() {
   let code
   try {
     do {
@@ -201,7 +201,7 @@ async function createRoom(open) {
   } catch {
     throw Error('Saved tables are temporarily unavailable. Please try again.')
   }
-  const room = { code, open, players: [], updated: Date.now(), version: 0 }
+  const room = { code, players: [], updated: Date.now(), version: 0 }
   rooms.set(code, room)
   return room
 }
@@ -219,7 +219,9 @@ function add(room, name, ws, level, user) {
     ws,
     level,
     avatar,
-    analysis: true,
+    analysis: true, // Allowed by the host.
+    allHands: false, // Allowed by the host, and only while analysis is allowed.
+    coach: true, // The player's own switch.
     token: randomBytes(24).toString('hex'),
     userId: user?.id,
   }
@@ -293,47 +295,70 @@ function startHardSearch(room, seat, calling) {
   botWorker.postMessage({ id, view, at: Date.now() })
 }
 
+// Only the site's creator, signed in with this verified address, can offer All Hands to a table.
+const creatorEmail = process.env.CREATOR_EMAIL?.trim().toLowerCase()
+const isCreator = (user) => Boolean(creatorEmail && user?.email?.toLowerCase() === creatorEmail)
+
+const live = (p) => !p.level && p.analysis !== false && p.coach !== false
+function markAssisted(room) {
+  room.players.forEach((p, seat) => {
+    if (live(p)) room.game?.assist(seat)
+  })
+}
+function playerView(game, seat, p) {
+  const view = game?.view(game.active.indexOf(seat), live(p) && p.allHands)
+  return !view || live(p) || game.phase === 'over' ? view : hidePast(view)
+}
+
+function sendTable(room, p) {
+  if (!p.ws) return
+  const { players, game, code } = room
+  const seat = players.indexOf(p)
+  send(p.ws, {
+    code,
+    seat,
+    token: p.token,
+    players: players.map((other) => ({
+      name: other.name,
+      level: other.level,
+      avatar: other.avatar,
+      analysis: other.analysis,
+      allHands: other.allHands,
+      live: live(other),
+      online: !!other.ws,
+    })),
+    host: room.host === p,
+    allowAllHands: room.host === p && Boolean(p.creator),
+    version: room.version,
+    live: live(p),
+    view: playerView(game, seat, p),
+    scores: game?.scores,
+    results: game?.results,
+    finalists: game?.finalists,
+    bidReveal: room.bidReveal && {
+      round: room.bidReveal.round,
+      duration: room.bidReveal.duration,
+      remaining: Math.max(0, room.bidReveal.endsAt - Date.now()),
+    },
+    history: game?.phase === 'over' ? game.history : undefined,
+  })
+}
+
 async function update(room, cosmetic = false) {
-  const { players, game, code, open } = room
+  const { players, game } = room
   if (room.bidReveal && room.bidReveal.endsAt <= Date.now()) room.bidReveal = null
   room.updated = Date.now()
   if (!cosmetic) room.version++
+  // If the creator hands over a lobby, All Hands goes with them.
+  if (!game && !room.host?.creator) for (const p of players) p.allHands = false
+  markAssisted(room)
   await save(room)
   if (accountAnalysis && game?.phase === 'over' && room.gameId) {
     for (const [seat, userId] of (room.gameOwners ?? []).entries()) {
       if (userId) accountAnalysis.schedule(room.gameId, userId, seat)
     }
   }
-  const roster = players.map(({ name, level, ws, avatar, analysis }) => ({
-    name,
-    level,
-    avatar,
-    analysis,
-    online: !!ws,
-  }))
-  players.forEach((p, seat) => {
-    if (!p.ws) return
-    const me = game?.active.indexOf(seat)
-    send(p.ws, {
-      code,
-      open,
-      seat,
-      token: p.token,
-      players: roster,
-      host: room.host === p,
-      version: room.version,
-      view: game?.view(me, open && p.analysis),
-      scores: game?.scores,
-      results: game?.results,
-      finalists: game?.finalists,
-      bidReveal: room.bidReveal && {
-        round: room.bidReveal.round,
-        duration: room.bidReveal.duration,
-        remaining: Math.max(0, room.bidReveal.endsAt - Date.now()),
-      },
-      history: game?.phase === 'over' ? game.history : undefined,
-    })
-  })
+  for (const p of players) sendTable(room, p)
   if (cosmetic) return
   clearTimeout(room.timer)
   if (!game || !players.some((p) => p.ws)) return
@@ -406,7 +431,7 @@ sockets.on('connection', (ws, request) => {
   ws.on('close', () => enqueue(() => leave(room, player, ws)))
   ws.on('message', (bytes) => enqueue(async () => {
     try {
-      const { type, name, code, token, value, version, open } = JSON.parse(bytes)
+      const { type, name, code, token, value, version, coach } = JSON.parse(bytes)
       const user = identity ? await identity.user(request).catch(() => undefined) : null
       if (identity && user === undefined) return send(ws, { error: 'Sign-in is temporarily unavailable. Please reconnect.' })
       if (['create', 'join', 'practice', 'resume'].includes(type)) {
@@ -421,7 +446,7 @@ sockets.on('connection', (ws, request) => {
             }
             if (next) rooms.set(code, next)
           }
-        } else next = await createRoom(type === 'practice' || open === true)
+        } else next = await createRoom()
         if (!next)
           return send(ws, { error: 'Table not found. Check the room code.', expired: type === 'resume' })
         if (next === room) throw Error('You are already at this table.')
@@ -440,12 +465,15 @@ sockets.on('connection', (ws, request) => {
         } else {
           if (user && next.players.some((p) => p.userId === user.id && !p.level)) throw Error('Your account already has a seat at this table.')
           member = add(next, name, ws, undefined, user)
+          member.coach = coach !== false
           if (type === 'practice') {
+            member.allHands = isCreator(user)
             for (const level of ['Medium', 'Hard', 'Easy']) add(next, null, null, level)
             startGame(next)
           }
         }
         if (room && room !== next) await leave(room, player, ws)
+        member.creator = isCreator(user)
         room = next
         player = member
         if (!room.host?.ws) room.host = player
@@ -460,6 +488,14 @@ sockets.on('connection', (ws, request) => {
         if (other) other.avatar = player.avatar
         player.avatar = value
         return await update(room, true)
+      }
+      // The version stays the same, so other players' moves in flight stay valid.
+      if (type === 'coach' && typeof value === 'boolean') {
+        player.coach = value
+        markAssisted(room)
+        await save(room)
+        for (const p of players) sendTable(room, p)
+        return
       }
       const index = players.indexOf(player)
       const me = game?.active.indexOf(index)
@@ -485,6 +521,16 @@ sockets.on('connection', (ws, request) => {
         !players[value].level
       ) {
         players[value].analysis = !players[value].analysis
+        if (!players[value].analysis) players[value].allHands = false
+      } else if (
+        type === 'allHands' &&
+        player.creator &&
+        !game &&
+        Number.isInteger(value) &&
+        players[value]?.analysis &&
+        !players[value].level
+      ) {
+        players[value].allHands = !players[value].allHands
       } else if (type === 'cpu' && !game && levels.includes(value)) {
         add(room, null, null, value)
       } else if (

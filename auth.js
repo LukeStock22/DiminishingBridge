@@ -24,7 +24,8 @@ export function createIdentityService({ baseUrl, secret, origin }) {
       if (!extractNeonAuthCookies(request.headers.cookie || '')) return null
       const { data, error } = await serverFor(request).getSession()
       if (error) throw Error('Sign-in is temporarily unavailable.')
-      return data?.user?.id ? { id: data.user.id, name: data.user.name } : null
+      const user = data?.user
+      return user?.id ? { id: user.id, name: user.name, email: user.emailVerified === true ? user.email : undefined } : null
     },
     async proxy(request, path) {
       return handleAuthProxyRequest({ request, path, baseUrl, cookieSecret: secret, sameSite: 'lax' })

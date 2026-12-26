@@ -10,6 +10,12 @@ const pages = [
     () => `
    <h3>From a hand to a recommendation</h3>
    <p>The networks choose actions inside simulated games. Simulation ranks moves. The value network helps forecast the winner. A solver handles small, known endings.</p>
+   <details><summary>Which three networks are live?</summary>
+   <ul><li><b>Bidder</b> · 35 inputs → 16 hidden units → one score per bid. It estimates round points for simulated calls.</li>
+   <li><b>Card play · Generation 6</b> · 32 → 16 → one preference score per card. Higher means the network prefers the play.</li>
+   <li><b>Game value · V2</b> · 12 → 16 → one score per seat. Convert the scores into probabilities that add to 100%.</li></ul>
+   <p>One fitted formula controls how much V2 contributes to the displayed odds. Open Dynamic odds to try it. These forecasts appear in both live analysis and game review for Personal decisions at 3–6 seats when later rounds remain.</p>
+   <p>For a fair review we go back to the information available at your turn. Move grades use simulation. The game-win chart uses the displayed forecast. As more samples arrive the percentage can change.</p></details>
    <div class="flow"><b>Known cards</b><b>Legal choices</b><b>Play out deals</b><b>Compare odds</b></div>
    ${trialLesson()}
    <h4>What does 100,000 mean?</h4>

@@ -5,6 +5,14 @@ import { deal, leader, legal, points, winner } from './public/rules.js'
 
 const random = () => randomInt(2 ** 32) / 2 ** 32
 
+// What a player without live analysis receives. Only the latest completed trick is kept,
+// so earlier cards never reach that browser. hidden counts the tricks left out.
+export function hidePast(view) {
+  const done = view.played.length / view.active.length
+  const kept = view.phase === 'trick' ? 0 : Math.min(1, done)
+  return { ...view, hidden: done - kept, played: view.played.slice((done - kept) * view.active.length) }
+}
+
 export class Game {
   static restore(state, rng = random) {
     if (!state || typeof state !== 'object' || !Array.isArray(state.active) ||
@@ -41,7 +49,16 @@ export class Game {
     this.turn = null
     this.trick = []
     this.played = []
+    this.assisted = Array(this.count).fill(false)
     this.phase = 'call'
+  }
+
+  // Records that a player had live analysis at some point in this round. It is never undone,
+  // so switching analysis off later cannot make the round look unassisted.
+  assist(player) {
+    const seat = this.active.indexOf(player)
+    if (this.assisted && seat >= 0 && ['call', 'play', 'trick'].includes(this.phase))
+      this.assisted[seat] = true
   }
 
   // The only game data a client or bot receives before the game ends.
@@ -113,7 +130,7 @@ export class Game {
       recordRound(this.profiles[seat], this.calls[i], this.won[i], this.count, this.size),
     )
     const timing = trickTiming(this.played, this.count)
-    this.results.push({ active: this.active, calls: this.calls, won: this.won, earned, timing })
+    this.results.push({ active: this.active, calls: this.calls, won: this.won, earned, timing, assisted: this.assisted })
     earned.forEach((value, i) => {
       this.scores[this.active[i]] += value
     })

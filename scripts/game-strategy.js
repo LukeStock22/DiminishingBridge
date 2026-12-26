@@ -139,6 +139,7 @@ export function game(seed, count, candidate = null, collect = null, bank = null,
             size,
             a: encode(play),
             b: encode(card),
+            startScores: bank?.neutral ? scores.slice() : undefined,
             delta: branch(hands, pile, ctx, card, lineup, path),
           })
         }
@@ -181,28 +182,43 @@ export function game(seed, count, candidate = null, collect = null, bank = null,
   }
   const tieSeed = Math.floor(rng() * 2 ** 32)
   const first = playoff(scores, tieSeed)
-  // Reuse up to 15 independent training games' later-round scores. Both
+  // Reuse previous training games' later-round scores. Both
   // actions get the same futures and playoff seeds. Never use evaluation games.
-  for (const { seat, a, b, delta, size } of pairs) {
+  for (const { seat, a, b, delta, size, startScores } of pairs) {
     const alt = playoff(
       scores.map((v, i) => v + delta[i]),
       tieSeed,
     )
     let target = Number(first === seat) - Number(alt === seat)
+    // Compare the same two plays with all earlier scores removed.
+    function neutral(final, seed) {
+      const tied = final.map((s, i) => s - startScores[i])
+      return (
+        Number(playoff(tied, seed) === seat) -
+        Number(
+          playoff(
+            tied.map((s, i) => s + delta[i]),
+            seed,
+          ) === seat,
+        )
+      )
+    }
+    let even = startScores ? neutral(scores, tieSeed) : 0
     if (bank) {
       for (const past of bank) {
         const base = snapshots[size].map((v, i) => v + past.scores[i] - past.snapshots[size][i])
         const changed = base.map((v, i) => v + delta[i])
+        if (startScores) even += neutral(base, past.tieSeed)
         target +=
           Number(playoff(base, past.tieSeed) === seat) - Number(playoff(changed, past.tieSeed) === seat)
       }
       target /= bank.length + 1
     }
-    collect(a, b, target)
+    collect(a, b, target, startScores ? even / (bank.length + 1) : undefined)
   }
   if (bank) {
     bank.push({ scores, snapshots, tieSeed })
-    if (bank.length > 15) bank.shift()
+    if (bank.length > (bank.capacity ?? 15)) bank.shift()
   }
   return first
 }
