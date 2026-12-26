@@ -3055,7 +3055,30 @@ dialog:has(#guide) {
     width: var(--card);
   }
 }
+@media (max-width: 390px) {
+  .narrow-seats:not(.crowd) .badge .avatar {
+    width: 23px;
+  }
+  .narrow-seats:not(.crowd) .badge small {
+    letter-spacing: -0.2px;
+  }
+}
+@media (max-width: 374px) {
+  .narrow-seats:not(.crowd) .badge small {
+    font-size: 10px;
+  }
+  .narrow-seats:not(.crowd) .ready .icon {
+    display: none;
+  }
+}
 @media (max-width: 350px) {
+  .stage:not(.narrow-seats) .seat .badge {
+    gap: 4px;
+    padding-right: 8px;
+  }
+  .stage:not(.narrow-seats) .badge .avatar {
+    width: 25px;
+  }
   .badge .unit,
   .narrow-seats .badge .avatar {
     display: none;
@@ -3115,6 +3138,18 @@ dialog:has(#guide) {
   }
   .narrow-seats .badge .points {
     padding-left: 5px;
+  }
+  /* Only games of up to four reach three-digit totals in these narrower bubbles. */
+  .narrow-seats:not(.crowd) .seat .badge {
+    gap: 3px;
+    padding-right: 6px;
+  }
+  .narrow-seats:not(.crowd) .badge .points {
+    padding-left: 4px;
+  }
+  .narrow-seats:not(.crowd) .points b {
+    font-size: 14px;
+    letter-spacing: -0.3px;
   }
   .narrow-seats .badge .unit {
     display: none;
