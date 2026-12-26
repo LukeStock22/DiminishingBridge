@@ -232,6 +232,43 @@ export function historyLesson() {
   ${generations.map(([g, base, d, m, hit]) => `<tr><td>${g} / ${base}${[1, 2, 6].includes(g) ? ' ✓' : ''}</td><td>${signed(d, 4)} ± ${m.toFixed(4)}</td><td>${signed(hit, 2)}</td></tr>`).join('')}</tbody></table>
   <p>✓ advanced in testing. Generations 1 and 2 were intermediate choices. Generation 6 shipped. A gain had to exceed the uncertainty margin, keep personal points from falling and avoid a clear loss at any table size. The comparisons use different rivals, so adding rows would be misleading.</p>
   <p>For each pair, subtract the old result from the new one. The margin is approximately 1.96 times the standard deviation of those differences divided by the square root of the pair count.</p></details>
+  <h4>Dec 25 · Research after the V2 release</h4>
+  <p>Live analysis and review still use the same V2 forecast. Open Dynamic odds to compare the two weighting rules on one example.</p>
+  <details><summary>Did V3 benefit from its own weighting rule?</summary>
+  <p>We predicted the winner of 4,096 new games at 384 trials per choice. V3’s own rule gave the network 87.9% of the weight on average. The live rule gave V2 75.4%. Lower Brier means a smaller squared error across players.</p>
+  <table><thead><tr><th>Method</th><th>Brier</th><th>Calibration gap</th></tr></thead><tbody>
+  <tr><td>Simulation</td><td>0.52937</td><td>0.48 pp</td></tr>
+  <tr><td>Live V2</td><td>0.52501</td><td>0.69 pp</td></tr>
+  <tr><td>V3 with V2 rule</td><td>0.52439</td><td>0.45 pp</td></tr>
+  <tr><td>V3 with own rule</td><td>0.52436</td><td>0.51 pp</td></tr>
+  </tbody></table>
+  <p>Changing the rule reduced V3’s error by only 0.000024 ± 0.000288. Its small edge over live V2 also falls within the uncertainty margin. A new 100,000-trial study tests whether the same holds at full budget.</p></details>
+  <details><summary>What about 2 or 7–10 players?</summary>
+  <p>We tried 400 new games per size at 384 simulations each. Compare squared forecast error within each row. Lower is better. These tables still use simulation in the app.</p>
+  <table><thead><tr><th>Seats</th><th>Simulation</th><th>V2 blend</th><th>V3 blend</th></tr></thead><tbody>
+  <tr><td>2</td><td>0.3449</td><td>0.3428</td><td>0.3340</td></tr>
+  <tr><td>7</td><td>0.6298</td><td>0.6268</td><td>0.6254</td></tr>
+  <tr><td>8</td><td>0.6556</td><td>0.6552</td><td>0.6550</td></tr>
+  <tr><td>9</td><td>0.7025</td><td>0.7020</td><td>0.7031</td></tr>
+  <tr><td>10</td><td>0.6902</td><td>0.6896</td><td>0.6881</td></tr></tbody></table>
+  <p>V3 helped most at two seats, where the calibration gap fell from 4.83 to 2.32 percentage points. At nine seats it had slightly higher error. We need more games at each size before changing the live forecast.</p></details>
+  <details><summary>Does a closer look at each opponent help?</summary>
+  <p>V2 already uses public history. We tested one extra adjustment for each seat using five clues. Does the player bid like the learned policy, bid too high or low, trump when out of suit, overtake after reaching their target, or make their call often?</p>
+  <p>Multiply each player’s V2 blend by a factor learned from their record. Divide by the new table total so everyone’s odds add to 100%. No CPU labels enter the calculation.</p>
+  <p>On the same 4,096 games Brier moved from 0.52501 to 0.52489. This small change could be chance. The extra adjustment stays in research.</p></details>
+  <details><summary>Can learning from final wins improve card play?</summary>
+  <p>Suppose you can duck a trick to force a rival over their call. Does it matter whether that rival leads by two points or trails by 30? We tried two ways to teach that distinction.</p>
+  <ul><li><b>Direct</b> · Play two cards on the same deal and count how often each leads to a game win.</li>
+  <li><b>Score adjustment</b> · Repeat that comparison with prior scores erased. Add only the difference caused by the actual standings to Generation 6’s preference.</li></ul>
+  <p>For example, if ducking helps by 8 percentage points with real scores and 3 when tied, the adjustment is +0.05. Both learners used 307,623 comparisons in 12,000 games and up to 64 matched futures per comparison.</p>
+  <table><thead><tr><th>Strategy</th><th>Wins in 20,000</th><th>Rate</th></tr></thead><tbody>
+  <tr><td>Generation 6</td><td>5,048</td><td>25.24%</td></tr>
+  <tr><td>Direct</td><td>4,897</td><td>24.49%</td></tr>
+  <tr><td>Score adjustment</td><td>5,005</td><td>25.03%</td></tr></tbody></table>
+  <p>Adjusting for the score recovered 108 wins over direct training. It still finished 43 behind Generation 6, within the uncertainty margin. Generation 6 stays in play.</p></details>
+  <details><summary>Should the highest displayed odds pick the move?</summary>
+  <p>In 501 four-player games we changed one decision, then played to the end. At 384 simulations the two methods chose differently 63 times. Seven changes affected whether the tested player won. Simulation won 144 games and the blend won 143.</p>
+  <p>A larger search tests 100,000 simulations per choice. A separate 500-game test changes every eligible Hard decision. Both are in progress. Until we see stronger evidence, simulation picks moves and grades them.</p></details>
   <h4>Dec 25 · Dynamic V2 game-win forecasts</h4>
   <p>In Personal view at 3–6 seats, the coach blends V2 with simulation whenever later rounds remain. Open Details → Method to see both estimates and their weights. Other positions keep the simulation estimate.</p>
   <p>The bidder and Generation 6 card network still help play out deals. Simulated wins determine recommendations and review grades. We tested the new forecast on moves already chosen.</p>

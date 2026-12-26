@@ -589,3 +589,59 @@ Release decision: dynamic V2 for displayed Personal game-win odds with 3–6 pla
 | Strategic card generation 5 | 1,000 | 819 | 823 | 184 | −.40 ± 2.66 |
 
 No clear win-rate improvement against three Medium opponents. Keep Hard, the current bidder and the Generation 6 card policy unchanged. These experiments did not test dynamic V3 as a move selector.
+
+### Dec 25 · V3 weighting, table coverage and public player history
+
+Frozen design. Use four local workers, each running `node scripts/forecast-study.js GROUP SHARD` in group order fit, check, wide, confirm with SHARD 0 through 3. Run `sh scripts/finish-forecast-study.sh` alongside them for automatic reporting. Files are atomic per game. Re-run the same commands to resume. One preselected seat-zero action per simulated game. Split evenly between calls and cards, all-Medium and randomized Learn/Medium/Easy rosters. Include forced actions. The evaluator never reads the actual CPU assignment. Inputs are the same weighted end-of-round scores for both networks, before the simulated future is added. The policy for later simulated rounds is shared. Partial worker totals overrepresent fast games, so use complete sets for evaluation.
+
+| Set | IDs starting at | Games | Seats | Trials |
+| --- | ---: | ---: | --- | ---: |
+| Fit | 5100000 | 4096 | 3–6 | 32 and 384 nested |
+| Check | 5200000 | 4096 | 3–6 | 384 |
+| Wide | 5300000 | 2000 | 2, 7, 8, 9, 10 equally | 384 |
+| Confirm | 5400000 | 1024 | 3–6 | 100000 |
+
+1. V3-specific weights. Freeze V3 and fit the nine mixing coefficients anew. Give each fit game one vote across its two checkpoints. Also include the old 1,024 high-budget games at one vote each. They are now training data. Reconstruct public history from their seeds and assert the winners. Choose the ridge penalty by five-fold validation grouped by game. Main endpoint is paired whole-table Brier at 100,000 vs V3 with inherited weights. Also compare to released dynamic V2. No weight tuning on check, wide or confirm.
+2. Table expansion. Compare both blends with simulation alone at each additional seat count. V2 is extrapolating. An unseen table bucket has neutral mix probability .5. A pooled result alone cannot qualify all sizes.
+3. Player history. Fit a separate five-coefficient correction to the released blend on the 4,096 fit games at 384. Multiply each probability by exp(w·x) then renormalize across seats. Features are style strength minus .5, signed bid miss, smoothed ruff and on-target overtake rates minus their priors, and (hits+2)/(rounds+4) minus .5. Gradient ascent on winner log likelihood for 150 steps, rate 2, L2 gradient .01w. Evaluate paired winner forecasts on fresh check and confirm games. A supplement to the existing public style features. No CPU labels or private cards.
+
+### Dec 25 · Learning directly from terminal wins
+
+Run `node scripts/terminal-strategy.js`. Train on 12,000 four-seat games with Generation 6 continuations. For each sampled decision play the champion and one other legal card on the same deal. Compare eventual wins including actual playoff rounds on up to 64 matched sets of subsequent scores (this game and up to 63 prior training games). Reusing future scores is valid here because all downstream policies ignore standings. Recompute playoffs on each changed scoreboard. Two learners share the same data and update only the weights connecting 20 extra inputs to the 16 hidden units. Direct target = average win difference. Score adjustment target = original preference gap + win difference − win difference with prior scores erased. Starting tied should preserve the original preference. Evaluate each frozen learner in seat zero on 20,000 disjoint paired games. Primary endpoint is score adjustment vs Generation 6. Do not add the overlapping 1,000-game development pilot to evaluation totals.
+
+### Dec 25 · Two tests of using forecasts to select moves
+
+Run `node scripts/choice-study.js 0 384` and shard 1, then repeat without the last argument for 100,000 per choice. Report with `node scripts/choice-study.js report 384` or omit the budget for the large study. Each budget has 512 separate four-seat games. Change a single bid or first eligible nonforced card decision in a round of 2–6 cards or later, excluding the final round. Compare the highest simulation win frequency with the highest dynamic V2 forecast from the same search. Restore the game including the true hidden hands only for scoring each continuation. Use shared future seeds and Medium for every other decision. The smaller pilot had 11 games without a qualifying choice. Of 501 comparisons, 63 choices differed, seven changed whether seat zero won, and dynamic won 143 vs 144 (−.20 ± 1.04 pp). A second complementary test runs `node scripts/check-hard.js experiments/dynamic-v2.json 500 78205121 --dynamic` against three Medium rivals, changing every eligible Hard decision at the usual 384/1,024/2,048 budgets. This is a full-game test with separate seeds, not the one-action comparison.
+
+### Terminal strategy results
+
+Of 307,623 training pairs, 83,952 (27.29%) had different average win gaps after erasing earlier scores. A change in magnitude does not imply a reversal. Across 20,000 evaluation games the live policy won 5,048, direct 4,897 and score-adjusted 5,005. Direct minus live −0.755 ± 0.521 pp. Score-adjusted minus live −0.215 ± 0.228 pp. Adjusted minus direct +0.540 ± 0.513 pp. The primary comparison does not show improvement. Keep Generation 6. The same gameplay after the sampled choice was used to teach both strategies, whereas the learned policy may change many subsequent decisions during evaluation. Test training on its own continuations before increasing network size.
+
+V3 fit selected λ=.01. Archived coefficients in research/odds-frozen.json and the guide copy in public/research-blend.js. The 5,120 fit games include all prior 100k games. Their scores cannot validate this fit.
+
+### 4,096 held-out games at 384 trials per action
+
+| Estimate | Table Brier | Log loss | ECE (pp) |
+| --- | ---: | ---: | ---: |
+| Simulation | .529371 | .984425 | .479 |
+| Dynamic V2 | .525014 | .972480 | .692 |
+| V3 with inherited rule | .524388 | .971634 | .452 |
+| V3 with its own rule | .524364 | .971448 | .507 |
+| V2 plus individual adjustment | .524886 | .972277 | .673 |
+
+V3-specific minus inherited −.000024 ± .000288. V3-specific minus dynamic V2 −.000651 ± .001061. V2 plus individual adjustment minus V2 −.000128 ± .000411. All three include zero. Mean live share .75393 vs fitted V3 .87940. A larger share alone is no evidence of improvement. V3-specific minus simulation −.005007 ± .002052. Keep the frozen rules for 100k confirmation. The original release benchmark is now in training and cannot establish superiority here.
+
+### 2,000 expansion games at 384 trials
+
+| Seats | Simulation | Dynamic V2 | Refit V3 | Refit V3 minus simulation ± 95% |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | .344916 | .342763 | .334005 | −.010911 ± .010728 |
+| 7 | .629784 | .626753 | .625384 | −.004400 ± .004429 |
+| 8 | .655558 | .655201 | .655016 | −.000542 ± .003674 |
+| 9 | .702477 | .701954 | .703055 | +.000577 ± .003106 |
+| 10 | .690235 | .689608 | .688067 | −.002167 ± .002442 |
+| Pooled | .604594 | .603256 | .601106 | −.003488 ± .002563 |
+
+The two-seat group contributes most of the reduction and has a borderline interval before correcting for five comparisons. Its ECE drops from 4.835 to 2.324 pp. The eight-seat ECE goes from .897 to 1.388 pp. Neither the pooled result nor one 400-game subgroup warrants a release across all five sizes. Prioritize a fresh two-player replication. No change to the live seat ranges.
+
+Continuing runs are checkpointed in experiments/odds-confirm (1,024 new games at 100,000 trials, automatic report in odds-confirm.log), experiments/move-100000 (512 one-action scenarios) and experiments/dynamic-v2.hard-78205121.json (500 paired games). The foreground guide distinguishes these from completed tests. Recheck completed counts before interpreting results.
