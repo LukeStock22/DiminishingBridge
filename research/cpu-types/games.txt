@@ -1,0 +1,24 @@
+Coach:Bold:4               73 games  98.6% (92.6–99.8) fair 25.0 points 114.6 vs 51.3  12.42 s/game
+Coach:Bold:6               73 games 100.0% (95.0–100.0) fair 16.7 points 71.4 vs 14.5  4.91 s/game
+Coach:Bold:8               72 games 100.0% (94.9–100.0) fair 12.5 points 55.6 vs 6.0  2.37 s/game
+Coach:Cautious:4           73 games  90.4% (81.5–95.3) fair 25.0 points 117.3 vs 81.7  13.68 s/game
+Coach:Cautious:6           73 games  57.5% (46.1–68.2) fair 16.7 points 72.2 vs 57.7  6.22 s/game
+Coach:Cautious:8           72 games  45.8% (34.8–57.3) fair 12.5 points 56.1 vs 48.5  2.97 s/game
+Coach:Easy:4               73 games  89.0% (79.8–94.3) fair 25.0 points 116.4 vs 74.2  12.69 s/game
+Coach:Easy:6               73 games  84.9% (75.0–91.4) fair 16.7 points 71.0 vs 43.1  5.45 s/game
+Coach:Easy:8               72 games  75.0% (63.9–83.6) fair 12.5 points 53.5 vs 30.3  2.58 s/game
+Coach:Hard:4               88 games  25.0% (17.1–35.0) fair 25.0 points 102.4 vs 102.5 limited 55.6% 37.76 s/game
+Coach:Hard:6               88 games  20.5% (13.3–30.0) fair 16.7 points 69.5 vs 64.9 limited 70.2% 19.85 s/game
+Coach:Hard:8               88 games  11.4% (6.3–19.7) fair 12.5 points 53.2 vs 51.6 limited 74.8% 12.84 s/game
+Coach:Medium:4            179 games  79.9% (73.4–85.1) fair 25.0 points 115.8 vs 87.3  14.43 s/game
+Coach:Medium:6            177 games  58.2% (50.8–65.2) fair 16.7 points 71.0 vs 51.3  6.33 s/game
+Coach:Medium:8            175 games  50.3% (43.0–57.6) fair 12.5 points 54.1 vs 38.2  3.17 s/game
+Coach:Mystery:4            73 games  69.9% (58.6–79.2) fair 25.0 points 113.9 vs 79.2 limited 52.6% 17.00 s/game
+Coach:Mystery:6            72 games  48.6% (37.4–59.9) fair 16.7 points 71.2 vs 46.2 limited 64.8% 7.73 s/game
+Coach:Mystery:8            72 games  41.7% (31.0–53.2) fair 12.5 points 54.7 vs 35.5 limited 66.5% 4.44 s/game
+Coach:Random:4             74 games  98.6% (92.7–99.8) fair 25.0 points 109.8 vs 45.5  14.97 s/game
+Coach:Random:6             73 games 100.0% (95.0–100.0) fair 16.7 points 70.1 vs 24.4  5.46 s/game
+Coach:Random:8             72 games  97.2% (90.4–99.2) fair 12.5 points 54.4 vs 19.0  2.59 s/game
+Hard:Medium:4             180 games  80.0% (73.6–85.2) fair 25.0 points 116.5 vs 86.4 limited 70.1% 10.69 s/game
+Hard:Medium:6             179 games  61.5% (54.2–68.3) fair 16.7 points 71.6 vs 51.0 limited 76.2% 4.20 s/game
+Hard:Medium:8             177 games  46.9% (39.7–54.2) fair 12.5 points 53.5 vs 38.3 limited 72.1% 2.35 s/game

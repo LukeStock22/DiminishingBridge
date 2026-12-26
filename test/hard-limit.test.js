@@ -3,24 +3,52 @@ import assert from 'node:assert/strict'
 import { Worker } from 'node:worker_threads'
 import { PGlite } from '@electric-sql/pglite'
 import { Game } from '../game.js'
-import { hardDecision, hardSearch, seeded } from '../public/model.js'
+import { createSearch, hardDecision, hardSearch, seeded } from '../public/model.js'
 import { SearchStats } from '../search-stats.js'
 
 const blank = [null, null, null, null]
 
 test('without a limit the Hard search is unchanged', () => {
   const view = new Game(4, seeded(3)).view(0)
-  const full = hardSearch(view, blank, seeded(7), 60)
+  const full = hardSearch(view, blank, { random: seeded(7), budget: 60 })
   assert.equal(full.trials, 60)
   assert.equal(full.action, hardDecision(view, blank, seeded(7), 60))
 })
 
 test('an expired limit still compares every choice on a few simulations', () => {
   const view = new Game(4, seeded(3)).view(0)
-  const cut = hardSearch(view, blank, seeded(7), undefined, [], Date.now() - 1)
+  const cut = hardSearch(view, blank, { random: seeded(7), until: Date.now() - 1 })
   assert.equal(cut.trials, 16)
   assert.equal(cut.target, 1024)
   assert.equal(cut.action, hardDecision(view, blank, seeded(7), 16))
+})
+
+test('focusing does the same work, on fewer choices as it goes', () => {
+  const view = new Game(4, seeded(3)).view(0)
+  const futures = []
+  const focused = hardSearch(view, blank, { random: seeded(7), budget: 64, futures, focus: true })
+  assert.equal(focused.trials, 64)
+  assert.ok(futures.length > 100)
+  // Two choices leave nothing to drop, so the search is the plain one.
+  const small = new Game(4, seeded(3))
+  small.size = 1
+  small.hands = small.hands.map((hand) => hand.slice(0, 1))
+  const plain = hardSearch(small.view(0), blank, { random: seeded(7), budget: 40 })
+  assert.deepEqual(hardSearch(small.view(0), blank, { random: seeded(7), budget: 40, focus: true }), plain)
+})
+
+test('dropped choices keep the others comparable', () => {
+  const view = new Game(4, seeded(3)).view(0)
+  const run = (drop) => {
+    const search = createSearch(view, blank, seeded(5))
+    for (let i = 0; i < 40; i++) search.add()
+    if (drop) search.keep(3)
+    for (let i = 0; i < 40; i++) search.add()
+    return search.results().rows
+  }
+  const all = run(false), some = run(true)
+  assert.equal(some.length, 3)
+  for (const row of some) assert.deepEqual(row, all.find(({ action }) => action === row.action))
 })
 
 test('Hard CPUs that ask together all answer within about one limit', { timeout: 30000 }, async (t) => {
