@@ -234,7 +234,17 @@ export function historyLesson() {
   <p>For each pair, subtract the old result from the new one. The margin is approximately 1.96 times the standard deviation of those differences divided by the square root of the pair count.</p></details>
   <h4>Dec 25 · Research after the V2 release</h4>
   <p>Live analysis and review still use the same V2 forecast. Open Dynamic odds to compare the two weighting rules on one example.</p>
-  <details><summary>Did V3 benefit from its own weighting rule?</summary>
+  <details><summary>100,000 trials · Early V3 results</summary>
+  <p>Dec 25 · 96 of 1,024 fresh games. Each game gives us one actual winner to check, even after 100,000 simulations. We include complete groups of 16 so bids, plays, table sizes and opponent mixes stay balanced.</p>
+  <table><thead><tr><th>Forecast</th><th>Brier</th><th>Calibration gap</th></tr></thead><tbody>
+  <tr><td>Simulation</td><td>0.47933</td><td>4.31 pp</td></tr>
+  <tr><td>Live V2</td><td>0.47974</td><td>3.63 pp</td></tr>
+  <tr><td>V3 with V2 rule</td><td>0.47864</td><td>2.53 pp</td></tr>
+  <tr><td>V3 with own rule</td><td>0.47940</td><td>2.83 pp</td></tr>
+  </tbody></table>
+  <p>Lower is better. V3’s new rule put 88.4% of the weight on the network, versus 74.7% for live V2. Its Brier advantage over live V2 was 0.00034 ± 0.00576. That range includes a gain or a loss. We are keeping V2 in live analysis and review.</p>
+  <p>The older 1,024-game study below helped train the new rule. Only fresh games can test it fairly. Compare forecasts within the same table of results.</p></details>
+  <details><summary>Did V3 benefit from its own weighting rule at 384 trials?</summary>
   <p>We predicted the winner of 4,096 new games at 384 trials per choice. V3’s own rule gave the network 87.9% of the weight on average. The live rule gave V2 75.4%. Lower Brier means a smaller squared error across players.</p>
   <table><thead><tr><th>Method</th><th>Brier</th><th>Calibration gap</th></tr></thead><tbody>
   <tr><td>Simulation</td><td>0.52937</td><td>0.48 pp</td></tr>
@@ -268,11 +278,11 @@ export function historyLesson() {
   <p>Adjusting for the score recovered 108 wins over direct training. It still finished 43 behind Generation 6, within the uncertainty margin. Generation 6 stays in play.</p></details>
   <details><summary>Should the highest displayed odds pick the move?</summary>
   <p>In 501 four-player games we changed one decision, then played to the end. At 384 simulations the two methods chose differently 63 times. Seven changes affected whether the tested player won. Simulation won 144 games and the blend won 143.</p>
-  <p>A larger search tests 100,000 simulations per choice. A separate 500-game test changes every eligible Hard decision. Both are in progress. Until we see stronger evidence, simulation picks moves and grades them.</p></details>
+  <p>At 100,000 simulations, the first 200 scenarios included 195 eligible decisions. The blend changed 12 choices. Both methods won the same 54 games. We need more examples where the choices differ to tell whether one method wins more often. Simulation still picks moves and grades them.</p></details>
   <h4>Dec 25 · Dynamic V2 game-win forecasts</h4>
   <p>In Personal view at 3–6 seats, the coach blends V2 with simulation whenever later rounds remain. Open Details → Method to see both estimates and their weights. Other positions keep the simulation estimate.</p>
   <p>The bidder and Generation 6 card network still help play out deals. Simulated wins determine recommendations and review grades. We tested the new forecast on moves already chosen.</p>
-  <details><summary>What changed at 100,000 trials?</summary>
+  <details><summary>Earlier V2 release test · 1,024 games at 100,000 trials</summary>
   <p>One recorded decision in each of 1,024 simulated games. We compared each prediction with the eventual winner. Lower is better in both columns. The gap measures how closely predicted odds matched actual win rates in ten probability ranges.</p>
   <table><thead><tr><th>Forecast</th><th>Brier</th><th>Gap</th></tr></thead><tbody>
   <tr><td>Simulation</td><td>0.51295</td><td>1.65 pp</td></tr>
@@ -282,7 +292,7 @@ export function historyLesson() {
   <tr><td><b>Dynamic V2</b></td><td><b>0.50721</b></td><td><b>0.91 pp</b></td></tr>
   </tbody></table>
   <p>We had seen early results while designing the blend. Excluding the first 128 games, dynamic V2 still reduced whole-table Brier by 0.00599 ± 0.00415 versus simulation. Its advantage over V2 alone was too small to call. The strongest gains came at mixed tables.</p>
-  <p>The same mixing rule was trained with V2. V3 could benefit from its own fit. Each game supplies just one winner, even with 100,000 simulated futures. These results do not establish an improvement for every individual player.</p></details>
+  <p>The same mixing rule was trained with V2. The fresh V3 study above tests its own weighting rule. Each game supplies just one winner, even with 100,000 simulated futures. These results do not establish an improvement for every individual player.</p></details>
   <details><summary>Can we locate cards better and still predict worse?</summary>
   <p>Yes. In 1,200 new games, we reconstructed which hands would explain the cards opponents played. Their unplayed cards were used only for grading. We also tried adjusting how opponents bid and play from their public tendencies.</p>
   <table><thead><tr><th>Method</th><th>Card location</th><th>Game winner</th></tr></thead><tbody>
