@@ -373,6 +373,7 @@ test('only the creator can offer All Hands, and it leaves the lobby with them', 
   for (const options of [undefined, account('friend@example.org'), account('unverified-creator@example.org')]) {
     const host = await connect({ type: 'create', name: 'Host' }, options)
     assert.equal(host.state.allowAllHands, false)
+    assert.equal(host.state.creator, false)
     host.send(JSON.stringify({ type: 'allHands', value: 0, version: host.state.version }))
     await once(host, 'message')
     assert.match(host.problem, /unavailable/)
@@ -388,6 +389,7 @@ test('only the creator can offer All Hands, and it leaves the lobby with them', 
   while (host.state.players.length < 2) await once(host, 'message')
   assert.equal(host.state.allowAllHands, true)
   assert.equal(guest.state.allowAllHands, false)
+  assert.deepEqual([host.state.creator, guest.state.creator], [true, false])
   host.send(JSON.stringify({ type: 'allHands', value: 1, version: host.state.version }))
   while (!guest.state.players[1].allHands) await once(guest, 'message')
   host.close()

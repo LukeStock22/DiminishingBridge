@@ -3,7 +3,8 @@ import { icon } from './icons.js'
 
 const client = createAuthClient(location.origin + '/api/auth')
 const dialog = document.querySelector('#modal')
-let user
+let user, creator = false
+export const isCreator = () => creator
 
 // Focus starts on the heading, so opening on a phone doesn't ring the close button.
 const title = (text) => `<div class="paneltitle"><h2 tabindex="-1" autofocus>${text}</h2><button class="plain" data-identity-close aria-label="Close">${icon('x')}</button></div>`
@@ -12,7 +13,7 @@ const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st',
 async function refresh() {
   const response = await fetch('/api/session', { cache: 'no-store' })
   if (!response.ok) throw Error('Sign-in is temporarily unavailable.')
-  user = (await response.json()).user
+  ;({ user, creator = false } = await response.json())
   const button = document.querySelector('#identity-button')
   if (button) {
     const label = user ? 'Account' : 'Sign in'

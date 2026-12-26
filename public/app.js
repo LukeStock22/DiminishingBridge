@@ -92,10 +92,12 @@ const recentRoomKey = 'bridge.lastRoom'
 const recentRoomInfoKey = 'bridge.lastRoomInfo'
 let signedIn = false
 let accountRoom
+let isCreator = () => false
 const identityReady = fetch('/api/config', { cache: 'no-store' }).then(async (response) => {
   if (!(await response.json()).identity) return
   const identity = await import('/identity-sdk.js')
   signedIn = Boolean(await identity.initializeIdentity())
+  isCreator = identity.isCreator
 }).catch(() => {})
 document.querySelectorAll('[data-icon]').forEach((i) => {
   i.outerHTML = icon(i.dataset.icon)
@@ -684,7 +686,8 @@ function refreshCoach() {
   const choice = review >= 0 ? data.history[review].action : view.phase === 'call' ? bid : preview
   $('#coach').innerHTML = coachPanel(
     {
-      view,
+      // All hands is only offered to the site's creator once a game is under review.
+      view: review >= 0 && !data.creator ? { ...view, known: undefined } : view,
       timing,
       choice,
       review: review >= 0,
@@ -1090,9 +1093,9 @@ document.addEventListener('click', async (event) => {
       if (data?.history) return openOpportunities(data, dialog, escape)
       return
     case 'guide':
-      return openGuide((_, html) => help('guide', html), { playing: Boolean($('.stage')) && !lesson })
+      return openGuide((_, html) => help('guide', html), { creator: isCreator(), playing: Boolean($('.stage')) && !lesson })
     case 'learn':
-      return openGuide((_, html) => help('guide', html), { topic: button.dataset.topic, playing: true })
+      return openGuide((_, html) => help('guide', html), { creator: isCreator(), topic: button.dataset.topic, playing: true })
     case 'map':
       return dialog('Bids &amp; plays by round', mapPanel(nav))
     case 'map-jump':

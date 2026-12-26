@@ -41,7 +41,7 @@ const server = createServer(async (req, res) => {
       const user = identity ? await identity.user(req) : null
       if (user && recordBook) void recordBook.remember(user.id, publicName(user)).catch(() => {})
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-      return res.end(JSON.stringify({ user }))
+      return res.end(JSON.stringify({ user, creator: isCreator(user) }))
     }
     if (path === '/api/config') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -96,7 +96,7 @@ const server = createServer(async (req, res) => {
         code: room.code, seat, host: false, version: room.version,
         players: room.players.map(({ name, level, avatar, analysis }) => ({ name, level, avatar, analysis, online: false })),
         view: game.view(game.active.indexOf(seat)), scores: game.scores, results: game.results,
-        finalists: game.finalists, history: game.history, archive: true,
+        finalists: game.finalists, history: game.history, archive: true, creator: isCreator(user),
       }))
     }
     if (path === '/identity-sdk.js' && identityBundle) {
@@ -352,6 +352,7 @@ function sendTable(room, p) {
     })),
     host: room.host === p,
     allowAllHands: room.host === p && Boolean(p.creator),
+    creator: Boolean(p.creator),
     version: room.version,
     live: live(p),
     view: playerView(game, seat, p),

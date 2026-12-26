@@ -11,6 +11,10 @@ import { bindInputs, networkValues, networkLab, dealLab, endingLab, labClick } f
 
 // Phones and tablets have no pointer to hover with.
 const touch = () => matchMedia('(hover: none)').matches
+// All hands is only offered to the site's creator, so nobody else reads about it.
+let creator = false
+const own = (text, others = '') => (creator ? text : others)
+const used = 'Earlier scores, revealed bids, current trick and observed patterns are available. Review uses a snapshot before the decision.'
 const pages = [
   ['Follow one hand', () => '<div id="walk"></div>'],
   [
@@ -32,7 +36,7 @@ const pages = [
    <table><thead><tr><th>Position</th><th>Choices</th><th>Bid network</th><th>Card network</th></tr></thead><tbody><tr><td>Choosing a bid</td><td>8 bids</td><td>5.8 million</td><td>34.0 million</td></tr><tr><td>Leading a card</td><td>7 cards</td><td>6.8 million</td><td>29.2 million</td></tr></tbody></table>
    <p>Each evaluation scores one possible action, not an entire game. Simulated players may evaluate several legal actions at many decisions across the current and future rounds. Some use a rule-based policy instead. Counts vary with the position, policies, cached future rounds and model version. Training weights stay fixed during these evaluations.</p></details>
    <details><summary>How many trials turn into a percentage</summary>
-   <ol><li>In Personal view, sample opponents’ hands that fit what you know. In All hands view, which opens in game review, use the actual remaining hands. Cards not dealt stay out of play.</li><li>Choose simulated playing styles. If bids are still hidden, estimate opponents’ bids. Simulate the later rounds once for this scenario.</li><li>Try each of your legal bids or cards separately in the same scenario. Finish each version of the current round using legal plays. A different bid can change who leads.</li><li>Add each player’s points from earlier rounds, the simulated current round and simulated later rounds. The highest final total gets win credit. If players tie, they share that credit equally. The real game uses a playoff instead.</li><li>Repeat with more scenarios. Average the results to estimate game-win chance, exact-call chance and round points. Personal view weights possible hands using evidence from public bids and plays.</li></ol>
+   <ol><li>${own('In Personal view, sample', 'Sample')} opponents’ hands that fit what you know.${own(' In All hands view, use the actual remaining hands.')} Cards not dealt stay out of play.</li><li>Choose simulated playing styles. If bids are still hidden, estimate opponents’ bids. Simulate the later rounds once for this scenario.</li><li>Try each of your legal bids or cards separately in the same scenario. Finish each version of the current round using legal plays. A different bid can change who leads.</li><li>Add each player’s points from earlier rounds, the simulated current round and simulated later rounds. The highest final total gets win credit. If players tie, they share that credit equally. The real game uses a playoff instead.</li><li>Repeat with more scenarios. Average the results to estimate game-win chance, exact-call chance and round points. Personal view weights possible hands using evidence from public bids and plays.</li></ol>
    <div class="equation">Estimate = Σ(weight × result) / Σ(weight)</div>
    <p>With equal weights, 38 outright wins and four two-way ties in 100 trials give (38 + 4/2) / 100 = 40% simulated game win.</p><p>For Personal forecasts at 3–6 seats with later rounds left, also run V2 on each projected end-of-round scoreboard. Average those predictions using the same deal weights. Blend the two averages using public play history and the signals in Dynamic odds. For example, 40% simulated and 60% from V2 with 75% weight gives 55%.</p></details>
    <details><summary>Which engine decides what?</summary>
@@ -84,9 +88,11 @@ const pages = [
     <details><summary>Personal</summary>
     <p><b>Personal</b> starts with your hand and publicly played cards. Remove both from the deck. A player who failed to follow a suit cannot hold it now. For each constrained seat, enumerate possible suit counts and weight each by the product of the ways to select those cards times the number of ways to complete the remaining constrained hands. Shuffle ranks within suits. Deal the free slots uniformly and leave the remainder out of play.</p>
     </details>
-    <details><summary>All hands</summary>
-    <p><b>All hands</b> opens in game review. It fixes the real hands and out-of-play cards. Both modes keep sealed bids hidden and ignore CPU settings. Earlier scores, revealed bids, current trick and observed patterns are available. Review uses a snapshot before the decision. Switching views pauses and preserves each calculation at that position.</p>
-    </details>
+    ${own(`<details><summary>All hands</summary>
+    <p><b>All hands</b> fixes the real hands and out-of-play cards. Both modes keep sealed bids hidden and ignore CPU settings. ${used} Switching views pauses and preserves each calculation at that position.</p>
+    </details>`, `<details><summary>What else is used?</summary>
+    <p>Sealed bids stay hidden and CPU settings are ignored. ${used}</p>
+    </details>`)}
     <details><summary>Why weight a deal?</summary>
     <p>Once bids are public, restore already played cards to each proposed hand and estimate a bid. A big discrepancy makes that deal less plausible. A recent overtake or duck contributes evidence only when the reconstructed hand could do either. Forced behavior carries no such penalty.</p>
     </details>
@@ -154,7 +160,7 @@ const pages = [
     <h3>Which outcomes can be proved?</h3>
     <div class="flow"><b>Visible cards</b><b>Legal replies</b><b>Trick winner</b><b>Round scores</b></div>
     <details><summary>One trick</summary>
-    <p>A card that cannot beat the current winner is a guaranteed loss. Otherwise ask whether any player still to act can beat it, and whether all can legally duck together. In Personal the test matches unseen cards to distinct hand slots, respecting known voids and follow-suit obligations. Extra cards may be dead. All hands checks the actual legal replies. A displayed 100.0% from sampling alone never earns the W tag.</p>
+    <p>A card that cannot beat the current winner is a guaranteed loss. Otherwise ask whether any player still to act can beat it, and whether all can legally duck together. In Personal the test matches unseen cards to distinct hand slots, respecting known voids and follow-suit obligations. Extra cards may be dead.${own(' All hands checks the actual legal replies.')} A displayed 100.0% from sampling alone never earns the W tag.</p>
     </details>
     <h4>Why lead the spade?</h4>
     <p>You have five wins, called seven and hold 8♠ A♣ 2♣. Six higher clubs are unseen and only four cards are out of play. At least two clubs must be live, so leading 2♣ guarantees a loss. But who leads next? Switch between the two lines below to see why it matters.</p>
@@ -180,7 +186,7 @@ const pages = [
     <p>Left counts cards in each hand. Void means a player has failed to follow. Unseen excludes your cards and every exposed play. Led counts tricks opened in the suit. Live is the sum of the estimated probabilities that each unseen rank is held by a rival. If one spade remains and Live is 0.4, roughly 40% of the weight puts it in play.</p>
     </details>
     <details><summary>Trump risk</summary>
-    <p>Spades is the mean count left, No ♠ the probability of none. Each other suit shows the joint chance of holding a spade and being void in that suit. A player may still decline to trump. In All hands you can inspect the actual remaining and unused cards.</p>
+    <p>Spades is the mean count left, No ♠ the probability of none. Each other suit shows the joint chance of holding a spade and being void in that suit. A player may still decline to trump.${own(' In All hands you can inspect the actual remaining and unused cards.')}</p>
     </details>
     <details><summary>Can everyone follow suit?</summary>
     <p>At bidding, count ways to place the 13 minus your suit count among all unseen slots. For each rival allocate at least one or two of the suit, multiply the binomial counts for those seats and the unused slots, sum valid allocations and divide by all placements. This exact initial probability ignores subsequent plays.</p>
@@ -199,7 +205,7 @@ const pages = [
   ],
   ['CPU styles', cpuLesson],
   ['Game value', valueLesson],
-  ['Dynamic odds', blendLesson],
+  ['Dynamic odds', () => blendLesson(creator)],
   ['What is live', liveLesson],
   ['Forecast accuracy', metricsLesson],
   [
@@ -239,7 +245,7 @@ const pages = [
     <details><summary>Why the thresholds change</summary><p>Starting from tied scores, simulate 4,096 game paths per table size. For each number of rounds left, including the current one, compare your win credit with and without ten additional points. Average over seats and split ties. At four seats this bonus changes win credit by 16.9 pp over 13 rounds and 69.4 pp over just one round. This is a reference based on equal skill, not a prediction about the current leader.</p><div class="equation">Scale = min(1, √(current bonus impact ÷ final bonus impact))<br>Mistake = 4 pp × scale<br>Blunder = 10 pp × scale</div><p>The square root softens the adjustment. Four-player first-round thresholds are approximately 2.0 and 4.9 pp. The choice of thresholds is a grading convention. The displayed win estimates and accuracy deductions stay in original units.</p></details>
     <details><summary>Bids &amp; plays by round</summary>
     <p><b>Bids &amp; plays by round</b> uses dark green for every choice tied for the highest expected round score, including choices that also maximize game win. Blue marks choices that maximize game win alone. The gradient turns red at this round’s blunder threshold. Close estimates stay on the green side. Gray means forced. Bidding results show actual hits separately from forecast quality.</p>
-    <p>Review starts with 256 trials per decision and extends to 1,024 trials when the gap reaches the smaller of 2.5 pp and the round’s mistake threshold. Deeper Personal evaluations replace earlier grades. All hands stays separate. Late grades can change as estimates settle.</p>
+    <p>Review starts with 256 trials per decision and extends to 1,024 trials when the gap reaches the smaller of 2.5 pp and the round’s mistake threshold. Deeper Personal evaluations replace earlier grades.${own(' All hands stays separate.')} Late grades can change as estimates settle.</p>
     </details>
     <h4>How confident is the comparison?</h4>
     <p>Effective samples = (Σ weights)² / Σ squared weights. Uneven weights reduce this count. Top two on the same deals compares the best and runner-up for each goal. It uses their paired differences, so a favorable deal for both does not inflate uncertainty as much as two independent samples would.</p>
@@ -259,11 +265,15 @@ const levels = [
 // Reading order follows the levels.
 export const order = levels.flatMap(([, names]) => names)
 const lessons = new Map(pages)
-export const lesson = (name) => lessons.get(name)()
+export const lesson = (name, asCreator = creator) => {
+  creator = asCreator
+  return lessons.get(name)()
+}
 // Where each number beside the table is explained.
 export const topics = { win: 'learn-win', exact: 'learn-exact', tricks: 'learn-tricks', marks: 'learn-marks' }
 
-export function openGuide(dialog, { topic, playing } = {}) {
+export function openGuide(dialog, { topic, playing, creator: asCreator } = {}) {
+  creator = Boolean(asCreator)
   dialog('How analysis works', '<div id="guide"></div>')
   const root = document.querySelector('#guide')
   bindInputs(root)

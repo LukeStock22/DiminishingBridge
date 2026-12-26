@@ -9,6 +9,7 @@ const { createRun, credit, dots } = await import('../public/hand-walk.js')
 test('every chapter opens, and the links from live analysis have a target', () => {
   assert.equal(new Set(order).size, order.length)
   for (const name of order) {
+    assert.doesNotMatch(lesson(name, false), /all hands/i, name)
     const html = lesson(name)
     assert.doesNotMatch(html, /undefined|NaN/, name)
     assert.equal(html.match(/<details/g)?.length, html.match(/<\/details>/g)?.length, name)
@@ -30,4 +31,11 @@ test('the example hand counts the same games it shows', () => {
     }
     assert.ok(Math.abs(sum / mass - row.win) < 1e-9)
   }
+})
+
+test('only the creator reads about All hands', () => {
+  const mentions = order.filter((name) => /all hands/i.test(lesson(name, true)))
+  assert.ok(mentions.includes('Deal lab') && mentions.includes('Dynamic odds'))
+  // The rest of that chapter stays for everyone.
+  assert.match(lesson('Deal lab', false), /Sealed bids stay hidden and CPU settings are ignored/)
 })

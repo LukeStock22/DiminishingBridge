@@ -96,10 +96,10 @@ export function updateBlend(button, root) {
     .querySelector('[data-mix="' + button.dataset.mix + '"][aria-pressed=true]')
     .focus({ preventScroll: true })
 }
-export function blendLesson() {
+export function blendLesson(creator) {
   return `<h3>When should we trust the network?</h3>
   <p>Suppose simulation gives your move a 40% chance of winning and a network gives it 55%. Switch between weighting rules to see how much each trusts that same forecast. The underlying networks can give different answers in real play.</p>
-  <p>Personal view uses this blend for game-win percentages at 3–6 seats when later rounds remain. Simulation still ranks moves. All hands, other table sizes and the last round use simulation alone.</p>
+  <p>Personal view uses this blend for game-win percentages at 3–6 seats when later rounds remain. Simulation still ranks moves. ${creator ? 'All hands, other' : 'Other'} table sizes and the last round use simulation alone.</p>
   ${blendDemo()}
   <details><summary>What do the two methods share?</summary>
   <p>For each possible deal, finish this round using your chosen action. Simulation plays later rounds. V2 uses the new scoreboard and public history to estimate the winner. Neither sees the true future. A single table-wide weight blends their probabilities so the seats still add to 100%.</p>
