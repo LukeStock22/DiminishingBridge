@@ -34,14 +34,19 @@ function finish(game, stop) {
 }
 const n = 512
 if (shard === 'report') {
+  const limit = Number(process.argv[4] ?? n)
+  assert(Number.isInteger(limit) && limit > 0 && limit <= n)
   let skipped = 0,
     pairs = 0,
     changed = 0,
     swings = 0,
     wins = [0, 0]
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < limit; i++) {
     const path = dir + '/' + i + '.json'
-    if (!existsSync(path)) break
+    if (!existsSync(path)) {
+      assert(!process.argv[4], 'Requested checkpoint has unfinished games')
+      break
+    }
     const r = JSON.parse(readFileSync(path))
     if (r.skip) {
       skipped++
@@ -56,13 +61,15 @@ if (shard === 'report') {
   const delta = (wins[1] - wins[0]) / pairs
   console.log({
     budget,
+    scenarios: pairs + skipped,
     skipped,
     pairs,
     changed,
     swings,
     wins,
     delta,
-    margin: 1.96 * Math.sqrt((swings / pairs - delta ** 2) / (pairs - 1)),
+    // Zero observed reversals does not mean zero uncertainty.
+    margin: swings && pairs > 1 ? 1.96 * Math.sqrt((swings / pairs - delta ** 2) / (pairs - 1)) : null,
   })
 } else {
   assert(['0', '1'].includes(shard))

@@ -645,3 +645,19 @@ V3-specific minus inherited −.000024 ± .000288. V3-specific minus dynamic V2 
 The two-seat group contributes most of the reduction and has a borderline interval before correcting for five comparisons. Its ECE drops from 4.835 to 2.324 pp. The eight-seat ECE goes from .897 to 1.388 pp. Neither the pooled result nor one 400-game subgroup warrants a release across all five sizes. Prioritize a fresh two-player replication. No change to the live seat ranges.
 
 Continuing runs are checkpointed in experiments/odds-confirm (1,024 new games at 100,000 trials, automatic report in odds-confirm.log), experiments/move-100000 (512 one-action scenarios) and experiments/dynamic-v2.hard-78205121.json (500 paired games). The foreground guide distinguishes these from completed tests. Recheck completed counts before interpreting results.
+
+### Dec 25, 21:17 local · Fresh 100,000-trial interim check
+
+Run `node scripts/score-forecasts.js confirm --checkpoint 96`. Omit the number for the latest complete groups of 16. This leaves the final report and frozen weights untouched. Six complete blocks out of 64, IDs 5400000–5400095. At this check 127 files existed. Faster workers finish different game types first, so the comparison excludes all incomplete blocks. The earlier 1,024-game release study contributed to fitting the new coefficients. Its results cannot validate the refit.
+
+| Forecast | Whole-table Brier | Log loss | Calibration gap (pp) |
+| --- | ---: | ---: | ---: |
+| Simulation | .479331 | .873180 | 4.311 |
+| Live V2 | .479743 | .869858 | 3.628 |
+| V3 with inherited rule | .478644 | .870874 | 2.530 |
+| V3 with dedicated rule | .479402 | .871960 | 2.835 |
+| V2 plus history correction | .480259 | .870262 | 3.475 |
+
+Refit V3 minus inherited Brier +.000758 ± .001492. Refit V3 minus live −.000341 ± .005764. V2 plus history minus live +.000516 ± .002404. Approximate paired 95% margins are descriptive at interim looks. In the first 80 games refit V3 minus live was +.000097. Its sign changed with one more block. Mean network shares V3 88.41%, V2 74.66%. Keep the current estimator and seat limits. No tuning on these results.
+
+Run `node scripts/choice-study.js report 100000 200`. Five scenarios lacked an eligible choice. In 195 comparisons the recommended action changed 12 times. The tested player won the same 54 games under both strategies. Zero observed outcome changes do not establish equivalence, so the report omits the normal margin when none occur. Continue the 512-scenario test. Separately the preexisting dynamic-ranking run at 25/500 paired games had 23 vs 19 wins, +16.0 ± 18.5 pp, inconclusive. No CPU changes.
