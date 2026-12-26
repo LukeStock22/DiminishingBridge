@@ -1,0 +1,81 @@
+import { icon } from './icons.js'
+
+const sizes = [2, 3, 4, 5, 6, 7, 8, 9, 10]
+const day = (value) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+
+export function recordList(title, rows, value, detail, escape) {
+  return `<section class="record-list"><h3>${title}</h3>${rows?.length
+    ? `<ol>${rows.map((row) => `<li class="${row.you ? 'you' : ''}"><span class="record-rank">${row.rank}</span>
+      <div><strong>${escape(row.name)}${row.you ? ' <small>You</small>' : ''}</strong><small>${detail(row)}</small></div><b>${value(row)}</b></li>`).join('')}</ol>`
+    : '<p>No records yet</p>'}</section>`
+}
+
+// Start on the table size with the most records.
+export function busiestSize(points) {
+  return sizes.reduce((best, n) => ((points[n]?.length ?? 0) > (points[best]?.length ?? 0) ? n : best), 4)
+}
+
+export async function openRecords(dialog, escape) {
+  dialog('Record book', '<div id="records"><p role="status">Loading records…</p></div>')
+  const root = document.querySelector('#records')
+  let records, size, cpus = false, busy = false
+
+  function draw() {
+    const percent = (row) => row.value.toFixed(1) + '%'
+    const table = (row) => `${row.players} players · ${day(row.finished)}`
+    root.innerHTML = `<div class="record-filter"><span id="record-cpus">Include games with CPUs</span>
+        <button role="switch" aria-labelledby="record-cpus" aria-checked="${cpus}"><i></i></button></div>
+      <div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${sizes.map((n) =>
+        `<button data-size="${n}" aria-label="${n} players" aria-pressed="${n === size}" class="${records.points[n] ? '' : 'none'}">${n}</button>`).join('')}</div>
+      <div class="record-pair">
+        ${recordList('Points in a game', records.points[size], (row) => row.value, (row) => day(row.finished), escape)}
+        ${recordList('Correct calls in a game', records.calls[size], (row) => `${row.value}<small> / ${row.rounds}</small>`, (row) => day(row.finished), escape)}
+      </div>
+      <h4 class="record-all">All table sizes</h4>
+      <div class="record-pair">
+        ${recordList('Bidding accuracy', records.bidding, percent, table, escape)}
+        ${recordList('Card play accuracy', records.cardPlay, percent, table, escape)}
+      </div>
+      ${records.pending ? `<p class="record-pending">Accuracy is still being worked out for ${records.pending === 1 ? '1 result' : records.pending + ' results'}.</p>` : ''}
+      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round. A game doesn’t count for a player who was replaced by a CPU.</p></details>`
+  }
+
+  async function load(next) {
+    if (busy) return
+    busy = true
+    try {
+      const response = await fetch('/api/records' + (next ? '?cpus=1' : ''), { cache: 'no-store' })
+      if (!root.isConnected) return
+      if (response.status === 401) {
+        root.innerHTML = '<p>Sign in to see the record book.</p><button class="gold full" data-signin>Sign in</button>'
+        return
+      }
+      if (!response.ok) throw Error()
+      records = await response.json()
+      if (!root.isConnected) return
+      cpus = next
+      if (!records.points[size]) size = busiestSize(records.points)
+      draw()
+    } catch {
+      if (!root.isConnected) return
+      root.innerHTML = '<p role="alert">The record book is unavailable right now.</p><button class="outline full" data-retry>Try again</button>'
+    } finally {
+      busy = false
+    }
+  }
+
+  root.addEventListener('click', async (event) => {
+    const button = event.target.closest('button')
+    if (!button) return
+    if (button.dataset.signin !== undefined) return document.querySelector('#identity-button')?.click()
+    if (button.dataset.retry !== undefined) return load(cpus)
+    if (button.dataset.size) {
+      size = Number(button.dataset.size)
+      draw()
+      return root.querySelector(`[data-size="${size}"]`).focus({ preventScroll: true })
+    }
+    await load(!cpus)
+    root.querySelector('[role=switch]')?.focus({ preventScroll: true })
+  })
+  await load(false)
+}

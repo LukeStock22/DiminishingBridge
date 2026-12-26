@@ -1,0 +1,120 @@
+import { gunzip } from 'node:zlib'
+import { promisify } from 'node:util'
+
+const unzip = promisify(gunzip)
+export const recordLimit = 5
+
+// One player's line in a finished game. It is clean only when the server saw live
+// analysis off for that seat in every round. Rounds saved without that fact are
+// unknown, so they never count.
+export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
+  const rounds = game.results.filter((round) => round.active.includes(seat))
+  const own = (round, key) => round[key]?.[round.active.indexOf(seat)]
+  return {
+    seatName: players[seat].name,
+    players: players.length,
+    cpus: players.filter((player) => player.level).length,
+    points: game.scores[seat],
+    exact: rounds.filter((round) => own(round, 'calls') === own(round, 'won')).length,
+    rounds: rounds.length,
+    // A CPU finished the game for a replaced player.
+    clean: rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) &&
+      rounds.every((round) => own(round, 'assisted') === false),
+  }
+}
+
+const boards = {
+  points: { value: 'r.points', bySize: true },
+  calls: { value: 'r.exact', bySize: true },
+  bidding: { value: accuracy('call') },
+  cardPlay: { value: accuracy('play') },
+}
+// Same formula as the game review. Rounding first lets scores that look equal share a rank.
+function accuracy(phase) {
+  return `CASE WHEN (a.result->'${phase}'->>'count')::int > 0
+    THEN round(greatest(0, 100 - (a.result->'${phase}'->>'loss')::numeric * 100), 1)::float8 END`
+}
+
+export class RecordBook {
+  constructor(store, analysis) {
+    this.pool = store.pool
+    this.analysis = analysis
+    this.names = new Map()
+  }
+
+  async initialize() {
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_records (
+      game_id uuid NOT NULL REFERENCES bridge_game_archives(game_id), player_id text NOT NULL,
+      seat integer NOT NULL, seat_name text NOT NULL, players integer NOT NULL, cpus integer NOT NULL,
+      points integer NOT NULL, exact integer NOT NULL, rounds integer NOT NULL, clean boolean NOT NULL,
+      finished_at timestamptz NOT NULL, PRIMARY KEY (game_id, player_id)
+    )`)
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_player_names (
+      player_id text PRIMARY KEY, name text NOT NULL
+    )`)
+  }
+
+  async remember(playerId, name) {
+    if (this.names.get(playerId) === name) return
+    await this.pool.query(`INSERT INTO bridge_player_names (player_id, name) VALUES ($1, $2)
+      ON CONFLICT (player_id) DO UPDATE SET name = EXCLUDED.name`, [playerId, name])
+    this.names.set(playerId, name)
+  }
+
+  // Archives never change, so each one is read once and can be caught up at any time.
+  sync() {
+    this.syncing ??= this.readArchives().finally(() => { this.syncing = null })
+    return this.syncing
+  }
+
+  async readArchives() {
+    for (;;) {
+      const { rows } = await this.pool.query(`SELECT a.game_id, a.snapshot, a.finished_at FROM bridge_game_archives a
+        WHERE EXISTS (SELECT 1 FROM bridge_game_players p WHERE p.game_id = a.game_id AND NOT EXISTS (
+          SELECT 1 FROM bridge_game_records r WHERE r.game_id = p.game_id AND r.player_id = p.player_id))
+        ORDER BY a.finished_at LIMIT 10`)
+      for (const row of rows) {
+        const saved = JSON.parse(await unzip(row.snapshot))
+        const owners = await this.pool.query('SELECT player_id, seat FROM bridge_game_players WHERE game_id = $1', [row.game_id])
+        for (const { player_id, seat } of owners.rows) {
+          const record = gameRecord(saved, seat)
+          await this.pool.query(`INSERT INTO bridge_game_records
+            (game_id, player_id, seat, seat_name, players, cpus, points, exact, rounds, clean, finished_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (game_id, player_id) DO NOTHING`,
+          [row.game_id, player_id, seat, record.seatName, record.players, record.cpus, record.points,
+            record.exact, record.rounds, record.clean, row.finished_at])
+        }
+      }
+      if (rows.length < 10) return
+    }
+  }
+
+  async top(viewer, includeCpus) {
+    await this.sync()
+    const missing = await this.pool.query(`SELECT r.game_id, r.player_id, r.seat FROM bridge_game_records r
+      WHERE r.clean AND (r.cpus = 0 OR $1::boolean) AND NOT EXISTS (SELECT 1 FROM bridge_game_analysis a
+        WHERE a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1)`, [includeCpus])
+    for (const row of missing.rows) this.analysis.schedule(row.game_id, row.player_id, row.seat)
+    const result = { pending: missing.rows.length }
+    for (const [key, { value, bySize }] of Object.entries(boards)) {
+      const group = bySize ? 'PARTITION BY players' : ''
+      const { rows } = await this.pool.query(`SELECT * FROM (
+          SELECT *, rank() OVER (${group} ORDER BY value DESC)::int AS rank,
+            row_number() OVER (${group} ORDER BY value DESC, finished_at, game_id, player_id)::int AS position
+          FROM (SELECT r.game_id, r.player_id, r.players, r.rounds, r.finished_at, ${value} AS value,
+              coalesce(n.name, r.seat_name) AS name, r.player_id = $2 AS you
+            FROM bridge_game_records r
+            LEFT JOIN bridge_player_names n ON n.player_id = r.player_id
+            LEFT JOIN bridge_game_analysis a ON a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1
+            WHERE r.clean AND (r.cpus = 0 OR $1::boolean)) games
+          WHERE value IS NOT NULL
+        ) ranked WHERE position <= $3 ORDER BY players, position`, [includeCpus, viewer, recordLimit])
+      // Account ids stay on the server.
+      const lines = rows.map(({ rank, name, value, rounds, players, finished_at, you }) =>
+        ({ rank, name, value, rounds, players, finished: finished_at, you }))
+      result[key] = bySize ? Object.groupBy(lines, (line) => line.players)
+        : lines.sort((a, b) => a.rank - b.rank || new Date(a.finished) - new Date(b.finished))
+    }
+    return result
+  }
+}

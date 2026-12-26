@@ -6,7 +6,7 @@
   background-color: #0a1213;
 }
 .at-home header { background: transparent; border-color: transparent; }
-.at-home nav :is([data-do='join'], [data-do='new'], .daily-launch) { display: none; }
+.at-home nav :is([data-do='new'], .daily-launch) { display: none; }
 @media (min-width: 681px) { .at-home .brand { font-size: 0; } }
 .home {
   display: grid;

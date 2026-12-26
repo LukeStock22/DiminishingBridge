@@ -1,5 +1,5 @@
 import { personal, fitHistory } from './seat-adjustment.js'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fitBlend, trainingRow } from './fit-blend.js'
 import { measure } from './check-joint.js'
 import { share } from '../public/dynamic-share.js'
@@ -53,10 +53,30 @@ if (group === 'fit') {
 } else {
   const model = read(file)
   weights = model.weights
-  const n = { check: 4096, wide: 2000, confirm: 1024 }[group]
-  assert(n)
+  const targetGames = { check: 4096, wide: 2000, confirm: 1024 }[group]
+  assert(targetGames)
+  let n = targetGames
+  if (process.argv[3] === '--checkpoint') {
+    assert.equal(group, 'confirm')
+    // Keep every seat count, roster and phase equally represented despite worker speed.
+    let contiguous = 0
+    while (contiguous < targetGames && existsSync('experiments/odds-confirm/' + contiguous + '.json'))
+      contiguous++
+    const available = contiguous - (contiguous % 16)
+    n = Number(process.argv[4] ?? available)
+    assert(n >= 16 && n <= available && n % 16 === 0, 'Expected complete 16-game blocks')
+    assert.deepEqual(model, JSON.parse(readFileSync('research/odds-frozen.json')))
+  }
   const trials = group === 'confirm' ? 100000 : 384
   const rows = load(group, n).map((g) => sample(g, trials))
+  if (group === 'confirm') {
+    rows.forEach((r, i) => {
+      assert.equal(r.id, 5400000 + i)
+      assert.equal(r.equity.length, 3 + (i % 4))
+      assert.equal(r.balanced, Boolean(i & 4))
+      assert.equal(r.bid, Boolean(i & 8))
+    })
+  }
   for (const r of rows) r.personal = personal(r, model.history)
   for (const size of group === 'wide' ? [0, 2, 7, 8, 9, 10] : [0]) {
     const subset = rows.filter((r) => !size || r.live.length === size)
@@ -76,6 +96,8 @@ if (group === 'fit') {
       console.log(
         JSON.stringify({
           group,
+          targetGames,
+          interim: n < targetGames,
           trials,
           size,
           base,

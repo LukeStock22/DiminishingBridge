@@ -33,7 +33,7 @@ test('authenticated daily attempts persist deadlines, bids and server scores', a
   }
 
   await request(undefined, 401)
-  user = { id: 'account', name: 'Pat' }
+  user = { id: 'account', name: '', email: 'pat.lee@example.org' }
   const start = { action: 'start', index: 0 }
   const bid = { action: 'bid', index: 0, bid: 0, score: 9999, now: 0, player: 'other' }
   await request(start, 403, 'https://other.example.org')
@@ -80,7 +80,9 @@ test('authenticated daily attempts persist deadlines, bids and server scores', a
   const expected = final.result.analysis.slice(2).reduce((sum, row) => sum + scoreBid(row.rates, 0).score, 0)
   assert.equal(final.result.total, expected)
   assert.equal(final.leaderboard.length, 1)
-  assert.equal(final.leaderboard[0].display_name, 'Pat')
+  assert.equal(final.leaderboard[0].display_name, 'pat.lee')
+  assert.equal(JSON.stringify(final).includes('example.org'), false)
+  assert.deepEqual([final.rank, final.players, final.leaderboard[0].you], [1, 1, true])
   assert.equal(final.leaderboard[0].score, expected)
   await request(start, 409)
   assert.deepEqual((await request()).result, final.result)
@@ -91,7 +93,9 @@ test('authenticated daily attempts persist deadlines, bids and server scores', a
   await db.query('UPDATE bridge_daily_attempts SET result = NULL, score = NULL')
   assert.deepEqual((await request()).result, final.result)
   user = { id: 'other', name: 'Lee' }
-  assert.equal((await request()).result, null)
+  const waiting = await request()
+  assert.equal(waiting.result, null)
+  assert.deepEqual([waiting.rank, waiting.players, waiting.leaderboard[0].you], [null, 1, false])
   const other = await request(start)
   assert.deepEqual(other.currentHand, first.currentHand)
   assert.equal(other.result, null)

@@ -1,5 +1,13 @@
 import { createAuthServer, extractNeonAuthCookies, handleAuthProxyRequest } from '@neon/auth/server'
 
+// Public name for leaderboards. Only the part of an email before the @ ever leaves the server.
+export function publicName(user) {
+  const name = user.name?.trim()
+  if (name && !name.includes('@')) return name.slice(0, 32)
+  const email = (user.email || name || '').trim()
+  return email.split('@')[0].slice(0, 32) || 'Player'
+}
+
 export function createIdentityService({ baseUrl, secret, origin }) {
   if (!baseUrl || !secret || secret.length < 32 || !origin) throw Error('Incomplete identity configuration.')
   const trustedOrigin = new URL(origin).origin
