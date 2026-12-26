@@ -32,7 +32,11 @@ test('authenticated daily attempts persist deadlines, bids and server scores', a
     return data
   }
 
-  await request(undefined, 401)
+  // Looking without an account stores nothing.
+  const visitor = await request()
+  assert.equal(visitor.guest, true)
+  assert.equal(visitor.leaderboard, undefined)
+  assert.equal((await db.query('SELECT 1 FROM bridge_daily_attempts')).rows.length, 0)
   user = { id: 'account', name: '', email: 'pat.lee@example.org' }
   const start = { action: 'start', index: 0 }
   const bid = { action: 'bid', index: 0, bid: 0, score: 9999, now: 0, player: 'other' }
@@ -102,4 +106,69 @@ test('authenticated daily attempts persist deadlines, bids and server scores', a
   assert.equal(other.reviewHands, undefined)
   now += 86400000
   assert.deepEqual((await request()).state.bids, [])
+})
+
+test('a run played before signing in can be claimed once and never shows the answers', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const pool = { query: (...args) => db.query(...args), connect: async () => ({ query: pool.query, release() {} }) }
+  const store = new GameStore({}, pool)
+  await store.initialize()
+  const hands = Array.from({ length: handCount }, (_, i) => ({ count: 3, size: 1, hand: [i], seed: i + 100 }))
+  await db.query('INSERT INTO bridge_daily_deals (day, hands) VALUES ($1, $2)', [day, JSON.stringify(hands)])
+  const analysis = hands.map(() => ({ rates: [0.75, 0.25], scores: [8, 3] }))
+  const now = Date.parse(day + 'T12:00:00Z')
+  let user = null, cookie = ''
+  const handle = createDailyHandler({ store, identity: { user: async () => user }, origin, clock: () => now, simulate: async () => analysis })
+  async function request(input, url = '/api/daily') {
+    const req = Readable.from(input ? [JSON.stringify({ day, ...input })] : [])
+    Object.assign(req, { url, method: input ? 'POST' : 'GET', headers: { origin, cookie, 'content-type': 'application/json' } })
+    let status, data
+    await handle(req, {
+      writeHead(code, headers) {
+        status = code
+        if (headers['Set-Cookie']) {
+          assert.match(headers['Set-Cookie'], /HttpOnly; SameSite=Lax; Secure/)
+          cookie = headers['Set-Cookie'].split(';')[0]
+        }
+      },
+      end(body) { data = JSON.parse(body) },
+    })
+    return { status, data }
+  }
+  async function play(bid) {
+    let last
+    for (let index = 0; index < handCount; index++) {
+      assert.equal((await request({ action: 'start', index })).status, 200)
+      last = await request({ action: 'bid', index, bid })
+    }
+    return last.data
+  }
+  assert.equal((await request({ action: 'bid', index: 0, bid: 0 })).status, 409)
+  const run = await play(0)
+  assert.deepEqual(run.result, { total: 700 })
+  assert.equal(run.reviewHands, undefined)
+  assert.equal(JSON.stringify(run).includes('rates'), false)
+  assert.equal((await store.dailyLeaderboard(day)).players, 0)
+  assert.equal((await request(undefined, '/api/daily/history')).status, 401)
+
+  // Opening the page first leaves an empty row, which must not block the claim.
+  await store.dailyAttempt('account', day, 'pat')
+  user = { id: 'account', name: '', email: 'pat@example.org' }
+  const claimed = (await request()).data
+  assert.equal(claimed.result.total, 700)
+  assert.equal(claimed.rank, 1)
+  assert.equal(claimed.history.streak, 1)
+  assert.equal(claimed.leaderboard[0].display_name, 'pat')
+  assert.match(cookie, /=$/)
+
+  // A second run cannot replace a score that already counts.
+  user = null
+  cookie = ''
+  await play(1)
+  user = { id: 'account', name: '', email: 'pat@example.org' }
+  assert.equal((await request()).data.result.total, 700)
+  const past = (await request(undefined, '/api/daily/history')).data
+  assert.deepEqual(past.days, [{ day, score: 100, rank: 1, players: 1 }])
+  assert.equal(past.average, 100)
 })

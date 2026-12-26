@@ -487,3 +487,22 @@ nav .daily-launch {
 .daily-config legend {color:var(--gold);font-weight:700}
 .daily-config [role=alert]{color:#ffa28f}
 .daily-steps {gap:3px}
+.daily-intro .daily-info-text { text-align: left; }
+.daily-next { margin: 18px 0 4px; text-align: center; color: var(--muted); font-size: 14px; }
+.daily-next b { color: var(--text); font-variant-numeric: tabular-nums; }
+.daily-guest { text-align: center; }
+.daily-result .daily-guest-score { margin: 14px 0 2px; font-size: 58px; }
+.daily-history-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 18px 0; text-align: center; }
+.daily-history-stats b { display: block; font-size: 20px; }
+.daily-history-stats span { color: var(--muted); font-size: 12px; }
+.daily-bars { display: grid; grid-template-columns: repeat(14, 1fr); align-items: end; gap: 4px; height: 96px; border-bottom: 1px solid var(--line); }
+.daily-bars i { height: calc(var(--h) * 1%); border-radius: 3px 3px 0 0; background: var(--c); }
+.daily-bars-key { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.daily-past { margin: 16px 0; padding: 0; list-style: none; }
+.daily-past li { display: grid; grid-template-columns: 1fr 1fr 70px; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.daily-past li > span + span { color: var(--muted); text-align: center; }
+.daily-past b { text-align: right; }
+@media (prefers-reduced-motion: no-preference) {
+  .daily-bars i { transform-origin: bottom; animation: daily-bar 0.45s calc(var(--i) * 25ms) ease-out backwards; }
+}
+@keyframes daily-bar { from { transform: scaleY(0); } }

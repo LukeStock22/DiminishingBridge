@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads'
 import { beginDailyHand, submitDailyBid, scoreAnalysis } from './daily-authority.js'
 import { handCount } from './public/daily.js'
 import { publicName } from './auth.js'
+import { randomUUID } from 'node:crypto'
 
 // Everyone plays identical deals. Share one simulation without blocking live tables.
 function analyze(hands) {
@@ -16,6 +17,12 @@ function analyze(hands) {
 }
 
 class Conflict extends Error {}
+
+const guestCookie = 'bridge-daily-guest'
+const guestId = (req) => {
+  const id = new RegExp('(?:^|;\\s*)' + guestCookie + '=([0-9a-f-]{36})(?:;|$)').exec(req.headers.cookie ?? '')?.[1]
+  return id && 'guest:' + id
+}
 
 function visibleHand({ count, size, hand }) {
   return { count, size, hand }
@@ -40,8 +47,9 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
   }
 
   return async function handleDaily(req, res) {
+    let cookie
     function reply(status, body) {
-      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(cookie ? { 'Set-Cookie': cookie } : {}) })
       res.end(JSON.stringify(body))
     }
     if (!store || !identity) return reply(503, { error: 'Daily rankings are unavailable.' })
@@ -69,13 +77,40 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
     const day = new Date(received).toISOString().slice(0, 10)
     try {
       const user = await identity.user(req)
-      if (!user?.id) return reply(401, { error: 'Sign in to play the ranked Daily Bid.' })
+      if (req.url?.split('?')[0].endsWith('/history')) {
+        if (post) return reply(405, { error: 'Unsupported method.' })
+        if (!user?.id) return reply(401, { error: 'Sign in to see your past scores.' })
+        return reply(200, await store.dailyHistory(user.id, day))
+      }
       if (post && input.day !== day) throw new Conflict()
-      const name = publicName(user)
       const hands = await store.dailyDeals(day)
-      let { state, result } = await store.dailyAttempt(user.id, day, name)
+      const setGuest = (value, age) => {
+        cookie = `${guestCookie}=${value}; Path=/api/daily; Max-Age=${age}; HttpOnly; SameSite=Lax${origin?.startsWith('https:') ? '; Secure' : ''}`
+      }
+      let guest = guestId(req), id, name, state, result
+      if (user?.id) {
+        id = user.id
+        name = publicName(user)
+        if (guest) {
+          await store.claimDaily(guest, id, day, name)
+          setGuest('', 0)
+        }
+        ;({ state, result } = await store.dailyAttempt(id, day, name))
+      } else {
+        // Opening Daily Bid stores nothing. A run is only kept once its first hand is dealt.
+        if (!guest && input?.action === 'start') {
+          const value = randomUUID()
+          guest = 'guest:' + value
+          setGuest(value, 172800)
+        }
+        id = guest
+        const saved = id && await store.peekDaily(id, day)
+        if (!saved && input?.action === 'bid') throw new Conflict()
+        state = saved?.state ?? { day, bids: [], deadline: 0 }
+        if (!saved && post) ({ state } = await store.dailyAttempt(id, day, 'Guest'))
+      }
       if (post || (state.deadline && state.deadline <= received)) {
-        const updated = await store.updateDaily(user.id, day, (current) => {
+        const updated = await store.updateDaily(id, day, (current) => {
           // Check the index under the row lock so a retry cannot start the next hand.
           if (!post) {
             if (current.deadline && current.deadline <= received)
@@ -100,14 +135,23 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
       // Recover if the process stopped between the last locked bid and publication.
       if (!result && state.bids.length === handCount) {
         result = scoreAnalysis(await analysis(day, hands), state.bids)
-        if (!(await store.finishDaily(user.id, day, result)))
-          result = (await store.dailyAttempt(user.id, day, name)).result
+        // A guest's run stays unpublished until it belongs to an account.
+        if (user?.id && !(await store.finishDaily(id, day, result)))
+          result = (await store.dailyAttempt(id, day, name)).result
       }
-      const leaderboard = !post || result ? await store.dailyLeaderboard(day, user.id) : undefined
+      const leaderboard = user?.id && (!post || result) ? await store.dailyLeaderboard(day, id) : undefined
       const now = clock()
       if (state.deadline && state.deadline <= now) throw new Conflict()
       const complete = state.bids.length === handCount
+      if (!user?.id)
+        // The best bids stay hidden, so a run without an account cannot be used to look up the answers.
+        return reply(200, {
+          guest: true, state: { day, bids: state.bids, deadline: state.deadline }, now, handCount,
+          result: complete ? { total: result.total } : null,
+          currentHand: !complete && state.deadline > now ? visibleHand(hands[state.bids.length]) : null,
+        })
       return reply(200, {
+        history: complete ? await store.dailyHistory(id, day) : undefined,
         state: { day, bids: state.bids, deadline: state.deadline },
         result: complete ? result : null, now, name, handCount,
         leaderboard: leaderboard?.rows, players: leaderboard?.players, rank: leaderboard?.rank,

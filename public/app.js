@@ -1,4 +1,4 @@
-import { openDaily } from './daily-game.js'
+import { openDaily, ordinal } from './daily-game.js'
 import { sceneMarkup, startScene } from './home-scene.js'
 import { bidReveal } from './bid-reveal.js'
 import { movement, standings } from './standings.js'
@@ -17,6 +17,9 @@ import { playerTiming, timingPanel } from './timing.js'
 import { callRecord, cpuProfiles, playerTags } from './opponents.js'
 import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
+import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
+import { burst } from './celebrate.js'
+import { cpuChoices, cpuSetup, setupText } from './quick-start.js'
 import { file, label, legal, suit, winner } from './rules.js'
 import {
   markCards,
@@ -119,21 +122,40 @@ function savedRoom() {
 function roundSteps(round, rounds) {
   return `<span class="continue-steps" aria-hidden="true">${Array.from({ length: rounds }, (_, i) => `<i class="${i < round - 1 ? 'past' : i === round - 1 ? 'now' : ''}" style="--h:${(rounds - i) / rounds}"></i>`).join('')}</span>`
 }
+let dailyHistory
+function dailyLine() {
+  const left = Math.ceil((86400000 - (Date.now() % 86400000)) / 60000)
+  const next = `${left >= 60 ? Math.floor(left / 60) + 'h ' : ''}${left % 60}m`
+  const today = dailyHistory?.days.find(({ day }) => day === new Date().toISOString().slice(0, 10))
+  if (today) return `Today ${today.score.toFixed(1)}% · ${ordinal(today.rank)}/${today.players} · Next in ${next}`
+  const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return `${dailyHistory?.streak ? dailyHistory.streak + '-day streak' : day} · New hands in ${next}`
+}
+async function loadDailyHistory() {
+  if (!signedIn) return
+  try {
+    const response = await fetch('/api/daily/history', { cache: 'no-store' })
+    if (!response.ok) return
+    dailyHistory = await response.json()
+    const line = $('.home-daily small')
+    if (line) line.textContent = dailyLine()
+  } catch {}
+}
+$('#daily-game').addEventListener('close', () => { if ($('.home')) void loadDailyHistory() })
 function homeActions() {
   const room = savedRoom()
   const playing = room && Number.isInteger(room.round)
   const summary = !room || !Number.isInteger(room.players)
     ? 'Return to your table'
     : `${room.players} players · ${!playing ? 'In lobby' : room.round > room.rounds ? 'Playoff' : `Round ${room.round} of ${room.rounds}`}`
-  const left = Math.ceil((86400000 - (Date.now() % 86400000)) / 60000)
-  const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   return `${room ? `<button class="gold home-main" data-do="continue"><span><b>Continue game</b><small>${escape(summary)}</small></span>${playing && room.round <= room.rounds ? roundSteps(room.round, room.rounds) : icon('right')}</button>` : ''}
-    <button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>New game against 3 CPUs</small></span>${icon('right')}</button>
+    <div class="home-quick"><button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>${setupText(cpuSetup())}</small></span>${icon('right')}</button>
+    <button class="home-setup" data-do="setup" aria-label="Choose CPUs" title="Choose CPUs">${icon('sliders')}</button></div>
     <div class="home-pair">
       <button data-do="new">${icon('group')}<b>Create room</b></button>
       <button data-do="join">${icon('join')}<b>Join room</b></button>
     </div>
-    <button class="home-daily" data-do="daily"><span><b>Daily Bid</b><small>${day} · New hands in ${left >= 60 ? Math.floor(left / 60) + 'h ' : ''}${left % 60}m</small></span>
+    <button class="home-daily" data-do="daily"><span><b>Daily Bid</b><small>${dailyLine()}</small></span>
       <span class="home-week" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</span></button>`
 }
 function home() {
@@ -169,6 +191,7 @@ function connect() {
         queued = undefined
       }
       if (signedIn) {
+        void loadDailyHistory()
         fetch('/api/rooms', { cache: 'no-store' }).then((response) => response.ok ? response.json() : [])
           .then((rooms) => {
             if (!getCode() && !data && rooms[0]?.code) {
@@ -210,6 +233,10 @@ function connect() {
     if (next.view && $('#access')) modal.close()
     const chosen = next.code === data?.code && next.version === data.version ? preview : undefined
     if (review < 0) queueMotion(data?.view, next.view, root)
+    const before = next.code === data?.code ? data.view : undefined
+    if (review < 0) playSound(soundFor(before, next.view, next.scores, next.seat))
+    const ended = before && next.view?.phase === 'over' && before.phase !== 'over'
+    const exact = before && next.view?.phase === 'round' && before.phase !== 'round' && next.view.me >= 0 && next.view.calls[next.view.me] === next.view.won[next.view.me]
     data = next
     if (data.view?.phase !== 'over') setCoach(data.live)
     syncOpportunities(data)
@@ -230,6 +257,8 @@ function connect() {
       render()
       // Another player's icon or analysis switch should not clear a card chosen on a phone.
       if (smallScreen.matches && chosen !== undefined && isTurn()) selectCard(chosen)
+      if (ended) burst($('.winner'), { count: 110 })
+      else if (exact) burst($('.exact-stamp'), { count: 26, duration: 1500, power: 0.5 })
     }
     // A newer update can arrive before the transition draws. It uses the latest data.
     if (leavingHome) return
@@ -597,6 +626,7 @@ function render() {
       }
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
+      ${review < 0 ? `<button class="plain sound-toggle" data-do="sound" aria-label="Sound and vibration" title="Sound and vibration" aria-pressed="${soundOn()}">${icon(soundOn() ? 'sound' : 'mute')}</button>` : ''}
     </div>
   </div><aside data-panel="${mobilePanel}">${panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside></div>`
   if (nav) {
@@ -608,6 +638,9 @@ function render() {
   refreshCoach()
   if (!nav) playMotion(root)
 }
+
+// Phones and tablets have a share sheet that people already use for links.
+const canShare = () => Boolean(navigator.share && matchMedia('(pointer: coarse)').matches)
 
 function accessPanel() {
   const toggle = (action, label, p, i, on, disabled) =>
@@ -629,7 +662,7 @@ function lobby() {
     <details class="cpu-list"><summary>CPU playing styles</summary>${Object.entries(cpuProfiles)
       .map(([level, description]) => `<p><b>${level}</b> · ${description}</p>`)
       .join('')}</details>
-    <button class="outline copy" data-do="copy">Table ${code} ${icon('copy')} Copy invite link</button>
+    <button class="outline copy" data-do="copy">Table ${code} ${canShare() ? icon('share') + ' Share invite' : icon('copy') + ' Copy invite link'}</button>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
     ${host ? '<button class="outline" data-do="access">Analysis access</button>' : `<span>${analysis === false ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
     ${players
@@ -668,7 +701,7 @@ function results() {
     const final = standings(data.players, data.scores, latest)
     const name = (row) => row.seat === data.seat ? 'You' : escape(row.player.name)
     const winner = final[0]
-    return `<div class="results"><h2>${name(winner)} ${winner.seat === data.seat ? 'win' : 'wins'}!</h2>
+    return `<div class="results"><div class="winner">${avatar(winner.player)}<h2>${name(winner)} ${winner.seat === data.seat ? 'win' : 'wins'}!</h2></div>
       <table><thead><tr>${placeHead}<th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
       <tbody>${final.map((row) => `<tr class="${row.seat === data.seat ? 'you' : ''}">${moveMark(moves[row.seat])}<td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table>
       <button class="gold" data-do="review">Review game</button>${data.host ? ' <button class="outline" data-do="rematch">Play again</button>' : ''}</div>`
@@ -676,7 +709,7 @@ function results() {
   const rows = latest.active.map((_, i) => i).sort((a, b) => view.scores[b] - view.scores[a])
   const headline = title(view) + ' complete'
   return `<div class="results round-results"><h2>${headline}</h2>
-    ${(data.finalists ? '<p>Tied leaders play one card each.</p>' : '') +
+    ${view.me >= 0 && view.calls[view.me] === view.won[view.me] ? `<p class="exact-stamp">${icon('check')}Exact call <b>+10</b></p>` : ''}${(data.finalists ? '<p>Tied leaders play one card each.</p>' : '') +
       (data.host
         ? `<button class="gold" data-do="next">${data.finalists ? 'Start playoff' : 'Next round'} ${icon('right')}</button>`
         : 'Waiting for the host…')}
@@ -717,11 +750,13 @@ document.addEventListener('click', (event) => {
     dialog.close()
 })
 
-function dialog(heading, html) {
+// Explanations stay behind the info button until someone asks for them.
+function dialog(heading, html, about) {
   modal.innerHTML =
-    `<div class="paneltitle"><h2>${heading}</h2><button class="plain" data-do="close" aria-label="Close">${icon('x')}</button></div>` +
+    `<div class="paneltitle"><h2 tabindex="-1" autofocus>${heading}</h2>${about ? `<button class="plain info-toggle" data-do="about" aria-label="About this" aria-expanded="false" aria-controls="about">${icon('info')}</button>` : ''}<button class="plain" data-do="close" aria-label="Close">${icon('x')}</button></div>${about ? `<div id="about" class="about" hidden>${about}</div>` : ''}` +
     html
-  modal.showModal()
+  if (!modal.open) modal.showModal()
+  modal.scrollTop = 0
 }
 function help(page, html) {
   dialog(
@@ -740,11 +775,12 @@ function roomForm(code) {
     ${
       join
         ? `<label>Table code<input name="code" maxlength="6" minlength="6" required value="${escape(code)}" placeholder="ABC123"></label>`
-        : `<p>Invite friends and add CPUs in the lobby. Each table seats 2–10 players.</p>`
+        : ''
     }
-    <button class="gold full">${join ? 'Join table' : 'Create table'}</button>
-    ${join ? '' : '<button type="button" class="outline full" data-do="practice">Quick practice with 3 CPUs</button><button type="button" class="plain full" data-do="join">Join with a table code</button>'}
+    <button class="gold full">${join ? 'Join table' : 'Create room for friends'}</button>
+    ${join ? '' : '<button type="button" class="outline full" data-do="setup">Quick start against CPUs</button><button type="button" class="plain full" data-do="join">Join with a table code</button>'}
     </form>`,
+    join ? '' : '<p>Create a room to invite friends with a link. You can still add CPUs in the lobby. Quick start deals right away against CPUs only. Each table seats 2–10 players.</p>',
   )
   $('#roomform').onsubmit = (event) => {
     event.preventDefault()
@@ -771,6 +807,7 @@ function showProfile(i) {
   dialog(
     selfName(i) + ' · Player history',
     `${view.active[i] === data.seat && review < 0 && !data.archive ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
+    '<p>Based on this game through the selected position. These patterns can change as you play. Some cards may have been forced. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>',
   )
 }
 function profileDetails(i) {
@@ -786,8 +823,7 @@ function profileDetails(i) {
       `<tr><td>${j + 1}</td><td>${call}</td><td>${won}</td><td>${call === won ? 'Exact' : won > call ? 'Undercall' : 'Overcall'}</td></tr>`,
     ]
   })
-  return `<p>Based on this game through the selected position.</p>
- <div class="risk">${[
+  return `<div class="risk">${[
    ['Undercalls', under],
    ['Exact', exact],
    ['Overcalls', over],
@@ -796,11 +832,10 @@ function profileDetails(i) {
    .join('')}</div>
  <div class="points-breakdown">${rounds} completed ${rounds === 1 ? 'round' : 'rounds'}</div>
  <h3>Observed patterns</h3>
- ${tags.map((t) => `<p><b class="tendency">${t.label}</b> · ${t.detail}</p>`).join('') || '<p>No clear pattern yet. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>'}
+ ${tags.map((t) => `<p><b class="tendency">${t.label}</b> · ${t.detail}</p>`).join('') || '<p>No clear pattern yet.</p>'}
  <p>Played a spade when void in a plain suit · ${info.ruffs}/${info.voidPlays}<br>Overtook while on target · ${info.overtakes}/${info.onTarget}</p>
  ${timingPanel(view, i, timing[i])}
- ${rows.length ? `<table><thead><tr><th>Round</th><th>Call</th><th>Won</th><th>Result</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
- <p>These patterns can change as you play. Some cards may have been forced.</p>`
+ ${rows.length ? `<table><thead><tr><th>Round</th><th>Call</th><th>Won</th><th>Result</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}`
 }
 function showScores() {
   const { players } = data
@@ -811,10 +846,10 @@ function showScores() {
   const own = (j) => (j === data.seat ? ' class="you"' : '')
   dialog(
     'Scoreboard',
-    `<div class="scroll"><table><thead><tr><th>Round</th>${players.map((p, j) => `<th${own(j)}>${j === data.seat ? 'You' : escape(p.name)}</th>`).join('')}</tr></thead><tbody>
-    ${results.map((r, i) => `<tr><td>${i < view.rounds ? i + 1 : 'Playoff'}</td>${players.map((_, j) => `<td${own(j)}>${r.earned[r.active.indexOf(j)] ?? '–'}</td>`).join('')}</tr>`).join('')}
-    <tr class="highlight"><td>Total</td>${scores.map((s, j) => `<td${own(j)}>${s}</td>`).join('')}</tr></tbody></table></div>
-    <p>Points from completed rounds. Exact calls earn a 10-point bonus.</p>`,
+    `<div class="scroll" id="full-scores"><table><thead><tr><th>Round</th>${players.map((p, j) => `<th${own(j)}>${j === data.seat ? 'You' : escape(p.name)}</th>`).join('')}</tr></thead><tbody>
+    ${results.map((r, i) => `<tr><td>${i < view.rounds ? i + 1 : 'Playoff' + (results.length > view.rounds + 1 ? ' ' + (i - view.rounds + 1) : '')}</td>${players.map((_, j) => `<td${own(j)}>${r.earned[r.active.indexOf(j)] ?? '–'}</td>`).join('')}</tr>`).join('')}
+    <tr class="highlight"><td>Total</td>${scores.map((s, j) => `<td${own(j)}>${s}</td>`).join('')}</tr></tbody></table></div>`,
+    '<p>Points from completed rounds. Exact calls earn a 10-point bonus.</p>',
   )
 }
 function showHistory() {
@@ -853,8 +888,8 @@ const rules = `<h3>Goal</h3>
 <h3>Score and win</h3>
 <p>Earn one point for each trick won, plus 10 points if your trick total exactly matches your bid. For example, bid 2 and win 2 for 12 points. Bid 0 and win 0 for 10 points. Bid 2 and win 3 for 3 points.</p>
 <p>After the one-card round, the highest total wins. If players tie for the lead, only those players play one-card playoff rounds until one player leads.</p>
-<h3>Using the coach</h3>
-<p>The coach estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Details for more information. The coach is an estimate, so you can make a good decision and still miss your bid.</p>`
+<h3>Using live analysis</h3>
+<p>Live analysis estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Details for more information. The numbers are estimates, so you can make a good decision and still miss your bid.</p>`
 
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-do]')
@@ -903,6 +938,17 @@ document.addEventListener('click', async (event) => {
       section = data.history[value].before.phase
       goToMove(value, '.round-moves [aria-current="step"]')
       return $('.reviewtools').scrollIntoView({ block: 'nearest' })
+    case 'about': {
+      const about = modal.querySelector('#about')
+      about.hidden = !about.hidden
+      return button.setAttribute('aria-expanded', String(!about.hidden))
+    }
+    case 'sound': {
+      const on = toggleSound()
+      button.innerHTML = icon(on ? 'sound' : 'mute')
+      button.setAttribute('aria-pressed', String(on))
+      return toast(on ? 'Sound on' : 'Sound off')
+    }
     case 'rules':
       return help('rules', rules)
     case 'records':
@@ -929,8 +975,21 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return send('practice', null, { name, coach: localStorage.coach !== 'off' })
+      return send('practice', null, { name, coach: localStorage.coach !== 'off', cpus: cpuSetup() })
+    case 'setup':
+      name = $('input[name=name]')?.value.trim() || name
+      return dialog('Quick start', cpuChoices(cpuProfiles))
+    case 'setup-start':
+      if (modal.open) modal.close()
+      return send('practice', null, { name, coach: localStorage.coach !== 'off', cpus: cpuSetup() })
     case 'copy':
+      if (canShare()) {
+        try {
+          return await navigator.share({ title: 'Diminishing Bridge', text: 'Join my Diminishing Bridge table', url: location.href })
+        } catch (error) {
+          if (error?.name === 'AbortError') return
+        }
+      }
       try {
         await navigator.clipboard.writeText(location.href)
         toast('Invite link copied')
@@ -1048,6 +1107,12 @@ document.addEventListener('click', async (event) => {
   render()
 })
 document.addEventListener('change', (event) => {
+  if (event.target.closest('#quick-setup')) {
+    const form = new FormData($('#quick-setup'))
+    cpuSetup({ count: Number(form.get('count')), level: form.get('level') })
+    $('#quick-hint').textContent = cpuProfiles[form.get('level')] ?? 'Medium, Hard and Easy in turn.'
+    if (!data) home()
+  }
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
   if (event.target.id === 'review-player')
     goToMove(switchPlayer(data.history, review, Number(event.target.value), section), '#review-player')
@@ -1068,8 +1133,16 @@ for (const type of ['mouseover', 'focusin', 'mouseout', 'focusout']) {
     refreshCoach()
   })
 }
+setInterval(() => {
+  const line = !document.hidden && $('.home-daily small')
+  if (line) line.textContent = dailyLine()
+}, 20000)
 const params = new URLSearchParams(location.search)
 if (params.get('daily') === '1') openDaily()
+else if (sessionStorage['daily-return']) {
+  delete sessionStorage['daily-return']
+  void identityReady.then(() => { if (signedIn) openDaily() })
+}
 if (params.has('history')) {
   identityReady.then(async () => {
     const response = await fetch('/api/games/' + encodeURIComponent(params.get('history')), { cache: 'no-store' })

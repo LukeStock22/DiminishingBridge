@@ -1,0 +1,31 @@
+// Quick start deals at once against CPUs. The last setup is kept for next time.
+const key = 'bridge.quickStart'
+const mix = ['Medium', 'Hard', 'Easy']
+export const standard = { count: 3, level: 'Mixed' }
+
+export function practiceLevels(setup, levels) {
+  const count = Number.isInteger(setup?.count) && setup.count >= 1 && setup.count <= 9 ? setup.count : standard.count
+  const level = levels.includes(setup?.level) ? setup.level : null
+  return Array.from({ length: count }, (_, i) => level ?? mix[i % mix.length])
+}
+export function cpuSetup(next) {
+  if (next) localStorage.setItem(key, JSON.stringify(next))
+  try {
+    const saved = JSON.parse(localStorage.getItem(key))
+    if (saved && saved.count >= 1 && saved.count <= 9 && typeof saved.level === 'string') return { count: Math.trunc(saved.count), level: saved.level }
+  } catch {}
+  return { ...standard }
+}
+export const setupText = ({ count, level }) =>
+  `You against ${count} ${/^[A-Za-z]+$/.test(level) && level !== standard.level ? level + ' ' : ''}${count === 1 ? 'CPU' : 'CPUs'}`
+
+export function cpuChoices(profiles) {
+  const { count, level } = cpuSetup()
+  const levels = [standard.level, ...Object.keys(profiles)]
+  return `<form id="quick-setup">
+    <fieldset class="chips"><legend>CPU players</legend>${Array.from({ length: 9 }, (_, i) => `<label><input type="radio" name="count" value="${i + 1}" ${i + 1 === count ? 'checked' : ''}><span>${i + 1}</span></label>`).join('')}</fieldset>
+    <fieldset class="chips"><legend>Playing style</legend>${levels.map((name) => `<label><input type="radio" name="level" value="${name}" ${name === level ? 'checked' : ''}><span>${name}</span></label>`).join('')}</fieldset>
+    <p id="quick-hint">${profiles[level] ?? 'Medium, Hard and Easy in turn.'}</p>
+    <button type="button" class="gold full" data-do="setup-start">Deal</button>
+  </form>`
+}

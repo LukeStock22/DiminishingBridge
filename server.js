@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
-import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { practiceLevels } from './public/quick-start.js'
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
 import { Worker } from 'node:worker_threads'
@@ -22,10 +23,20 @@ const mime = {
   webp: 'image/webp',
   woff2: 'font/woff2',
 }
+// no-cache lets a browser keep its copy but ask first, so an update shows on the next visit.
+function sendFile(req, res, body, type, cache) {
+  const tag = createHash('sha1').update(body).digest('base64url')
+  const headers = { 'Content-Type': type, 'Cache-Control': cache, ETag: `"${tag}"` }
+  // Compression in front of the server can mark the tag as weak.
+  if (req.headers['if-none-match']?.split(',').some((value) => value.trim().replace(/^W\//, '') === headers.ETag))
+    return res.writeHead(304, headers).end()
+  res.writeHead(200, headers)
+  res.end(body)
+}
 const server = createServer(async (req, res) => {
   try {
     let path = req.url.split('?')[0]
-    if (path === '/api/daily') return await handleDaily(req, res)
+    if (path === '/api/daily' || path === '/api/daily/history') return await handleDaily(req, res)
     if (path === '/api/session') {
       const user = identity ? await identity.user(req) : null
       if (user && recordBook) void recordBook.remember(user.id, publicName(user)).catch(() => {})
@@ -89,8 +100,7 @@ const server = createServer(async (req, res) => {
       }))
     }
     if (path === '/identity-sdk.js' && identityBundle) {
-      res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' })
-      return res.end(identityBundle)
+      return sendFile(req, res, identityBundle, 'text/javascript', 'no-cache')
     }
     if (path.startsWith('/api/auth/') && identity) {
       const method = req.method || 'GET'
@@ -121,11 +131,7 @@ const server = createServer(async (req, res) => {
     if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|webp|woff2)$/.test(path)) throw Error()
     const file = fonts[path] ? './node_modules/@fontsource-variable/' + fonts[path] : './public' + path
     const body = await readFile(new URL(file, import.meta.url))
-    res.writeHead(200, {
-      'Content-Type': mime[path.split('.').pop()],
-      'Cache-Control': /\.(svg|png|webp|woff2)$/.test(path) ? 'public, max-age=86400' : 'no-store',
-    })
-    res.end(body)
+    return sendFile(req, res, body, mime[path.split('.').pop()], /\.(svg|png|webp|woff2)$/.test(path) ? 'public, max-age=86400' : 'no-cache')
   } catch {
     if (!res.headersSent) res.writeHead(req.url.startsWith('/api/') ? 503 : 404)
     res.end()
@@ -446,7 +452,7 @@ sockets.on('connection', (ws, request) => {
   ws.on('close', () => enqueue(() => leave(room, player, ws)))
   ws.on('message', (bytes) => enqueue(async () => {
     try {
-      const { type, name, code, token, value, version, coach } = JSON.parse(bytes)
+      const { type, name, code, token, value, version, coach, cpus } = JSON.parse(bytes)
       const user = identity ? await identity.user(request).catch(() => undefined) : null
       if (identity && user === undefined) return send(ws, { error: 'Sign-in is temporarily unavailable. Please reconnect.' })
       if (['create', 'join', 'practice', 'resume'].includes(type)) {
@@ -483,7 +489,7 @@ sockets.on('connection', (ws, request) => {
           member.coach = coach !== false
           if (type === 'practice') {
             member.allHands = isCreator(user)
-            for (const level of ['Medium', 'Hard', 'Easy']) add(next, null, null, level)
+            for (const level of practiceLevels(cpus, levels)) add(next, null, null, level)
             startGame(next)
           }
         }

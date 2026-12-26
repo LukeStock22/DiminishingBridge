@@ -1,10 +1,11 @@
 import { dailyHands, dailyTrials, defaults, handCount as dailyHandCount, lockBid, prepareAnalysis, scoreBid, scoreColor, trials } from './daily.js'
 import { file, label } from './rules.js'
 import { icon } from './icons.js'
-import { dailyShareText, shareDaily } from './daily-share.js'
+import { dailyShareText, ordinal, shareDaily } from './daily-share.js'
+import { historyPanel, untilNext } from './daily-history.js'
 
 const percent = (p) => (p * 100).toFixed(1) + '%'
-const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
+export { ordinal }
 const baseKey = 'bridge.daily.v1'
 const today = () => new Date().toISOString().slice(0, 10)
 const timeOptions = [5, 10, 15, 20, 30, 0]
@@ -60,7 +61,7 @@ export function openDaily(mode = 'daily') {
   const standard = mode === 'daily'
   const simulationCount = standard ? dailyTrials : trials
   const activeSettings = standard ? dailySettings : settings
-  let day = today(), ranked = false, busy = false, result, leaderboard = [], players = 0, rank = null, ownName = '', tab = 'results', refresher
+  let day = today(), ranked = false, busy = false, result, leaderboard = [], players = 0, rank = null, ownName = '', tab = 'results', refresher, countdown, guest = false, history
   let hands, currentHand, handCount = dailyHandCount, game, date, serverOffset = 0
   const controller = new AbortController()
   if (!standard && !unlimitedSession) {
@@ -114,6 +115,9 @@ export function openDaily(mode = 'daily') {
   dialog.innerHTML = `<div class="paneltitle"><h2 tabindex="-1" autofocus>${icon('calendar')}${standard ? 'Daily Bid' : 'Unlimited Bid'}</h2><button class="plain" aria-label="Close daily" data-daily="close">${icon('x')}</button></div>
     <div class="daily-body"></div>`
   const body = dialog.querySelector('.daily-body')
+  const atTable = Boolean(document.querySelector('.stage, .lobby'))
+  // The rules of a run sit behind one info button on every screen.
+  const infoButton = (name) => `<button class="plain daily-info" data-daily="info" aria-expanded="false" aria-controls="daily-info" aria-label="${name}" title="${name}">${icon('info')}</button>`
   const active = () => dialog.open && body.isConnected && !controller.signal.aborted
   const request = (url, options) => fetch(url, {
     cache: 'no-store', signal: controller.signal, ...options,
@@ -147,6 +151,9 @@ export function openDaily(mode = 'daily') {
     rank = data.rank ?? rank
     ownName = data.name ?? ownName
   }
+  function shareLine() {
+    return { rank, players, streak: history?.streak }
+  }
   // Later finishers can move everyone, so keep a finished day's standing current while it is open.
   async function refreshRankings() {
     if (!active() || document.hidden || busy || day !== today()) return
@@ -158,6 +165,7 @@ export function openDaily(mode = 'daily') {
       takeRankings(data)
       const place = body.querySelector('[data-daily-rank]'), board = body.querySelector('[data-panel=leaderboard]')
       if (place) place.innerHTML = standing()
+      updateShare()
       if (board) board.innerHTML = rankings()
     } catch {}
   }
@@ -188,12 +196,6 @@ export function openDaily(mode = 'daily') {
         body: JSON.stringify({ day, action, index, bid }),
       } : {})
       if (!active()) return false
-      if (response.status === 401) {
-        show(`<div class="daily-intro"><h3>Sign in for Daily Bid</h3>
-          <p>Play once a day. The part of your email before the @ and your score appear on the public leaderboard.</p>
-          <button class="gold" data-daily="signin">Sign in</button>${customize}</div>`)
-        return false
-      }
       if (response.status === 409) {
         openDaily()
         return false
@@ -203,17 +205,19 @@ export function openDaily(mode = 'daily') {
       if (!active()) return false
       serverOffset = data.now - Date.now()
       result = data.result
+      guest = Boolean(data.guest)
+      history = data.history ?? history
       takeRankings(data)
       game = {
         ...data.state,
-        rates: result?.analysis.map((entry) => entry.rates) ?? [],
-        scores: result?.analysis.map((entry) => entry.scores) ?? [],
+        rates: result?.analysis?.map((entry) => entry.rates) ?? [],
+        scores: result?.analysis?.map((entry) => entry.scores) ?? [],
       }
       day = game.day
       currentHand = data.currentHand
       hands = data.reviewHands
       if (game.deadline && !currentHand) throw Error('Missing active hand.')
-      if (complete() && (hands?.length !== handCount || game.rates.length !== handCount))
+      if (complete() && !guest && (hands?.length !== handCount || game.rates.length !== handCount))
         throw Error('Incomplete daily review.')
       return true
     } catch {
@@ -260,13 +264,16 @@ export function openDaily(mode = 'daily') {
     const resume = game.bids.length > 0
     const range = (low, high) => (low === high ? low : low + '–' + high)
     show(`<div class="daily-intro">
-      <div class="daily-date">${standard ? date + ' · UTC' : 'Unlimited practice'}</div>
+      <div class="daily-date">${standard ? date + ' · UTC' : 'Unlimited practice'}${infoButton('How it works')}</div>
+      <div class="daily-info-text" id="daily-info" hidden>
+        <p>Choose the bid most likely to be exactly right. Each hand starts at 100 points and loses one point per percentage point below the best exact-call chance.${activeSettings.timeLimit ? ' Timeouts score zero, and the timer keeps running if you leave.' : ''}</p>
+        ${standard ? `<p>Everyone gets the same hands. You get one run a day.${ranked ? ' The leaderboard is public and shows the part of your email before the @.' : ''}</p>` : ''}${atTable ? '<p>Your table stays live.</p>' : ''}
+      </div>
       ${cards([51, 37, 23, 9])}
       <h3>${resume ? 'Ready for the next hand?' : 'How well can you bid?'}</h3>
       <div class="daily-facts"><b>${handCount} ${handCount === 1 ? 'hand' : 'hands'}</b><b>${activeSettings.timeLimit ? activeSettings.timeLimit + 's each' : 'No time limit'}</b><b>${range(activeSettings.minPlayers, activeSettings.maxPlayers)} players</b><b>${range(activeSettings.minCards, activeSettings.maxCards)} ${activeSettings.maxCards === 1 ? 'card' : 'cards'}</b></div>
-      <p>Choose the bid most likely to be exactly right. Each hand starts at 100 points. Lose one point per percentage point below the best exact-call chance.  ${activeSettings.timeLimit ? 'Timeouts score zero.' : ''}</p>
       <button class="gold" data-daily="start">${resume ? 'Resume · Hand ' + (game.bids.length + 1) : standard ? 'Start today’s challenge' : 'Play'} ${icon('right')}</button>
-      ${customize}<small>${ranked ? 'One daily run per account. Your score appears on the public leaderboard as <b data-own-name></b>.' : standard ? 'One daily run on this browser.' : 'Play as often as you like.'} ${activeSettings.timeLimit ? 'The current timer continues if you leave.' : 'There is no time limit.'} Your table stays live.</small></div>${ranked ? '<h3>Today’s leaderboard</h3>' + rankings() : ''}`)
+      ${customize}${ranked && !guest ? '<small>On the public leaderboard as <b data-own-name></b></small>' : ''}</div>${ranked && !guest ? '<h3>Today’s leaderboard</h3>' + rankings() : ''}`)
     const own = body.querySelector('[data-own-name]')
     if (own) own.textContent = ownName
   }
@@ -325,7 +332,21 @@ export function openDaily(mode = 'daily') {
       else startHand()
     }, 650)
   }
+  function updateShare() {
+    if (shareText) shareText = shareResult()
+  }
+  let shareResult
+  // The score is worth keeping, so signing in comes here instead of before the first hand.
+  function finishGuest() {
+    const score = result.total / handCount
+    show(`<div class="daily-result"><span class="daily-date">${date} · UTC</span>
+      <h3 class="daily-guest-score" style="color:${scoreColor(score)}">${score.toFixed(1)}%</h3><b>Exact call score</b></div>
+      <div class="daily-guest"><p>Sign in to save this score, see your rank and compare every bid with the best one.</p>
+      <button class="gold full" data-daily="signin">Sign in to save</button>${customize}
+      <button class="outline full" data-daily="close">${atTable ? 'Back to table' : 'Close'}</button></div>`)
+  }
   function finish() {
+    if (guest) return finishGuest()
     if (game.rates.length < handCount) {
       show(`<div class="daily-intro"><h3>${failed ? 'Scoring interrupted' : 'Scoring your bids…'}</h3><p>${game.rates.length} of ${handCount} ${handCount === 1 ? 'hand' : 'hands'} analyzed · ${simulationCount.toLocaleString()} deals per bid</p>
        ${failed ? '<button class="gold" data-daily="retry">Retry scoring</button>' : ''}</div>`)
@@ -338,8 +359,11 @@ export function openDaily(mode = 'daily') {
     const lostPoints = maxPoints - earnedPoints
     const callScore = total / handCount
     const pointsScore = maxPoints ? (earnedPoints / maxPoints) * 100 : 100
-    if (standard) shareText = dailyShareText(game.day, rows, earnedPoints, maxPoints, new URL('/?daily=1', location.origin).href)
-    show(`<div class="daily-result"><span class="daily-date">${standard ? date + ' · UTC' : 'Unlimited practice'}<button class="plain daily-info" data-daily="info" aria-expanded="false" aria-controls="daily-info" aria-label="How scores work" title="How scores work">${icon('info')}</button></span>
+    if (standard) {
+      shareResult = () => dailyShareText(game.day, rows, earnedPoints, maxPoints, new URL('/?daily=1', location.origin).href, shareLine())
+      shareText = shareResult()
+    }
+    show(`<div class="daily-result"><span class="daily-date">${standard ? date + ' · UTC' : 'Unlimited practice'}${infoButton('How scores work')}</span>
       <div class="daily-result-stats${ranked ? ' ranked' : ''}">
         <div><h3 style="color:${scoreColor(callScore)}">${percent(total / (100 * handCount))}</h3><b>Exact call score</b><small>${total.toFixed(1)} / ${100 * handCount} points</small></div>
         <div><h3 style="color:${scoreColor(pointsScore, lostPoints === 0)}">${maxPoints ? percent(lostPoints / maxPoints) : '0.0%'}</h3><b>Expected points lost</b><small>${lostPoints.toFixed(1)} / ${maxPoints.toFixed(1)} points</small></div>
@@ -351,7 +375,8 @@ export function openDaily(mode = 'daily') {
       </div>
       ${ranked ? `<div class="daily-tabs" role="tablist" aria-label="Daily Bid">
         <button role="tab" id="daily-tab-results" data-tab="results" aria-controls="daily-panel-results">Results</button>
-        <button role="tab" id="daily-tab-leaderboard" data-tab="leaderboard" aria-controls="daily-panel-leaderboard">Leaderboard</button></div>
+        <button role="tab" id="daily-tab-leaderboard" data-tab="leaderboard" aria-controls="daily-panel-leaderboard">Leaderboard</button>
+        <button role="tab" id="daily-tab-history" data-tab="history" aria-controls="daily-panel-history">History</button></div>
       <div role="tabpanel" id="daily-panel-results" data-panel="results" aria-labelledby="daily-tab-results">` : '<div>'}
       <div class="daily-row daily-key"><span>Hand</span><span>Your bid</span><span>Best bid</span><span>Score</span></div>
       ${rows
@@ -368,8 +393,20 @@ export function openDaily(mode = 'daily') {
       ${standard ? '<button class="gold full" data-daily="share">Share result</button><p class="daily-share-status" role="status"></p><textarea class="daily-share-copy" aria-label="Result to copy" readonly hidden></textarea>' : ''}
       ${standard ? '' : '<button class="gold full" data-daily="again">Play again</button>'}
       </div>
-      ${ranked ? `<div role="tabpanel" id="daily-panel-leaderboard" data-panel="leaderboard" aria-labelledby="daily-tab-leaderboard">${rankings()}</div>` : ''}
-      ${customize}<button class="outline full" data-daily="close">Back to table</button>`)
+      ${ranked ? `<div role="tabpanel" id="daily-panel-leaderboard" data-panel="leaderboard" aria-labelledby="daily-tab-leaderboard">${rankings()}</div>
+      <div role="tabpanel" id="daily-panel-history" data-panel="history" aria-labelledby="daily-tab-history">${history?.played ? historyPanel(history, day, scoreColor) : '<p class="daily-empty">Past scores are unavailable.</p>'}</div>` : ''}
+      ${standard ? '<p class="daily-next">Next hands in <b role="timer"></b></p>' : ''}
+      ${customize}<button class="outline full" data-daily="close">${atTable ? 'Back to table' : 'Close'}</button>`)
+    if (standard) {
+      const clock = body.querySelector('.daily-next b')
+      const tick = () => {
+        if (day !== today()) return clock.closest('p').innerHTML = '<button class="gold full" data-daily="reload">Play today’s hands</button>', clearInterval(countdown)
+        clock.textContent = untilNext(Date.now())
+      }
+      clearInterval(countdown)
+      countdown = setInterval(tick, 1000)
+      tick()
+    }
     if (ranked) {
       selectTab(tab)
       clearInterval(refresher)
@@ -379,7 +416,8 @@ export function openDaily(mode = 'daily') {
   dialog.onkeydown = (event) => {
     if (event.target.getAttribute('role') !== 'tab' || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
     event.preventDefault()
-    selectTab(tab === 'results' ? 'leaderboard' : 'results', true)
+    const tabs = ['results', 'leaderboard', 'history']
+    selectTab(tabs[(tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : 2)) % 3], true)
   }
   dialog.onclick = (event) => {
     const button = event.target.closest('button')
@@ -413,6 +451,8 @@ export function openDaily(mode = 'daily') {
     if (button.dataset.daily === 'signin') {
       const account = document.querySelector('#identity-button')
       if (!account) return openDaily()
+      // Signing in reloads the page. This brings the player back to their score.
+      sessionStorage['daily-return'] = '1'
       dialog.close()
       account.click()
       return
@@ -438,6 +478,7 @@ export function openDaily(mode = 'daily') {
     controller.abort()
     clearInterval(timer)
     clearInterval(refresher)
+    clearInterval(countdown)
     clearTimeout(transition)
     worker?.terminate()
     dialog.onclick = null

@@ -272,6 +272,27 @@ function reveal(root, elapsed, { selector, gap }) {
     )
 }
 
+// The winner and an exact call land with a little weight.
+function stamp(root, elapsed) {
+  return () => {
+    for (const item of root.querySelectorAll('.winner, .exact-stamp'))
+      run(
+        item,
+        [
+          { opacity: 0, scale: 1.7 },
+          { opacity: 1, scale: 0.94, offset: 0.45 },
+          { opacity: 1, scale: 1.04, offset: 0.7 },
+          { opacity: 1, scale: 1 },
+        ],
+        elapsed,
+        620,
+        item.matches('.winner') ? 0 : 160,
+        'backwards',
+        'ease-out',
+      )
+  }
+}
+
 const add = (play, duration, options = {}) => running.push({ play, duration, options, start: null })
 
 // Call before the new table is drawn, while the old one can still be measured.
@@ -288,6 +309,7 @@ export function queueMotion(previous, next, root) {
     return add(reveal, 380, { selector: '.board td:nth-child(2)', gap: 0 })
   if (previous.phase !== next.phase && (next.phase === 'round' || next.phase === 'over')) {
     running = []
+    add(stamp, 900)
     return add(reveal, 1400, {
       selector: '.results > h2, .results > button, .results tbody tr',
       gap: 60,

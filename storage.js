@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { Pool } from 'pg'
 import { Game } from './game.js'
 import { dailyHands } from './public/daily.js'
+import { dailyStreak } from './public/daily-history.js'
 import { beginDailyHand, submitDailyBid, rankedHands } from './daily-authority.js'
 
 const unzip = promisify(gunzip)
@@ -96,6 +97,8 @@ export class GameStore {
         ON CONFLICT (day) DO UPDATE SET hands = bridge_daily_deals.hands RETURNING hands`,
       [day, JSON.stringify(candidate)])
       hands = winner.rows[0].hands
+      // Runs played without an account are only kept while they can still be claimed.
+      await this.pool.query("DELETE FROM bridge_daily_attempts WHERE player_id LIKE 'guest:%' AND day < $1", [day])
     }
     this.deals = { day, hands }
     return hands
@@ -183,6 +186,57 @@ export class GameStore {
       SET display_name = EXCLUDED.display_name`, [player, day, name, state])
     const result = await this.pool.query('SELECT state, result FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2', [player, day])
     return result.rows[0]
+  }
+
+  // Gives a run played before signing in to the account, unless that account has already begun its own.
+  async claimDaily(guest, player, day, name) {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const own = await client.query('SELECT state FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2 FOR UPDATE', [player, day])
+      const started = own.rowCount && (own.rows[0].state.deadline || own.rows[0].state.bids.length)
+      let claimed = false
+      if (!started) {
+        const run = await client.query('SELECT 1 FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2 FOR UPDATE', [guest, day])
+        if (run.rowCount) {
+          // Only an empty row, made by opening Daily Bid, can be in the way here.
+          await client.query('DELETE FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2', [player, day])
+          await client.query('UPDATE bridge_daily_attempts SET player_id = $1, display_name = $2 WHERE player_id = $3 AND day = $4', [player, name, guest, day])
+          claimed = true
+        }
+      }
+      await client.query('COMMIT')
+      return claimed
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {})
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async peekDaily(player, day) {
+    const result = await this.pool.query('SELECT state, result FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2', [player, day])
+    return result.rows[0]
+  }
+
+  // Scores are percentages here, the same number the player sees.
+  async dailyHistory(player, today) {
+    const all = await this.pool.query(`SELECT day, score FROM bridge_daily_attempts
+      WHERE player_id = $1 AND result IS NOT NULL ORDER BY day DESC`, [player])
+    const scores = all.rows.map((row) => row.score / 7)
+    const recent = await this.pool.query(`SELECT day, score, rank, players FROM (
+        SELECT player_id, day, score, rank() OVER (PARTITION BY day ORDER BY score DESC)::int AS rank,
+          count(*) OVER (PARTITION BY day)::int AS players
+        FROM bridge_daily_attempts WHERE result IS NOT NULL AND day = ANY($2)
+      ) ranked WHERE player_id = $1 ORDER BY day DESC`, [player, all.rows.slice(0, 14).map((row) => row.day)])
+    return {
+      streak: dailyStreak(all.rows.map((row) => row.day), today),
+      played: scores.length,
+      average: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0,
+      best: Math.max(0, ...scores),
+      days: recent.rows.map((row) => ({ ...row, score: row.score / 7 })),
+    }
   }
 
   async listArchives(player) {

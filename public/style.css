@@ -3304,3 +3304,46 @@ li.you {
     border-width: 1px;
   }
 }
+
+/* Explanations opened from an info button. */
+.paneltitle .info-toggle { width: 44px; height: 44px; margin: -8px auto -8px 0; padding: 0; color: var(--muted); }
+.paneltitle .info-toggle .icon { width: 19px; }
+.info-toggle[aria-expanded='true'] { color: var(--gold); }
+.about { margin-top: 14px; padding: 2px 16px; border-left: 3px solid #f3cb8466; border-radius: 4px; background: #ffffff08; }
+.about p { margin: 10px 0; font-size: 14px; }
+
+/* A larger area to tap than the control that is drawn. */
+[role='switch']::after { content: ''; position: absolute; inset: -11px -4px; }
+.member .plain[data-do='remove'] { min-width: 44px; height: 44px; margin: -8px -12px -8px 0; }
+
+dialog:has(#full-scores) { width: fit-content; min-width: min(480px, 94vw); max-width: 94vw; }
+#full-scores :is(th, td) { padding-inline: 9px; white-space: nowrap; }
+#full-scores :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: #182223; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; padding: 0; border: 0; }
+.chips legend { margin-bottom: 10px; font-weight: 700; }
+.chips label { position: relative; margin: 0; }
+.chips input:not([type='checkbox']) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.chips span { display: grid; place-items: center; min-width: 42px; height: 42px; padding: 0 13px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff08; font-size: 14px; }
+.chips input:checked + span { border-color: var(--gold); background: #f3cb8424; color: var(--gold); }
+.chips input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+#quick-hint { min-height: 3.3em; }
+
+.sound-toggle { min-width: 40px; padding: 0; }
+.sound-toggle[aria-pressed='true'] { color: var(--mint); }
+
+.celebration { position: fixed; inset: 0; z-index: 6; width: 100vw; height: 100dvh; pointer-events: none; }
+.winner { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 12px; }
+.results .winner h2 { margin: 0; }
+.winner .avatar { width: 58px; height: 58px; box-shadow: 0 0 0 3px var(--gold), 0 0 34px #f3cb8477; }
+.results .exact-stamp { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 12px; padding: 5px 14px; border: 1.5px solid var(--gold); border-radius: 30px; color: var(--gold); font-weight: 800; line-height: 1.4; }
+.exact-stamp .icon { width: 17px; }
+
+@media (max-width: 680px) {
+  /* The name stays on one line once a table is open. */
+  body:not(.at-home) .brand { white-space: nowrap; }
+  body:not(.at-home) nav .gold { width: 38px; padding: 0; font-size: 0; }
+  body:not(.at-home) nav .gold .icon { display: block; width: 18px; margin: 0; }
+  .winner .avatar { width: 44px; height: 44px; }
+  .results .exact-stamp { margin-bottom: 8px; padding: 3px 12px; font-size: 13px; }
+}
