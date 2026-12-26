@@ -3533,11 +3533,8 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
   .check-answer td i { display: none; }
 }
 
-/* The live analysis choice made before a game. */
+/* The live analysis choice in the quick start options. */
 .analysis-choice { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 16px 0; }
 .analysis-choice b { margin-right: auto; }
-.analysis-choice span { color: var(--muted); font-size: 14px; }
 .analysis-choice button { flex: none; min-height: 0; }
-.analysis-choice button:disabled { opacity: .35; }
 .lobby-tools { margin-top: 8px; }
-.lobby-tools button:only-child { grid-column: 1 / -1; }

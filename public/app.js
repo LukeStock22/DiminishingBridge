@@ -168,8 +168,8 @@ function send(type, value, fields) {
   }
   socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
 }
-// The choice for the next game. A game that starts without live analysis stays without it.
-const wantsAnalysis = () => localStorage.coach !== 'off'
+// The choice for the next quick start. In a room the host decides instead.
+const wantsAnalysis = () => localStorage.coach === 'on'
 function savedRoom() {
   let local
   try { local = JSON.parse(localStorage.getItem(recentRoomInfoKey)) } catch {}
@@ -804,7 +804,7 @@ const canShare = () => Boolean(navigator.share && matchMedia('(pointer: coarse)'
 function accessPanel() {
   const toggle = (action, label, p, i, on, disabled) =>
     `<span><button role="switch" aria-label="${label} for ${escape(p.name)}" aria-checked="${on}" data-do="${action}" data-id="${i}" ${disabled ? 'disabled' : ''}><i></i></button></span>`
-  return `<div id="access"><div class="access-head" aria-hidden="true"><span>Live analysis</span>${data.allowAllHands ? '<span>All Hands</span>' : ''}</div>
+  return `<div id="access">${data.allowAllHands ? '<div class="access-head" aria-hidden="true"><span>Live analysis</span><span>All Hands</span></div>' : ''}
     ${data.players.map((p, i) => (p.level ? '' : `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>${toggle('analysis', 'Live analysis', p, i, p.analysis !== false)}${data.allowAllHands ? toggle('allHands', 'All Hands', p, i, Boolean(p.allHands), p.analysis === false) : ''}</div>`)).join('')}
     ${data.allowAllHands ? '<p>All Hands lets a player see every card during play.</p>' : ''}</div>`
 }
@@ -815,14 +815,13 @@ function lobby() {
   }
   const { code, players, host } = data
   const { analysis, allHands } = players[data.seat]
-  const choosing = document.activeElement?.dataset.do === 'coach'
+  const allowed = players.filter((p) => !p.level && p.analysis).length
   root.innerHTML = `<section class="panel lobby">
     <h2>Table lobby</h2>
     <p>${host ? 'Invite friends with the link or fill seats with CPUs.' : 'Invite friends with the link.'}</p>
     <button class="outline copy" data-do="copy">Table ${code} ${canShare() ? icon('share') + ' Share invite' : icon('copy') + ' Copy invite link'}</button>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
-    ${host ? '<button class="outline" data-do="access">Analysis access</button>' : ''}</div>
-    <div class="analysis-choice"><b id="analysis-choice">My live analysis${allHands && data.live ? ' · All Hands' : ''}</b>${analysis === false ? '<span>Off by host</span>' : ''}<button role="switch" aria-labelledby="analysis-choice" aria-checked="${data.live}" data-do="coach" data-on="${data.live ? 0 : 1}" ${analysis === false ? 'disabled' : ''}><i></i></button></div>
+    ${host ? `<button class="outline" data-do="access">Live analysis · ${allowed ? allowed + ' on' : 'Off'}</button>` : `<span>${!analysis ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
     ${players
       .map(
         (p, i) => `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>
@@ -842,7 +841,6 @@ function lobby() {
         : '<p>Waiting for the host to start…</p>'
     }
   </section>`
-  if (choosing) $('[data-do=coach]')?.focus({ preventScroll: true })
 }
 
 function moveMark({ place, moved }) {
@@ -955,7 +953,6 @@ function roomForm(code) {
     send(join ? 'join' : 'create', null, {
       name,
       code: form.get('code')?.toUpperCase(),
-      coach: wantsAnalysis(),
     })
     modal.close()
   }
@@ -1082,7 +1079,7 @@ document.addEventListener('click', async (event) => {
       modal.close()
       return send('avatar', value)
     case 'access':
-      return dialog('Analysis access', accessPanel())
+      return dialog('Live analysis', accessPanel())
     case 'analysis':
     case 'allHands':
       button.disabled = true
@@ -1218,9 +1215,8 @@ document.addEventListener('click', async (event) => {
     case 'coach':
     {
       const on = button.dataset.on === '1'
-      if (review < 0 && view?.phase !== 'over') {
+      if (review < 0 && view.phase !== 'over') {
         // The server decides what this seat receives, so the panel follows its reply.
-        if (socket?.readyState === 1) localStorage.coach = on ? 'on' : 'off'
         return send('coach', on)
       }
       setCoach(on)

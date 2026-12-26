@@ -70,7 +70,7 @@ test(
     await once(clients[2].ws, 'message')
     assert.match(clients[2].error, /host/)
     host.send('analysis', 3)
-    await waitFor(host, (s) => s.players[3].analysis === false)
+    await waitFor(host, (s) => s.players[3].analysis)
     await waitFor(clients[2], (s) => s.version === host.state.version)
     clients[2].send('start')
     await once(clients[2].ws, 'message')
@@ -83,7 +83,7 @@ test(
     await waitFor(host, (s) => !s.players[3].online)
     const resumed = await connect(3, { type: 'resume', code, token })
     assert.deepEqual(resumed.state.view.hand, view.hand)
-    assert.equal(resumed.state.players[3].analysis, false)
+    assert.deepEqual(resumed.state.players.map((p) => p.analysis), Array.from({ length: 10 }, (_, i) => i === 3))
     await waitFor(host, (s) => s.players[3].online)
     while (host.state.view.phase !== 'over') {
       const { view: v, version } = host.state
@@ -142,6 +142,7 @@ test(
       return next
     }
     await send('create')
+    await send('analysis', 0)
     assert.equal((await send('allHands', 0)).players[0].allHands, true)
     for (const profile of ['Random', 'Cautious', 'Bold', 'Mystery']) await send('cpu', profile)
     const game = await send('start')
@@ -189,6 +190,16 @@ test(
     while (guest.state.players.length < 3) await once(guest, 'message')
     await action(guest, 'avatar', 2)
     while (host.state.players[1].avatar !== 2) await once(host, 'message')
+    // Live analysis starts off for everyone, and only the host can change it.
+    assert.deepEqual(host.state.players.map((p) => p.analysis), [false, false, false])
+    for (const message of [{ type: 'coach', value: true }, { type: 'analysis', value: 1, version: guest.state.version }]) {
+      const before = guest.state
+      const reply = once(guest, 'message')
+      guest.send(JSON.stringify(message))
+      assert.match(JSON.parse((await reply)[0]).error, /host/)
+      guest.state = before
+    }
+    for (const seat of [0, 1]) await action(host, 'analysis', seat)
     // All Hands is its own switch, starts off, and cannot outlast live analysis.
     assert.deepEqual(host.state.players.map((p) => p.allHands), [false, false, false])
     await action(host, 'allHands', 0)
@@ -306,9 +317,11 @@ test('the server withholds earlier tricks and other hands while live analysis is
     while (!predicate(ws.state)) await once(ws, 'message')
   }
   const host = await connect({ type: 'create', name: 'Host' }, creator)
-  // The guest had live analysis off before the game started.
-  const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest', coach: false })
+  // The host leaves live analysis off for the guest, whatever the guest asks for.
+  const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest', coach: true })
   await until(host, (s) => s.players.length === 2)
+  act(host, 'analysis', 0)
+  await until(host, (s) => s.players[0].analysis)
   act(host, 'allHands', 0)
   await until(host, (s) => s.players[0].allHands)
   act(host, 'start')
@@ -379,15 +392,17 @@ test('only the creator can offer All Hands, and it leaves the lobby with them', 
     const host = await connect({ type: 'create', name: 'Host' }, options)
     assert.equal(host.state.allowAllHands, false)
     assert.equal(host.state.creator, false)
+    host.send(JSON.stringify({ type: 'analysis', value: 0, version: host.state.version }))
+    while (!host.state.players[0].analysis) await once(host, 'message')
     host.send(JSON.stringify({ type: 'allHands', value: 0, version: host.state.version }))
     await once(host, 'message')
     assert.match(host.problem, /unavailable/)
     assert.equal(host.state.players[0].allHands, false)
-    const practice = await connect({ type: 'practice', name: 'Player' }, options)
+    const practice = await connect({ type: 'practice', name: 'Player', coach: true }, options)
     assert.equal(practice.state.live, true)
     assert.equal(practice.state.view.known, undefined)
   }
-  const own = await connect({ type: 'practice', name: 'Player' }, creator)
+  const own = await connect({ type: 'practice', name: 'Player', coach: true }, creator)
   assert.equal(own.state.view.known.length, 4)
   const host = await connect({ type: 'create', name: 'Host' }, creator)
   const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest' })
@@ -395,6 +410,8 @@ test('only the creator can offer All Hands, and it leaves the lobby with them', 
   assert.equal(host.state.allowAllHands, true)
   assert.equal(guest.state.allowAllHands, false)
   assert.deepEqual([host.state.creator, guest.state.creator], [true, false])
+  host.send(JSON.stringify({ type: 'analysis', value: 1, version: host.state.version }))
+  while (!host.state.players[1].analysis) await once(host, 'message')
   host.send(JSON.stringify({ type: 'allHands', value: 1, version: host.state.version }))
   while (!guest.state.players[1].allHands) await once(guest, 'message')
   host.close()
@@ -424,7 +441,7 @@ test('a game started without live analysis stays without it until the next game'
     await ws.ask(fields)
     return ws
   }
-  const off = await connect({ type: 'practice', name: 'Off', coach: false, cpus: { count: 1, level: 'Easy' } })
+  const off = await connect({ type: 'practice', name: 'Off', cpus: { count: 1, level: 'Easy' } })
   assert.deepEqual([off.state.live, off.state.withoutAnalysis], [false, true])
   assert.match((await off.ask({ type: 'coach', value: true })).error, /without live analysis/)
   // It also holds after coming back to the table.
@@ -433,15 +450,10 @@ test('a game started without live analysis stays without it until the next game'
   assert.deepEqual([back.state.live, back.state.withoutAnalysis], [false, true])
   assert.match((await back.ask({ type: 'coach', value: true })).error, /without live analysis/)
   // A game that started with it can still switch it off and on.
-  const on = await connect({ type: 'practice', name: 'On', cpus: { count: 1, level: 'Easy' } })
+  const on = await connect({ type: 'practice', name: 'On', coach: true, cpus: { count: 1, level: 'Easy' } })
   assert.deepEqual([on.state.live, on.state.withoutAnalysis], [true, false])
   const until = async (ws, live) => { while (ws.state.live !== live) await ws.ask({ type: 'coach', value: live }) }
   await until(on, false)
   assert.equal(on.state.withoutAnalysis, false)
   await until(on, true)
-  // In a lobby the choice is still open.
-  const host = await connect({ type: 'create', name: 'Host', coach: false })
-  assert.deepEqual([host.state.live, host.state.withoutAnalysis], [false, false])
-  await host.ask({ type: 'coach', value: true })
-  assert.equal(host.state.live, true)
 })

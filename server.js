@@ -210,10 +210,11 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const cpuNames = ['Atlas', 'Felix', 'Olive', 'Bruno', 'Pip', 'Luna', 'Jasper', 'Otis', 'Nora', 'Oscar']
 const levels = Object.keys(cpuProfiles)
 function startGame(room) {
-  for (const p of room.players) p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
+  for (const p of room.players) {
+    p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
+    p.coach = true
+  }
   room.game = new Game(room.players.length)
-  // Whoever starts without live analysis plays the whole game without it.
-  room.game.withoutAnalysis = room.players.map((p) => !p.level && !live(p))
   room.gameId = randomUUID()
   room.gameOwners = room.players.map((p) => p.userId || null)
   room.gameOwnerCutoffs = room.players.map(() => null)
@@ -246,9 +247,9 @@ function add(room, name, ws, level, user) {
     ws,
     level,
     avatar,
-    analysis: true, // Allowed by the host.
+    analysis: false, // Set by the host before the game, and fixed once it starts.
     allHands: false, // Allowed by the host, and only while analysis is allowed.
-    coach: true, // The player's own switch.
+    coach: true, // Lets a player who has live analysis switch it off and on during the game.
     token: randomBytes(24).toString('hex'),
     userId: user?.id,
   }
@@ -361,7 +362,7 @@ function sendTable(room, p) {
     creator: Boolean(p.creator),
     version: room.version,
     live: live(p),
-    withoutAnalysis: Boolean(game && (p.analysis === false || game.withoutAnalysis?.[seat])),
+    withoutAnalysis: Boolean(game && p.analysis === false),
     view: playerView(game, seat, p),
     scores: game?.scores,
     results: game?.results,
@@ -494,9 +495,9 @@ sockets.on('connection', (ws, request) => {
         } else {
           if (user && next.players.some((p) => p.userId === user.id && !p.level)) throw Error('Your account already has a seat at this table.')
           member = add(next, name, ws, undefined, user)
-          member.coach = coach !== false
           if (type === 'practice') {
-            member.allHands = isCreator(user)
+            member.analysis = coach === true
+            member.allHands = member.analysis && isCreator(user)
             for (const level of practiceLevels(cpus, levels)) add(next, null, null, level)
             startGame(next)
           }
@@ -520,7 +521,8 @@ sockets.on('connection', (ws, request) => {
       }
       // The version stays the same, so other players' moves in flight stay valid.
       if (type === 'coach' && typeof value === 'boolean') {
-        if (value && game?.withoutAnalysis?.[players.indexOf(player)]) throw Error('This game started without live analysis.')
+        if (!game) throw Error('The host sets live analysis for this table.')
+        if (player.analysis === false) throw Error('This game started without live analysis.')
         player.coach = value
         markAssisted(room)
         await save(room)
