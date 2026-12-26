@@ -276,6 +276,10 @@ function startHardSearch(room, seat, calling) {
   botWorker.postMessage({ id, view })
 }
 
+// Only the site's creator, signed in with this verified address, can offer All Hands to a table.
+const creatorEmail = process.env.CREATOR_EMAIL?.trim().toLowerCase()
+const isCreator = (user) => Boolean(creatorEmail && user?.email?.toLowerCase() === creatorEmail)
+
 const live = (p) => !p.level && p.analysis !== false && p.coach !== false
 function markAssisted(room) {
   room.players.forEach((p, seat) => {
@@ -295,15 +299,17 @@ function sendTable(room, p) {
     code,
     seat,
     token: p.token,
-    players: players.map(({ name, level, ws, avatar, analysis, allHands }) => ({
-      name,
-      level,
-      avatar,
-      analysis,
-      allHands,
-      online: !!ws,
+    players: players.map((other) => ({
+      name: other.name,
+      level: other.level,
+      avatar: other.avatar,
+      analysis: other.analysis,
+      allHands: other.allHands,
+      live: live(other),
+      online: !!other.ws,
     })),
     host: room.host === p,
+    allowAllHands: room.host === p && Boolean(p.creator),
     version: room.version,
     live: live(p),
     view: playerView(game, seat, p),
@@ -324,6 +330,8 @@ async function update(room, cosmetic = false) {
   if (room.bidReveal && room.bidReveal.endsAt <= Date.now()) room.bidReveal = null
   room.updated = Date.now()
   if (!cosmetic) room.version++
+  // If the creator hands over a lobby, All Hands goes with them.
+  if (!game && !room.host?.creator) for (const p of players) p.allHands = false
   markAssisted(room)
   await save(room)
   if (accountAnalysis && game?.phase === 'over' && room.gameId) {
@@ -446,6 +454,7 @@ sockets.on('connection', (ws, request) => {
           }
         }
         if (room && room !== next) await leave(room, player, ws)
+        member.creator = isCreator(user)
         room = next
         player = member
         if (!room.host?.ws) room.host = player
@@ -461,12 +470,13 @@ sockets.on('connection', (ws, request) => {
         player.avatar = value
         return await update(room, true)
       }
-      // Only this player's own view changes, so other players' moves in flight stay valid.
+      // The version stays the same, so other players' moves in flight stay valid.
       if (type === 'coach' && typeof value === 'boolean') {
         player.coach = value
         markAssisted(room)
         await save(room)
-        return sendTable(room, player)
+        for (const p of players) sendTable(room, p)
+        return
       }
       const index = players.indexOf(player)
       const me = game?.active.indexOf(index)
@@ -495,6 +505,7 @@ sockets.on('connection', (ws, request) => {
         if (!players[value].analysis) players[value].allHands = false
       } else if (
         type === 'allHands' &&
+        player.creator &&
         !game &&
         Number.isInteger(value) &&
         players[value]?.analysis &&

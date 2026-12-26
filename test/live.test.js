@@ -3,7 +3,29 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
+import { createServer } from 'node:http'
 import { legal } from '../public/rules.js'
+
+// Stands in for the sign-in service. The session token names the account.
+async function signIn(t) {
+  const service = createServer((req, res) => {
+    const email = /session_token=([^;]+)/.exec(req.headers.cookie)?.[1]
+    const user = email && { id: email, name: 'Player', email, emailVerified: !email.startsWith('unverified') }
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(user ? { user: { ...user, email: email.replace('unverified-', '') }, session: { id: email, userId: email, token: email, expiresAt: new Date(Date.now() + 3600000) } } : null))
+  })
+  service.listen(0, '127.0.0.1')
+  await once(service, 'listening')
+  t.after(() => service.close())
+  return {
+    NEON_AUTH_BASE_URL: 'http://127.0.0.1:' + service.address().port,
+    NEON_AUTH_COOKIE_SECRET: 'test-secret-that-is-long-enough-to-use',
+    APP_ORIGIN: 'http://127.0.0.1',
+    CREATOR_EMAIL: 'Creator@example.org',
+  }
+}
+const account = (email) => ({ headers: { cookie: '__Secure-neon-auth.session_token=' + email } })
+const creator = account('creator@example.org')
 
 test(
   'private multiplayer, reconnect, hidden calls, full game and review',
@@ -102,11 +124,11 @@ test(
   { timeout: 20000 },
   async (t) => {
     const server = spawn(process.execPath, ['server.js'], {
-      env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+      env: { ...process.env, PORT: '0', HOST: '127.0.0.1', ...(await signIn(t)) },
     })
     t.after(() => server.kill())
     const [start] = await once(server.stdout, 'data')
-    const ws = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1))
+    const ws = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1), creator)
     t.after(() => ws.terminate())
     await once(ws, 'open')
     let version
@@ -138,13 +160,13 @@ test(
   { timeout: 15000 },
   async (t) => {
     const server = spawn(process.execPath, ['server.js'], {
-      env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+      env: { ...process.env, PORT: '0', HOST: '127.0.0.1', ...(await signIn(t)) },
     })
     t.after(() => server.kill())
     const [start] = await once(server.stdout, 'data')
     const url = 'ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1)
-    async function connect() {
-      const ws = new WebSocket(url)
+    async function connect(options) {
+      const ws = new WebSocket(url, options)
       t.after(() => ws.terminate())
       await once(ws, 'open')
       ws.on('message', (raw) => {
@@ -152,7 +174,7 @@ test(
       })
       return ws
     }
-    const host = await connect(),
+    const host = await connect(creator),
       guest = await connect()
     async function action(ws, type, value, fields = {}) {
       const response = once(ws, 'message')
@@ -257,13 +279,13 @@ test('tied bids reveal together and play waits for the chosen leader', { timeout
 
 test('the server withholds earlier tricks and other hands while live analysis is off', { timeout: 40000 }, async (t) => {
   const server = spawn(process.execPath, ['server.js'], {
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', ...(await signIn(t)) },
   })
   t.after(() => server.kill())
   const [start] = await once(server.stdout, 'data')
   const url = 'ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1)
-  async function connect(fields) {
-    const ws = new WebSocket(url)
+  async function connect(fields, options) {
+    const ws = new WebSocket(url, options)
     t.after(() => ws.terminate())
     ws.on('message', (raw) => {
       const message = JSON.parse(raw)
@@ -278,7 +300,7 @@ test('the server withholds earlier tricks and other hands while live analysis is
   async function until(ws, predicate) {
     while (!predicate(ws.state)) await once(ws, 'message')
   }
-  const host = await connect({ type: 'create', name: 'Host' })
+  const host = await connect({ type: 'create', name: 'Host' }, creator)
   // The guest had live analysis off before the game started.
   const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest', coach: false })
   await until(host, (s) => s.players.length === 2)
@@ -315,6 +337,8 @@ test('the server withholds earlier tricks and other hands while live analysis is
   act(host, 'coach', false)
   await until(host, (s) => !s.live)
   assert.equal(host.state.version, version)
+  // Everyone at the table can see who has it on.
+  await until(guest, (s) => !s.players[0].live)
   assert.equal(host.state.view.known, undefined)
   assert.equal(host.state.view.hidden, 2)
   assert.equal(host.state.view.played.length, 2)
@@ -322,4 +346,47 @@ test('the server withholds earlier tricks and other hands while live analysis is
   await until(host, (s) => s.live)
   assert.equal(host.state.view.known.length, 2)
   assert.equal(host.state.view.played.length, 6)
+  await until(guest, (s) => s.players[0].live)
+  assert.equal(guest.state.players[1].live, false)
+})
+
+test('only the creator can offer All Hands, and it leaves the lobby with them', { timeout: 15000 }, async (t) => {
+  const server = spawn(process.execPath, ['server.js'], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', ...(await signIn(t)) },
+  })
+  t.after(() => server.kill())
+  const [start] = await once(server.stdout, 'data')
+  const url = 'ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1)
+  async function connect(fields, options) {
+    const ws = new WebSocket(url, options)
+    t.after(() => ws.terminate())
+    ws.on('message', (raw) => {
+      const message = JSON.parse(raw)
+      if (message.error) ws.problem = message.error
+      else ws.state = message
+    })
+    await once(ws, 'open')
+    ws.send(JSON.stringify(fields))
+    await once(ws, 'message')
+    return ws
+  }
+  for (const options of [undefined, account('friend@example.org'), account('unverified-creator@example.org')]) {
+    const host = await connect({ type: 'create', name: 'Host' }, options)
+    assert.equal(host.state.allowAllHands, false)
+    host.send(JSON.stringify({ type: 'allHands', value: 0, version: host.state.version }))
+    await once(host, 'message')
+    assert.match(host.problem, /unavailable/)
+    assert.equal(host.state.players[0].allHands, false)
+  }
+  const host = await connect({ type: 'create', name: 'Host' }, creator)
+  const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest' })
+  while (host.state.players.length < 2) await once(host, 'message')
+  assert.equal(host.state.allowAllHands, true)
+  assert.equal(guest.state.allowAllHands, false)
+  host.send(JSON.stringify({ type: 'allHands', value: 1, version: host.state.version }))
+  while (!guest.state.players[1].allHands) await once(guest, 'message')
+  host.close()
+  while (!guest.state.host) await once(guest, 'message')
+  assert.equal(guest.state.allowAllHands, false)
+  assert.equal(guest.state.players[1].allHands, false)
 })

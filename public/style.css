@@ -3229,3 +3229,34 @@ li.you {
   background: #ff8d7e;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+
+/* Shows which other players have live analysis on. It sits on the bubble's corner and takes no room. */
+.analyzing {
+  position: absolute;
+  pointer-events: auto;
+  z-index: 1;
+  top: -5px;
+  left: -4px;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #0d1c1a;
+  border-radius: 50%;
+  background: #41b78c;
+  color: #081c16;
+}
+.analyzing .icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+@media (max-width: 350px) {
+  .narrow-seats .analyzing {
+    top: -8px;
+    left: -6px;
+    width: 15px;
+    height: 15px;
+    border-width: 1px;
+  }
+}

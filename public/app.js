@@ -200,6 +200,7 @@ function connect() {
       modal.close()
     }
     if (next.view && $('#access')) modal.close()
+    const chosen = next.code === data?.code && next.version === data.version ? preview : undefined
     if (review < 0) queueMotion(data?.view, next.view, root)
     data = next
     if (data.view?.phase !== 'over') setCoach(data.live)
@@ -219,11 +220,14 @@ function connect() {
       leavingHome = false
       document.body.classList.remove('at-home')
       render()
+      // Another player's icon or analysis switch should not clear a card chosen on a phone.
+      if (smallScreen.matches && chosen !== undefined && isTurn()) selectCard(chosen)
     }
     // A newer update can arrive before the transition draws. It uses the latest data.
     if (leavingHome) return
     leavingHome = Boolean($('.home') && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    if (leavingHome) document.startViewTransition(show)
+    // Resizing the window cancels the animation, but the table is still drawn.
+    if (leavingHome) document.startViewTransition(show).ready.catch(() => {})
     else show()
   }
   socket.onclose = ({ code }) => {
@@ -276,6 +280,8 @@ function seat(i, pos, phone) {
   const { phase, turn, trick, won, calls, called, size, scores } = tableView
   const count = size - tricksDone(tableView) - Number(trick.some((t) => t.seat === i))
   const active = turn === i
+  const analyzing =
+    review < 0 && p.live && view.active[i] !== data.seat && data.players.filter((other) => !other.level).length > 1
   const status =
     !p.online && !p.level
       ? 'Offline'
@@ -286,7 +292,7 @@ function seat(i, pos, phone) {
         : won[i] + ' / ' + calls[i] + '<span class="unit"> tricks</span>'
   return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--phone-x:${phone.x}%;--row:${phone.row}">
     ${fan(count)}
-    <div class="badge">${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div><span class="points"><b>${scores[i]}</b><small>pts</small></span></div>
+    <div class="badge">${analyzing ? `<span class="analyzing" role="img" aria-label="Live analysis on" title="Live analysis on">${icon('activity')}</span>` : ''}${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div><span class="points"><b>${scores[i]}</b><small>pts</small></span></div>
   </div>`
 }
 
@@ -474,6 +480,17 @@ function board() {
       .join('')}</tbody></table></section>`
 }
 
+function selectCard(value) {
+  preview = value
+  for (const card of root.querySelectorAll('.held:enabled'))
+    card.setAttribute('aria-pressed', String(preview === Number(card.dataset.id)))
+  const confirm = $('.tap-play button')
+  confirm.disabled = false
+  confirm.textContent = 'Play ' + label(preview)
+  $('.tap-play span').textContent = 'Tap card again or board to play'
+  refreshCoach()
+}
+
 function refreshCoach() {
   if (!$('#coach')) return
   const tapHint = smallScreen.matches && preview !== undefined && isTurn() && $('.tap-play span')
@@ -582,9 +599,9 @@ function render() {
 function accessPanel() {
   const toggle = (action, label, p, i, on, disabled) =>
     `<span><button role="switch" aria-label="${label} for ${escape(p.name)}" aria-checked="${on}" data-do="${action}" data-id="${i}" ${disabled ? 'disabled' : ''}><i></i></button></span>`
-  return `<div id="access"><div class="access-head" aria-hidden="true"><span>Live analysis</span><span>All Hands</span></div>
-    ${data.players.map((p, i) => (p.level ? '' : `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>${toggle('analysis', 'Live analysis', p, i, p.analysis !== false)}${toggle('allHands', 'All Hands', p, i, Boolean(p.allHands), p.analysis === false)}</div>`)).join('')}
-    <p>All Hands lets a player see every card during play.</p></div>`
+  return `<div id="access"><div class="access-head" aria-hidden="true"><span>Live analysis</span>${data.allowAllHands ? '<span>All Hands</span>' : ''}</div>
+    ${data.players.map((p, i) => (p.level ? '' : `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>${toggle('analysis', 'Live analysis', p, i, p.analysis !== false)}${data.allowAllHands ? toggle('allHands', 'All Hands', p, i, Boolean(p.allHands), p.analysis === false) : ''}</div>`)).join('')}
+    ${data.allowAllHands ? '<p>All Hands lets a player see every card during play.</p>' : ''}</div>`
 }
 function lobby() {
   if (modal.open && $('#access')) {
@@ -919,16 +936,7 @@ document.addEventListener('click', async (event) => {
     case 'play':
       if (smallScreen.matches) {
         if (value === preview) return $('.tap-play button')?.click()
-        preview = value
-        for (const card of root.querySelectorAll('.held:enabled'))
-          card.setAttribute('aria-pressed', String(preview === Number(card.dataset.id)))
-        const confirm = $('.tap-play button')
-        confirm.disabled = preview === undefined
-        confirm.textContent = confirm.disabled ? 'Play card' : 'Play ' + label(preview)
-        $('.tap-play span').textContent = confirm.disabled
-          ? 'Tap a card to select'
-          : 'Tap card again or board to play'
-        return refreshCoach()
+        return selectCard(value)
       }
       preview = undefined
       return send('play', value)
