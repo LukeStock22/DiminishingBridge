@@ -16,30 +16,6 @@ export class AccountAnalysis {
     )`)
   }
 
-  async summary(userId) {
-    const games = await this.store.pool.query(`SELECT p.game_id, p.seat, a.result
-      FROM bridge_game_players p LEFT JOIN bridge_game_analysis a
-        ON a.game_id = p.game_id AND a.player_id = p.player_id AND a.version = 1
-      WHERE p.player_id = $1`, [userId])
-    const totals = { call: 0, play: 0, callGames: 0, playGames: 0 }
-    let complete = 0
-    for (const row of games.rows) {
-      if (!row.result) {
-        this.schedule(row.game_id, userId, row.seat)
-        continue
-      }
-      complete++
-      for (const key of ['call', 'play']) {
-        if (!row.result[key]?.count) continue
-        totals[key] += Math.max(0, 100 - row.result[key].loss * 100)
-        totals[key + 'Games']++
-      }
-    }
-    return { games: games.rowCount, analyzed: complete,
-      bidding: totals.callGames ? totals.call / totals.callGames : null,
-      cardPlay: totals.playGames ? totals.play / totals.playGames : null }
-  }
-
   schedule(gameId, userId, seat) {
     const key = `${gameId}:${userId}`
     if (this.pending.has(key)) return

@@ -57,8 +57,8 @@ const server = createServer(async (req, res) => {
       if (req.method !== 'GET') return res.writeHead(405).end()
       const user = identity && await identity.user(req)
       if (!user) return res.writeHead(401).end()
-      if (!accountAnalysis) return res.writeHead(503).end()
-      const summary = await accountAnalysis.summary(user.id)
+      if (!recordBook) return res.writeHead(503).end()
+      const summary = await recordBook.account(user.id)
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify(summary))
     }
@@ -381,11 +381,7 @@ async function update(room, cosmetic = false) {
   if (!game && !room.host?.creator) for (const p of players) p.allHands = false
   markAssisted(room)
   await save(room)
-  if (accountAnalysis && game?.phase === 'over' && room.gameId) {
-    for (const [seat, userId] of (room.gameOwners ?? []).entries()) {
-      if (userId) accountAnalysis.schedule(room.gameId, userId, seat)
-    }
-  }
+  if (game?.phase === 'over' && room.gameId) recordBook?.finished(room)
   for (const p of players) sendTable(room, p)
   if (cosmetic) return
   clearTimeout(room.timer)

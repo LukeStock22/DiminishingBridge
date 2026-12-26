@@ -54,7 +54,7 @@ export async function openRecords(dialog, escape) {
       records = await response.json()
       if (!root.isConnected) return
       cpus = next
-      if (!records.points[size]) size = busiestSize(records.points)
+      size ??= busiestSize(records.points)
       draw()
     } catch {
       if (!root.isConnected) return

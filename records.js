@@ -89,6 +89,30 @@ export class RecordBook {
     }
   }
 
+  // Only clean games are ever shown, so only they are worth analyzing.
+  finished(room) {
+    for (const [seat, playerId] of (room.gameOwners ?? []).entries()) {
+      if (playerId && gameRecord(room, seat).clean) this.analysis.schedule(room.gameId, playerId, seat)
+    }
+  }
+
+  // The account page averages every clean game, with or without CPUs.
+  async account(playerId) {
+    await this.sync()
+    const { rows } = await this.pool.query(`SELECT r.game_id, r.seat, r.clean, a.result FROM bridge_game_records r
+      LEFT JOIN bridge_game_analysis a ON a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1
+      WHERE r.player_id = $1`, [playerId])
+    const counted = rows.filter((row) => row.clean)
+    for (const row of counted) if (!row.result) this.analysis.schedule(row.game_id, playerId, row.seat)
+    const average = (phase) => {
+      const scores = counted.map((row) => row.result?.[phase]).filter((group) => group?.count)
+        .map((group) => Math.max(0, 100 - group.loss * 100))
+      return scores.length ? scores.reduce((total, score) => total + score, 0) / scores.length : null
+    }
+    return { games: rows.length, counted: counted.length, analyzed: counted.filter((row) => row.result).length,
+      bidding: average('call'), cardPlay: average('play') }
+  }
+
   async top(viewer, includeCpus) {
     await this.sync()
     const missing = await this.pool.query(`SELECT r.game_id, r.player_id, r.seat FROM bridge_game_records r

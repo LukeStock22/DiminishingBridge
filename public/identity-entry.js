@@ -103,7 +103,9 @@ async function showAccount() {
         <div><b data-stat="bidding">–</b><span>Bidding accuracy</span></div>
         <div><b data-stat="cardPlay">–</b><span>Card play accuracy</span></div>
       </div>
-      <p class="account-note" data-identity-stats role="status"></p>
+      <div class="account-foot"><p class="account-note" data-identity-stats role="status"></p>
+        <button class="plain" data-identity-info aria-expanded="false" aria-controls="account-info" aria-label="Which games count" title="Which games count">${icon('info')}</button></div>
+      <p class="account-info" id="account-info" hidden>Accuracy covers games you played with live analysis off from the first bid to the last card. Games against CPUs count, including Quick start.</p>
       <h3>Saved games</h3>
       <div class="account-games" data-identity-games><p>Loading…</p></div>
     </div>`
@@ -123,6 +125,11 @@ async function showAccount() {
       view.querySelector('[data-identity-error]').textContent = 'Could not sign out. Please try again.'
     }
   }
+  view.querySelector('[data-identity-info]').onclick = ({ currentTarget }) => {
+    const text = view.querySelector('#account-info')
+    text.hidden = !text.hidden
+    currentTarget.setAttribute('aria-expanded', !text.hidden)
+  }
   const note = view.querySelector('[data-identity-stats]')
   async function loadStats(tries) {
     try {
@@ -134,8 +141,8 @@ async function showAccount() {
       view.querySelector('[data-stat=games]').textContent = value.games
       view.querySelector('[data-stat=bidding]').textContent = pct(value.bidding)
       view.querySelector('[data-stat=cardPlay]').textContent = pct(value.cardPlay)
-      const waiting = value.analyzed < value.games
-      note.textContent = waiting ? `${value.analyzed} of ${value.games} games analyzed` : ''
+      const waiting = value.analyzed < value.counted
+      note.textContent = waiting ? `${value.analyzed} of ${value.counted} games analyzed` : ''
       // Analysis runs in the background after a game, so fill the numbers in as it finishes.
       if (waiting && tries > 0) setTimeout(() => { if (open()) void loadStats(tries - 1) }, 5000)
     } catch {
