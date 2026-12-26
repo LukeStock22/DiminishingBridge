@@ -499,8 +499,11 @@ nav .daily-launch {
 .daily-bars i { height: calc(var(--h) * 1%); border-radius: 3px 3px 0 0; background: var(--c); }
 .daily-bars-key { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 12px; }
 .daily-past { margin: 16px 0; padding: 0; list-style: none; }
-.daily-past li { display: grid; grid-template-columns: 1fr 1fr 70px; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
-.daily-past li > span + span { color: var(--muted); text-align: center; }
+.daily-past li { border-bottom: 1px solid var(--line); }
+.daily-past button { display: grid; grid-template-columns: 1fr 1fr 70px 16px; gap: 6px; width: 100%; height: 44px; padding: 0 2px; border: 0; background: none; font-size: 14px; font-weight: 500; text-align: left; }
+.daily-past button:hover { background: #ffffff0a; }
+.daily-past .icon { width: 16px; color: var(--muted); }
+.daily-past span + span { color: var(--muted); text-align: center; }
 .daily-past b { text-align: right; }
 @media (prefers-reduced-motion: no-preference) {
   .daily-bars i { transform-origin: bottom; animation: daily-bar 0.45s calc(var(--i) * 25ms) ease-out backwards; }
@@ -529,3 +532,8 @@ nav .daily-launch {
 .daily-detail .daily-picks-head span:last-child { text-align: right; }
 .daily-detail .yours > :is(span:first-child, b) { color: var(--gold); font-weight: 700; }
 .daily-detail .daily-late { margin: 8px 0 0; color: var(--muted); }
+.daily-board { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: 10px 0 4px; text-align: center; }
+.daily-board button { width: 44px; min-width: 0; height: 44px; margin: 0; padding: 0; }
+.daily-board button:disabled { opacity: 0.25; }
+.daily-board small { display: block; color: var(--muted); }
+[data-panel='leaderboard'][aria-busy] .daily-ranks { opacity: 0.45; }

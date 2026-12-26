@@ -1,3 +1,5 @@
+import { icon } from './icons.js'
+
 const dayBefore = (day) => new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
 
 // Finished days in a row. Today only has to be played before it ends, so an unplayed today keeps the streak.
@@ -32,5 +34,5 @@ export function historyPanel({ streak, played, average, best, days }, today, col
       return `<i style="--i:${i};--h:${row ? Math.max(4, row.score) : 0};--c:${row ? color(row.score) : 'transparent'}" title="${name(value)} · ${row ? row.score.toFixed(1) + '%' : 'Not played'}"></i>`
     }).join('')}</div>
     <div class="daily-bars-key"><span>${name(fortnight[0])}</span><span>Today</span></div>
-    <ol class="daily-past">${days.slice(0, 10).map((row) => `<li><span>${name(row.day)}</span><span>${row.rank} of ${row.players}</span><b style="color:${color(row.score)}">${row.score.toFixed(1)}%</b></li>`).join('')}</ol>`
+    <ol class="daily-past">${days.slice(0, 10).map((row) => `<li><button data-board="${row.day}" title="See this day’s leaderboard"><span>${name(row.day)}</span><span>${row.rank} of ${row.players}</span><b style="color:${color(row.score)}">${row.score.toFixed(1)}%</b>${icon('right')}</button></li>`).join('')}</ol>`
 }

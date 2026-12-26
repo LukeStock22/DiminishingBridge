@@ -114,6 +114,16 @@ test('daily attempts enforce one run per identity and server-timed bids', async 
   assert.deepEqual([later.rank, later.players], [2, 4])
   assert.deepEqual(later.rows.map((row) => row.rank), [1, 2, 2, 4])
   assert.ok(later.rows.every((row) => !('player_id' in row)))
+  // Stepping between days skips one that was opened but never finished.
+  assert.deepEqual([later.previous, later.next], [null, null])
+  const add = (when, result) => db.query(`INSERT INTO bridge_daily_attempts (player_id, day, display_name, state, result, score, completed_at)
+    VALUES ('ahead', $1, 'ahead', '{}', $2, 5, now())`, [when, result])
+  await add('2020-01-01', '{}')
+  await add('2020-01-02', null)
+  await add('2020-01-03', '{}')
+  const between = await store.dailyLeaderboard('2020-01-01')
+  assert.deepEqual([between.previous, between.next, between.players], [null, '2020-01-03', 1])
+  await db.query("DELETE FROM bridge_daily_attempts WHERE day < '2021'")
   assert.equal((await store.dailyAttempt(player, day, 'Player')).result.total, score.total)
 
   const legacyDay = '2026-12-24'

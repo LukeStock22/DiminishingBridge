@@ -49,6 +49,14 @@ test('earlier days can be practiced without touching ranks, and today stays secr
   await get('/api/daily/past?day=2026-12-25', 400)
   await get('/api/daily/past?day=2026', 400)
   await get('/api/daily/past?day=2020-01-01', 404)
+  // Anyone signed in can see an earlier day's final leaderboard, without emails or account ids.
+  const final = await get('/api/daily/history?day=' + past)
+  assert.equal(final.players, 3)
+  assert.equal(final.rows.filter((row) => row.you).length, 1)
+  assert.deepEqual(Object.keys(final.rows[0]).sort(), ['display_name', 'rank', 'score', 'you'])
+  assert.equal(JSON.stringify(final).includes('@'), false)
+  await get('/api/daily/history?day=2099-01-01', 400)
+  await get('/api/daily/history?day=yesterday', 400)
   assert.equal(await rows(), before)
   // Before finishing today, a player sees their history but not how others bid.
   user = { id: 'bob', email: 'bob@example.org' }
