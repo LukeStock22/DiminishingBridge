@@ -102,6 +102,14 @@
   .daily-intro p { margin: 8px auto; }
 
   .layout aside :is(.paneltitle, .recap-title) h2 { font-size: 17px; white-space: nowrap; }
+  .layout aside .board :is(td, th) { height: 38px; padding: 3px 2px; font-size: 13px; }
+  .layout aside .board th { height: 26px; font-size: 9px; letter-spacing: 0; }
+  .layout aside .board :is(td, th):first-child { padding-left: 6px; }
+  .layout aside .board :is(td, th):last-child { padding-right: 7px; }
+  .layout aside .board .identity { gap: 6px; }
+  .layout aside .board .identity .avatar { width: 24px; padding: 2px; }
+  .layout aside .board .identity strong { font-size: 13px; }
+  .layout aside .board .identity small { display: none; }
   .layout aside .metrics > div > span { white-space: nowrap; }
   .layout aside .metrics strong, .layout aside .accuracy strong { font-size: 20px; }
   .layout .reviewtools select { min-width: 104px; font-size: 14px; }
