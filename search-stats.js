@@ -11,8 +11,8 @@ export class SearchStats {
     this.rows = new Map()
   }
 
-  async initialize() {
-    await this.pool?.query(`CREATE TABLE IF NOT EXISTS bridge_hard_searches (
+  async initialize(pool = this.pool) {
+    await pool?.query(`CREATE TABLE IF NOT EXISTS bridge_hard_searches (
       day date NOT NULL, phase text NOT NULL, size integer NOT NULL, players integer NOT NULL, limit_ms integer NOT NULL,
       ${columns.map((name) => name + ' double precision NOT NULL DEFAULT 0').join(', ')},
       PRIMARY KEY (day, phase, size, players, limit_ms)

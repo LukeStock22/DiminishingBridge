@@ -22,6 +22,7 @@ import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
 import { burst } from './celebrate.js'
+import { reconnect, watchPage } from './reconnect.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
 import { cpuChoices, cpuSetup, setupText } from './quick-start.js'
 import { file, label, legal, suit, winner } from './rules.js'
@@ -255,6 +256,7 @@ function connect() {
     }
   }
   socket.onmessage = ({ data: raw }) => {
+    reconnect.use()
     const next = JSON.parse(raw)
     if (next.error) {
       if (next.expired) {
@@ -322,7 +324,9 @@ function connect() {
     if (leavingHome) document.startViewTransition(show).ready.catch(() => {})
     else show()
   }
-  socket.onclose = ({ code }) => {
+  socket.onclose = ({ code, reason }) => {
+    // Nobody has used this table or page for a while. It stays as it is, and resumes on the next touch.
+    if (code === 4001 && reason === 'idle') return reconnect.rest()
     if (code === 4001 || code === 4002) {
       delete sessionStorage['seat-' + getCode()]
       modal.close()
@@ -330,8 +334,7 @@ function connect() {
         '<p class="loading">This seat is no longer connected. <a href="/">Return home</a></p>'
       return
     }
-    toast('Connection lost. Reconnecting…')
-    setTimeout(connect, 1200)
+    if (reconnect.closed()) toast('Connection lost. Reconnecting…')
   }
 }
 
@@ -1271,5 +1274,6 @@ if (params.has('history')) {
   }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return home</a></p>' })
 } else {
   if (!getCode()) home()
+  watchPage(connect)
   connect()
 }
