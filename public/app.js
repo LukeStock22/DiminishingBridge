@@ -1,7 +1,7 @@
 import { openDaily } from './daily-game.js'
 import { sceneMarkup, startScene } from './home-scene.js'
 import { bidReveal } from './bid-reveal.js'
-import { standings } from './standings.js'
+import { movement, standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
 import { openGuide } from './guide.js'
 import { motionLeft, playMotion, queueMotion } from './motion.js'
@@ -262,9 +262,18 @@ function fan(count) {
     return `<img alt="" src="/back.svg" style="--i:${r};--dy:${r * r * 0.85}px">`
   }).join('')}</div>`
 }
-function seat(i, pos, mobile) {
+// On phones a full table sits in rows above the cards: two columns for an even number of
+// opponents, three for an odd number with only the top row using the middle.
+function phoneSpot(j, n) {
+  if (n < 4) return { x: [[50], [27, 73], [17.5, 50, 82.5]][n - 1][j], row: 0 }
+  const rows = Math.floor(n / 2)
+  const side = n % 2 ? 17.5 : 26.5
+  if (n % 2 && j === rows) return { x: 50, row: 0 }
+  return j < rows ? { x: side, row: rows - 1 - j } : { x: 100 - side, row: j - (n - rows) }
+}
+function seat(i, pos, phone) {
   const p = player(i)
-  const { phase, turn, trick, won, calls, called, size } = tableView
+  const { phase, turn, trick, won, calls, called, size, scores } = tableView
   const count = size - tricksDone(tableView) - Number(trick.some((t) => t.seat === i))
   const active = turn === i
   const status =
@@ -274,10 +283,10 @@ function seat(i, pos, mobile) {
         ? called[i]
           ? '<span class="ready">Called ' + icon('check') + '</span>'
           : 'Calling…'
-        : won[i] + ' / ' + calls[i] + ' tricks'
-  return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--mobile-x:${mobile[0]}%;--mobile-y:${mobile[1]}%">
+        : won[i] + ' / ' + calls[i] + '<span class="unit"> tricks</span>'
+  return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--phone-x:${phone.x}%;--row:${phone.row}">
     ${fan(count)}
-    <div class="badge">${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div></div>
+    <div class="badge">${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div><span class="points"><b>${scores[i]}</b><small>pts</small></span></div>
   </div>`
 }
 
@@ -349,15 +358,7 @@ function seats() {
   }
   const n = view.me < 0 ? count : count - 1
   const coords = locations[n]
-  const mobile = {
-    4: [[8, 41], [27, 12], [73, 12], [92, 41]],
-    5: [[8, 42], [18, 20], [50, 8], [82, 20], [92, 42]],
-    6: [[8, 44], [8, 25], [32, 9], [68, 9], [92, 25], [92, 44]],
-    7: [[8, 46], [8, 29], [24, 13], [50, 7], [76, 13], [92, 29], [92, 46]],
-    8: [[8, 47], [8, 32], [12, 17], [36, 7], [64, 7], [88, 17], [92, 32], [92, 47]],
-    9: [[8, 48], [8, 34], [8, 20], [28, 9], [50, 6], [72, 9], [92, 20], [92, 34], [92, 48]],
-  }[n] || coords
-  for (let j = 0; j < n; j++) players.push(seat((view.me + j + 1) % count, coords[j], mobile[j]))
+  for (let j = 0; j < n; j++) players.push(seat((view.me + j + 1) % count, coords[j], phoneSpot(j, n)))
   return players.join('')
 }
 function cardImage(c) {
@@ -452,7 +453,7 @@ function board() {
         const name = seat === data.seat ? 'You' : escape(p.name)
         const tag = i >= 0 && playerTags(view.profiles?.[i], timing[i])[0]
         const identity = `${avatar(p)}<span><strong>${name}</strong><small>${tag ? escape(tag.label) : i < 0 ? 'Not in playoff' : p.level ? escape(p.level) + ' CPU' : !p.online ? 'Offline' : 'Human'}</small></span>`
-        return `<tr class="${seat === data.seat ? 'mine' : ''}"><td>${i < 0 ? `<div class="identity">${identity}</div>` : `<button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${name} profile">${identity}</button>`}</td>
+        return `<tr class="${seat === data.seat ? 'you' : ''}"><td>${i < 0 ? `<div class="identity">${identity}</div>` : `<button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${name} profile">${identity}</button>`}</td>
           <td>${i < 0 ? '–' : calls[i] ?? (called[i] ? icon('lock') : '–')}</td><td>${i < 0 || phase === 'call' ? '–' : won[i]}</td><td>${score}</td></tr>`
       }).join('')}</tbody></table></section>`
   }
@@ -464,7 +465,7 @@ function board() {
       .map((i) => {
         const p = player(i)
         const tag = playerTags(view.profiles?.[i], timing[i])[0]
-        return `<tr class="${i === view.me ? 'mine' : ''}">
+        return `<tr class="${i === view.me ? 'you' : ''}">
       <td><button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${view.active[i] === data.seat ? 'your' : selfName(i)} profile">${avatar(p)}<span><strong>${selfName(i)}</strong>
       ${tag ? `<small class="tendency" title="${tag.detail}">${tag.label}</small>` : `<small>${p.level ? p.level + ' CPU' : !p.online ? 'Offline' : i === view.me ? 'Human' : 'Online'}</small>`}</span></button></td>
       <td>${calls[i] ?? (called[i] ? icon('lock') : '–')}</td>
@@ -546,9 +547,10 @@ function render() {
   const finished = ['round', 'over'].includes(view.phase)
   const away = data.players.findIndex((p) => !p.level && !p.online)
   const practice = data.players.filter((p) => !p.level).length === 1
+  const others = view.active.length - (view.me < 0 ? 0 : 1)
   root.innerHTML = `<div class="layout"><div class="game">
     ${nav ? reviewTools(nav) : tableInfo()}
-    <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''}">
+    <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${Math.floor(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
       <div class="felt"></div>
       ${finished ? results() : seats() + center() + hand()}
       ${!nav && data.bidReveal && view.phase === 'play' ? bidReveal(view, data.players, data.seat, escape, data.bidReveal) : ''}
@@ -621,16 +623,24 @@ function lobby() {
   </section>`
 }
 
+function moveMark({ place, moved }) {
+  if (moved === null) return `<td class="place">${place}</td>`
+  const text = moved ? `${moved > 0 ? 'Up' : 'Down'} ${countText(Math.abs(moved), 'place')}` : 'No change'
+  return `<td class="place">${place}<i class="move ${moved > 0 ? 'up' : moved < 0 ? 'down' : ''}" role="img" aria-label="${text}" title="${text}"></i></td>`
+}
+const placeHead = '<th class="place" aria-label="Place"></th>'
+
 function results() {
   const over = view.phase === 'over'
   const latest = data.results.at(-1)
+  const moves = movement(data.scores, data.results)
   if (over) {
     const final = standings(data.players, data.scores, latest)
     const name = (row) => row.seat === data.seat ? 'You' : escape(row.player.name)
     const winner = final[0]
     return `<div class="results"><h2>${name(winner)} ${winner.seat === data.seat ? 'win' : 'wins'}!</h2>
-      <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
-      <tbody>${final.map((row) => `<tr><td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table>
+      <table><thead><tr>${placeHead}<th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
+      <tbody>${final.map((row) => `<tr class="${row.seat === data.seat ? 'you' : ''}">${moveMark(moves[row.seat])}<td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table>
       <button class="gold" data-do="review">Review game</button>${data.host ? ' <button class="outline" data-do="rematch">Play again</button>' : ''}</div>`
   }
   const rows = latest.active.map((_, i) => i).sort((a, b) => view.scores[b] - view.scores[a])
@@ -640,8 +650,8 @@ function results() {
       (data.host
         ? `<button class="gold" data-do="next">${data.finalists ? 'Start playoff' : 'Next round'} ${icon('right')}</button>`
         : 'Waiting for the host…')}
-    <div class="results-table"><table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
-    <tbody>${rows.map((i) => `<tr><td>${selfName(i)}</td><td>${view.calls[i]}</td><td>${view.won[i]}</td><td>+${latest.earned[i]}</td><td>${view.scores[i]}</td></tr>`).join('')}</tbody></table>
+    <div class="results-table"><table><thead><tr>${placeHead}<th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
+    <tbody>${rows.map((i) => `<tr class="${i === view.me ? 'you' : ''}">${moveMark(moves[view.active[i]])}<td>${selfName(i)}</td><td>${view.calls[i]}</td><td>${view.won[i]}</td><td>+${latest.earned[i]}</td><td>${view.scores[i]}</td></tr>`).join('')}</tbody></table>
     </div></div>`
 }
 
@@ -759,11 +769,12 @@ function showScores() {
   const scores = players.map((_, i) =>
     results.reduce((total, r) => total + (r.earned[r.active.indexOf(i)] ?? 0), 0),
   )
+  const own = (j) => (j === data.seat ? ' class="you"' : '')
   dialog(
     'Scoreboard',
-    `<div class="scroll"><table><thead><tr><th>Round</th>${players.map((p) => '<th>' + escape(p.name) + '</th>').join('')}</tr></thead><tbody>
-    ${results.map((r, i) => `<tr><td>${i < view.rounds ? i + 1 : 'Playoff'}</td>${players.map((_, j) => '<td>' + (r.earned[r.active.indexOf(j)] ?? '–') + '</td>').join('')}</tr>`).join('')}
-    <tr class="highlight"><td>Total</td>${scores.map((s) => '<td>' + s + '</td>').join('')}</tr></tbody></table></div>
+    `<div class="scroll"><table><thead><tr><th>Round</th>${players.map((p, j) => `<th${own(j)}>${j === data.seat ? 'You' : escape(p.name)}</th>`).join('')}</tr></thead><tbody>
+    ${results.map((r, i) => `<tr><td>${i < view.rounds ? i + 1 : 'Playoff'}</td>${players.map((_, j) => `<td${own(j)}>${r.earned[r.active.indexOf(j)] ?? '–'}</td>`).join('')}</tr>`).join('')}
+    <tr class="highlight"><td>Total</td>${scores.map((s, j) => `<td${own(j)}>${s}</td>`).join('')}</tr></tbody></table></div>
     <p>Points from completed rounds. Exact calls earn a 10-point bonus.</p>`,
   )
 }
