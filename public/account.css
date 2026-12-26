@@ -1,0 +1,129 @@
+dialog .paneltitle .plain[aria-label^='Close'] {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -8px -10px -8px 0;
+  padding: 0;
+}
+dialog .paneltitle .plain[aria-label^='Close'] .icon {
+  width: 26px;
+  height: 26px;
+}
+dialog .paneltitle h2:focus {
+  outline: none;
+}
+.account-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+.account-user i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  color: #12201e;
+  background: var(--gold);
+  border-radius: 50%;
+  font: 700 19px/1 var(--serif);
+}
+.account-user span {
+  flex: 1;
+  min-width: 0;
+}
+.account-user strong,
+.account-user small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-user small {
+  color: var(--muted);
+}
+.account-user button {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+}
+.account p:empty {
+  display: none;
+}
+.account-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 18px;
+}
+.account-stats div {
+  padding: 14px 6px;
+  text-align: center;
+  background: #0d1919;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.account-stats b {
+  display: block;
+  color: var(--mint);
+  font-size: 24px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.account-stats [data-stat='games'] {
+  color: var(--text);
+}
+.account-stats span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.account .account-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  text-align: center;
+}
+.account-games {
+  max-height: 44dvh;
+  overflow-y: auto;
+}
+.account-game {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 4px;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+}
+.account-game:last-child {
+  border-bottom: 0;
+}
+.account-game:hover {
+  background: #ffffff0a;
+}
+.account-place {
+  flex: none;
+  width: 44px;
+  color: var(--muted);
+  font-size: 17px;
+  text-align: center;
+}
+.account-place.won {
+  color: var(--gold);
+}
+.account-game span {
+  flex: 1;
+}
+.account-game small {
+  display: block;
+  color: var(--muted);
+}
+.account-game .icon {
+  width: 18px;
+  color: var(--muted);
+}

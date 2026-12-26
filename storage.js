@@ -1,8 +1,11 @@
-import { gzipSync, gunzipSync } from 'node:zlib'
+import { gzipSync, gunzipSync, gunzip } from 'node:zlib'
+import { promisify } from 'node:util'
 import { Pool } from 'pg'
 import { Game } from './game.js'
 import { dailyHands } from './public/daily.js'
 import { beginDailyHand, submitDailyBid, rankedHands } from './daily-authority.js'
+
+const unzip = promisify(gunzip)
 
 // Sockets, workers, timers and pending searches are rebuilt after a restart.
 export function roomSnapshot(room) {
@@ -41,6 +44,7 @@ export function restoreRoom(snapshot) {
 export class GameStore {
   constructor(options, pool) {
     this.pool = pool ?? new Pool(options)
+    this.finals = new Map()
   }
 
   async initialize() {
@@ -172,7 +176,8 @@ export class GameStore {
   async dailyAttempt(player, day, name) {
     const state = { day, bids: [], deadline: 0 }
     await this.pool.query(`INSERT INTO bridge_daily_attempts (player_id, day, display_name, state)
-      VALUES ($1, $2, $3, $4) ON CONFLICT (player_id, day) DO NOTHING`, [player, day, name, state])
+      VALUES ($1, $2, $3, $4) ON CONFLICT (player_id, day) DO UPDATE
+      SET display_name = EXCLUDED.display_name`, [player, day, name, state])
     const result = await this.pool.query('SELECT state, result FROM bridge_daily_attempts WHERE player_id = $1 AND day = $2', [player, day])
     return result.rows[0]
   }
@@ -181,7 +186,30 @@ export class GameStore {
     const result = await this.pool.query(`SELECT a.game_id, a.room_code, a.finished_at, p.seat
       FROM bridge_game_archives a JOIN bridge_game_players p ON p.game_id = a.game_id
       WHERE p.player_id = $1 ORDER BY a.finished_at DESC LIMIT 100`, [player])
-    return result.rows
+    const finals = await this.finalScores(result.rows.map((row) => row.game_id))
+    return result.rows.map((row) => {
+      const scores = finals.get(row.game_id)
+      const points = scores?.[row.seat]
+      if (!Number.isFinite(points)) return row
+      return { ...row, points, players: scores.length, place: 1 + scores.filter((score) => score > points).length }
+    })
+  }
+
+  // Finished games never change, so each snapshot is opened once per server.
+  async finalScores(ids) {
+    const found = new Map(ids.filter((id) => this.finals.has(id)).map((id) => [id, this.finals.get(id)]))
+    const missing = ids.filter((id) => !found.has(id))
+    for (let i = 0; i < missing.length; i += 10) {
+      const result = await this.pool.query('SELECT game_id, snapshot FROM bridge_game_archives WHERE game_id = ANY($1::uuid[])',
+        [missing.slice(i, i + 10)])
+      for (const row of result.rows) {
+        const scores = JSON.parse(await unzip(row.snapshot)).game?.scores ?? null
+        found.set(row.game_id, scores)
+        this.finals.set(row.game_id, scores)
+        if (this.finals.size > 5000) this.finals.delete(this.finals.keys().next().value)
+      }
+    }
+    return found
   }
 
   async loadArchive(gameId, player) {
@@ -228,10 +256,19 @@ export class GameStore {
     return updated.rowCount > 0
   }
 
-  async dailyLeaderboard(day) {
-    const result = await this.pool.query(`SELECT display_name, score, completed_at FROM bridge_daily_attempts
-      WHERE day = $1 AND result IS NOT NULL ORDER BY score DESC, completed_at ASC LIMIT 100`, [day])
-    return result.rows
+  // The top 100, plus the viewer's own row when they rank lower. Equal scores share a rank.
+  async dailyLeaderboard(day, player) {
+    const result = await this.pool.query(`SELECT * FROM (
+        SELECT display_name, score, player_id = $2 AS you, count(*) OVER ()::int AS players,
+          rank() OVER (ORDER BY score DESC)::int AS rank,
+          row_number() OVER (ORDER BY score DESC, completed_at ASC)::int AS position
+        FROM bridge_daily_attempts WHERE day = $1 AND result IS NOT NULL
+      ) ranked WHERE position <= 100 OR you ORDER BY position`, [day, player ?? null])
+    return {
+      players: result.rows[0]?.players ?? 0,
+      rank: result.rows.find((row) => row.you)?.rank ?? null,
+      rows: result.rows.map(({ display_name, score, rank, you }) => ({ display_name, score, rank, you: you === true })),
+    }
   }
 
   async close() {

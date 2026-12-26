@@ -5,6 +5,10 @@ const client = createAuthClient(location.origin + '/api/auth')
 const dialog = document.querySelector('#modal')
 let user
 
+// Focus starts on the heading, so opening on a phone doesn't ring the close button.
+const title = (text) => `<div class="paneltitle"><h2 tabindex="-1" autofocus>${text}</h2><button class="plain" data-identity-close aria-label="Close">${icon('x')}</button></div>`
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
+
 async function refresh() {
   const response = await fetch('/api/session', { cache: 'no-store' })
   if (!response.ok) throw Error('Sign-in is temporarily unavailable.')
@@ -19,8 +23,8 @@ async function refresh() {
 }
 
 function showSignIn() {
-  dialog.innerHTML = `<div class="paneltitle"><h2>Sign in</h2><button class="plain" data-identity-close aria-label="Close">×</button></div>
-    <p>Enter your email and we’ll send you a one-time code. Use the same email on another device to access your games.</p>
+  dialog.innerHTML = `${title('Sign in')}
+    <p>We’ll email you a one-time code.</p>
     <form id="identity-email"><label>Email<input type="email" name="email" autocomplete="email" required></label>
       <p role="alert"></p><button class="gold full">Send code</button></form>`
   if (!dialog.open) dialog.showModal()
@@ -42,7 +46,7 @@ function showSignIn() {
 }
 
 function showCode(email) {
-  dialog.innerHTML = `<div class="paneltitle"><h2>Check your email</h2><button class="plain" data-identity-close aria-label="Close">×</button></div>
+  dialog.innerHTML = `${title('Check your email')}
     <p>Enter the one-time code sent to your email.</p>
     <form id="identity-code"><label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
       <p role="alert"></p><button class="gold full">Sign in</button></form>
@@ -66,41 +70,85 @@ function showCode(email) {
   }
 }
 
+function element(tag, className, text) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+function savedGame(row) {
+  const link = element('a', 'account-game')
+  link.href = '/?history=' + encodeURIComponent(row.game_id)
+  const known = Number.isInteger(row.place)
+  link.append(element('b', 'account-place' + (row.place === 1 ? ' won' : ''), known ? ordinal(row.place) : '–'))
+  const detail = element('span')
+  detail.append(
+    element('strong', '', known ? `${row.points} points` : 'Table ' + row.room_code),
+    element('small', '', (known ? `${row.players} players · ` : '') + new Date(row.finished_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })),
+  )
+  link.append(detail)
+  link.insertAdjacentHTML('beforeend', icon('right'))
+  return link
+}
+
 async function showAccount() {
-  dialog.innerHTML = `<div class="paneltitle"><h2>Account</h2><button class="plain" data-identity-close aria-label="Close">×</button></div>
-    <p>Your sign-in works across devices.</p><h3>Overall accuracy</h3><p data-identity-stats>Loading statistics…</p><h3>Saved games</h3><div data-identity-games>Loading games…</div><p data-identity-error role="alert"></p><button class="outline full" data-identity-signout>Sign out</button>`
+  dialog.innerHTML = `${title('Account')}
+    <div class="account">
+      <div class="account-user"><i aria-hidden="true"></i><span></span><button class="outline" data-identity-signout>Sign out</button></div>
+      <p data-identity-error role="alert"></p>
+      <div class="account-stats">
+        <div><b data-stat="games">–</b><span>Games</span></div>
+        <div><b data-stat="bidding">–</b><span>Bidding accuracy</span></div>
+        <div><b data-stat="cardPlay">–</b><span>Card play accuracy</span></div>
+      </div>
+      <p class="account-note" data-identity-stats role="status"></p>
+      <h3>Saved games</h3>
+      <div class="account-games" data-identity-games><p>Loading…</p></div>
+    </div>`
+  const view = dialog.querySelector('.account')
+  const open = () => dialog.open && view.isConnected
+  const email = user.email || user.name || ''
+  view.querySelector('.account-user span').append(element('strong', '', email.split('@')[0]), element('small', '', email))
+  view.querySelector('.account-user i').textContent = email.slice(0, 1).toUpperCase()
   if (!dialog.open) dialog.showModal()
   dialog.querySelector('[data-identity-close]').onclick = () => dialog.close()
-  dialog.querySelector('[data-identity-signout]').onclick = async () => {
+  view.querySelector('[data-identity-signout]').onclick = async () => {
     try {
       const { error } = await client.signOut()
       if (error) throw error
       location.assign('/')
     } catch {
-      dialog.querySelector('[data-identity-error]').textContent = 'Could not sign out. Please try again.'
+      view.querySelector('[data-identity-error]').textContent = 'Could not sign out. Please try again.'
     }
   }
-  const games = dialog.querySelector('[data-identity-games]')
-  const stats = dialog.querySelector('[data-identity-stats]')
-  fetch('/api/account/analytics', { cache: 'no-store' }).then(async (response) => {
-    if (!response.ok) throw Error()
-    const value = await response.json()
-    const pct = (number) => number === null ? '—' : number.toFixed(1) + '%'
-    stats.textContent = `Bidding ${pct(value.bidding)} · Card play ${pct(value.cardPlay)}. ${value.analyzed} of ${value.games} games analyzed. Reopen this screen to refresh.`
-  }).catch(() => { stats.textContent = 'Statistics are temporarily unavailable.' })
+  const note = view.querySelector('[data-identity-stats]')
+  async function loadStats(tries) {
+    try {
+      const response = await fetch('/api/account/analytics', { cache: 'no-store' })
+      if (!response.ok) throw Error()
+      const value = await response.json()
+      if (!open()) return
+      const pct = (number) => number === null ? '–' : number.toFixed(1) + '%'
+      view.querySelector('[data-stat=games]').textContent = value.games
+      view.querySelector('[data-stat=bidding]').textContent = pct(value.bidding)
+      view.querySelector('[data-stat=cardPlay]').textContent = pct(value.cardPlay)
+      const waiting = value.analyzed < value.games
+      note.textContent = waiting ? `${value.analyzed} of ${value.games} games analyzed` : ''
+      // Analysis runs in the background after a game, so fill the numbers in as it finishes.
+      if (waiting && tries > 0) setTimeout(() => { if (open()) void loadStats(tries - 1) }, 5000)
+    } catch {
+      if (open()) note.textContent = 'Statistics are temporarily unavailable.'
+    }
+  }
+  void loadStats(24)
+  const games = view.querySelector('[data-identity-games]')
   try {
     const response = await fetch('/api/games', { cache: 'no-store' })
     if (!response.ok) throw Error()
     const rows = await response.json()
-    games.textContent = rows.length ? '' : 'No completed games yet.'
-    for (const row of rows) {
-      const link = document.createElement('a')
-      link.className = 'outline full'
-      link.href = '/?history=' + encodeURIComponent(row.game_id)
-      link.textContent = new Date(row.finished_at).toLocaleDateString() + ' · Table ' + row.room_code
-      games.append(link)
-    }
-  } catch { games.textContent = 'Saved games are temporarily unavailable.' }
+    games.replaceChildren(...(rows.length ? rows.map(savedGame) : [element('p', '', 'No completed games yet.')]))
+  } catch { games.replaceChildren(element('p', '', 'Saved games are temporarily unavailable.')) }
 }
 
 export async function initializeIdentity() {

@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads'
-import { createHash } from 'node:crypto'
 import { beginDailyHand, submitDailyBid, scoreAnalysis } from './daily-authority.js'
 import { handCount } from './public/daily.js'
+import { publicName } from './auth.js'
 
 // Everyone plays identical deals. Share one simulation without blocking live tables.
 function analyze(hands) {
@@ -71,9 +71,7 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
       const user = await identity.user(req)
       if (!user?.id) return reply(401, { error: 'Sign in to play the ranked Daily Bid.' })
       if (post && input.day !== day) throw new Conflict()
-      const candidate = user.name?.trim()
-      const name = candidate && !candidate.includes('@') ? candidate.slice(0, 18)
-        : 'Player ' + createHash('sha256').update(user.id).digest('hex').slice(0, 6).toUpperCase()
+      const name = publicName(user)
       const hands = await store.dailyDeals(day)
       let { state, result } = await store.dailyAttempt(user.id, day, name)
       if (post || (state.deadline && state.deadline <= received)) {
@@ -105,13 +103,14 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
         if (!(await store.finishDaily(user.id, day, result)))
           result = (await store.dailyAttempt(user.id, day, name)).result
       }
-      const leaderboard = !post || result ? await store.dailyLeaderboard(day) : undefined
+      const leaderboard = !post || result ? await store.dailyLeaderboard(day, user.id) : undefined
       const now = clock()
       if (state.deadline && state.deadline <= now) throw new Conflict()
       const complete = state.bids.length === handCount
       return reply(200, {
         state: { day, bids: state.bids, deadline: state.deadline },
-        result: complete ? result : null, now, leaderboard, handCount,
+        result: complete ? result : null, now, name, handCount,
+        leaderboard: leaderboard?.rows, players: leaderboard?.players, rank: leaderboard?.rank,
         currentHand: !complete && state.deadline > now ? visibleHand(hands[state.bids.length]) : null,
         reviewHands: complete ? hands.map(visibleHand) : undefined,
       })

@@ -1,5 +1,13 @@
 import { createAuthServer, extractNeonAuthCookies, handleAuthProxyRequest } from '@neon/auth/server'
 
+// Public name for leaderboards. Only the part of an email before the @ ever leaves the server.
+export function publicName(user) {
+  const name = user.name?.trim()
+  if (name && !name.includes('@')) return name.slice(0, 32)
+  const email = (user.email || name || '').trim()
+  return email.split('@')[0].slice(0, 32) || 'Player'
+}
+
 export function createIdentityService({ baseUrl, secret, origin }) {
   if (!baseUrl || !secret || secret.length < 32 || !origin) throw Error('Incomplete identity configuration.')
   const trustedOrigin = new URL(origin).origin
@@ -24,7 +32,7 @@ export function createIdentityService({ baseUrl, secret, origin }) {
       if (!extractNeonAuthCookies(request.headers.cookie || '')) return null
       const { data, error } = await serverFor(request).getSession()
       if (error) throw Error('Sign-in is temporarily unavailable.')
-      return data?.user?.id ? { id: data.user.id, name: data.user.name } : null
+      return data?.user?.id ? { id: data.user.id, name: data.user.name, email: data.user.email } : null
     },
     async proxy(request, path) {
       return handleAuthProxyRequest({ request, path, baseUrl, cookieSecret: secret, sameSite: 'lax' })
