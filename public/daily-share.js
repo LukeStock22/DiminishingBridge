@@ -6,7 +6,7 @@ export function dailyShareText(day, rows, earnedPoints, maxPoints, url, { rank, 
   const squares = rows.map(({ chance, score }) =>
     chance === null ? '⬛' : score === 100 ? '🟪' : score >= 95 ? '🟩' : score >= 90 ? '🟨' : '🟥',
   ).join('')
-  const place = [rank && players ? `Rank: ${ordinal(rank)}/${players}` : '', streak > 1 ? `${streak}-day streak` : ''].filter(Boolean).join(' · ')
+  const place = [rank && players ? `Rank: ${ordinal(rank)} / ${players}` : '', streak > 1 ? `${streak}-day streak` : ''].filter(Boolean).join(' · ')
   return `Daily Bid · ${day} UTC\nExact call score: ${score.toFixed(1)}%\nExpected points lost: ${lost.toFixed(1)}%\n${place ? place + '\n' : ''}${squares}\n${url}`
 }
 

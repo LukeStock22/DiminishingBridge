@@ -15,8 +15,8 @@ test('daily sharing summarizes scores without exposing bids or cards', () => {
 test('daily sharing adds the rank and a streak of two or more days', () => {
   const rows = [{ chance: 0.9, score: 100 }]
   const text = (extra) => dailyShareText('2026-12-24', rows, 1, 1, 'u', extra).split('\n')
-  assert.equal(text({ rank: 3, players: 12, streak: 5 })[3], 'Rank: 3rd/12 · 5-day streak')
-  assert.equal(text({ rank: 11, players: 12, streak: 1 })[3], 'Rank: 11th/12')
+  assert.equal(text({ rank: 3, players: 12, streak: 5 })[3], 'Rank: 3rd / 12 · 5-day streak')
+  assert.equal(text({ rank: 11, players: 12, streak: 1 })[3], 'Rank: 11th / 12')
   assert.equal(text({})[3], '🟪')
 })
 
