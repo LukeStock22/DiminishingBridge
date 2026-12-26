@@ -448,7 +448,7 @@ sockets.on('connection', (ws, request) => {
           member = add(next, name, ws, undefined, user)
           member.coach = coach !== false
           if (type === 'practice') {
-            member.allHands = true
+            member.allHands = isCreator(user)
             for (const level of ['Medium', 'Hard', 'Easy']) add(next, null, null, level)
             startGame(next)
           }

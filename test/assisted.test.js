@@ -52,11 +52,11 @@ test('a round already in progress before this record existed stays unknown', () 
   assert.deepEqual(restored.assisted, [false, false])
 })
 
-test('an open table saved by an earlier version keeps All Hands only where analysis was on', () => {
+test('an open table saved by an earlier version comes back without All Hands', () => {
   const player = (analysis, level) => ({ name: 'P', analysis, level, token: 't' })
   const room = restoreRoom({ format: 1, code: 'ABC234', open: true, host: 0, version: 1, updated: 1,
     players: [player(true), player(false), player(true, 'Medium')], game: null })
-  assert.deepEqual(room.players.map((p) => p.allHands), [true, false, false])
+  assert.deepEqual(room.players.map((p) => p.allHands), [false, false, false])
 })
 
 test('hiding earlier tricks keeps the latest one and counts the rest', () => {

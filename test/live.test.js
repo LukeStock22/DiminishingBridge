@@ -377,7 +377,12 @@ test('only the creator can offer All Hands, and it leaves the lobby with them', 
     await once(host, 'message')
     assert.match(host.problem, /unavailable/)
     assert.equal(host.state.players[0].allHands, false)
+    const practice = await connect({ type: 'practice', name: 'Player' }, options)
+    assert.equal(practice.state.live, true)
+    assert.equal(practice.state.view.known, undefined)
   }
+  const own = await connect({ type: 'practice', name: 'Player' }, creator)
+  assert.equal(own.state.view.known.length, 4)
   const host = await connect({ type: 'create', name: 'Host' }, creator)
   const guest = await connect({ type: 'join', code: host.state.code, name: 'Guest' })
   while (host.state.players.length < 2) await once(host, 'message')

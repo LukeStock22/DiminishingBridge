@@ -27,10 +27,10 @@ export function restoreRoom(snapshot) {
       !Array.isArray(snapshot.players) || snapshot.players.length > 10 ||
       !Number.isInteger(snapshot.host) || snapshot.host < -1 || snapshot.host >= snapshot.players.length)
     throw Error('Invalid saved table.')
-  // Tables saved before All Hands was set per player used one setting for everyone.
+  // Tables saved before All Hands was limited to the creator have no value here, so it is off.
   const players = snapshot.players.map((player) => ({
     ...player, ws: null,
-    allHands: player.allHands ?? Boolean(snapshot.open && !player.level && player.analysis !== false),
+    allHands: Boolean(player.allHands),
   }))
   return {
     code: snapshot.code, players, host: players[snapshot.host],
