@@ -62,7 +62,7 @@ export function valueDemo(lead = 0) {
 
 export function valueLesson() {
   return `<h3>What is a lead worth?</h3>
-  <p>The card network ranks individual plays. This experimental network estimates who will win the whole game after this round. Try changing your lead over West.</p>
+  <p>The card network ranks individual plays. The value network estimates who will win the whole game after this round. Try changing your lead over West.</p>
   ${valueDemo()}
   <details><summary>What changed in Generation 2?</summary>
   <p>Imagine someone hits four calls in a row. They might be stronger than their opponents, or simply have received favorable cards. V1 trained on 12,000 games where each player independently drew a strategy. In V2, half of 40,000 games deliberately gave everyone the same strategy.</p>
@@ -114,7 +114,7 @@ export function valueLesson() {
   <details><summary>How it learns and where it can fail</summary>
   <p>We played 12,000 games with three to six seats and stored 132,000 scoreboards. The training answer was the final winner after playoffs. We minimized log loss, so a wrong prediction made with strong confidence mattered more.</p>
   <p>For each seat, the update starts with predicted probability minus 1 if it won, or minus 0 otherwise. If the winner had a 30% forecast, that difference is −0.70. Backpropagation carries these differences through the weights. Adam adjusts their step sizes over six passes in batches of 128.</p>
-  <p>The model saw simulated players. It can mistake a lucky streak for skill. The experiment skips the network when no ordinary rounds remain and splits tied win credit evenly. The real game plays off ties. We keep this model out of live recommendations while testing.</p></details>`
+  <p>The model saw simulated players. It can mistake a lucky streak for skill. The experiment skips the network when no ordinary rounds remain and splits tied win credit evenly. The real game plays off ties. Live analysis uses V2 for part of the displayed odds. It does not choose the recommended move.</p></details>`
 }
 
 export function cpuLesson() {
@@ -347,7 +347,7 @@ export function historyLesson() {
   <p>For each sampled turn, play two different cards on the same deal. If any rival earns their ten-point bonus in just one version, flag the pair. One learner favors flagged pairs and another draws randomly. Both get 47,994 updates from the same 4,000 games.</p>
   <p>Prioritizing those situations more than doubled the number of bonus examples, from 14,726 to 30,794. Across 8,000 separate games, the live model won 2,021, random sampling won 2,017 and targeted training won 2,009. The eight-win difference between learners was −0.10 ± 0.19 percentage points. We found no clear advantage.</p></details>
   <h4>Research · Value Generation 2</h4>
-  <p>V2 gave better forecasts overall in 4,800 fresh games. The strongest improvement came from tables with a mix of strategies. Full-budget Hard tests are still running. These models are available in the Game value lesson.</p>
+  <p>V2 gave better forecasts overall in 4,800 fresh games. The strongest improvement came from tables with a mix of strategies. Full-budget Hard tests found no clear gain in play. These models are available in the Game value lesson.</p>
   <details><summary>Compare forecasts on the same decisions</summary>
   <p>We sampled one bid or card play per game and tried 384 possible scenarios. Each method saw the same simulated round results. Lower scores are better. The last column measures calibration error in percentage points.</p>
   <table><thead><tr><th>Method</th><th>Brier</th><th>Log loss</th><th>Gap</th></tr></thead><tbody>

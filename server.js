@@ -468,7 +468,7 @@ sockets.on('connection', (ws, request) => {
         let member
         if (type === 'resume') {
           member = next.players.find((p) => !p.level && (p.userId ? user?.id === p.userId : p.token === token))
-          if (!member) return send(ws, { error: 'Your seat is no longer available.', expired: true })
+          if (!member) return send(ws, { error: 'Your seat is no longer available.', expired: true, unseated: !token })
           if (!member.userId && user) {
             if (next.players.some((p) => p !== member && p.userId === user.id && !p.level))
               throw Error('Your account already has a seat at this table.')

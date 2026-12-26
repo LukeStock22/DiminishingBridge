@@ -69,7 +69,8 @@ let socket,
   preview,
   messageTimer,
   queued,
-  leavingHome = false
+  leavingHome = false,
+  triedCode
 const smallScreen = matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 960px)')
 let mobilePanel = 'coach'
 let name = localStorage.bridgeName || 'You'
@@ -180,7 +181,8 @@ function connect() {
       if (next.expired) {
         if (signedIn && getCode() && !sessionStorage['seat-' + getCode()]) {
           showJoin(getCode())
-          return toast(next.error)
+          // Someone opening an invite never had a seat to lose.
+          return next.unseated ? undefined : toast(next.error)
         }
         delete sessionStorage['seat-' + getCode()]
         accountRoom = null
@@ -189,7 +191,7 @@ function connect() {
         history.replaceState(null, '', '/')
         modal.close()
         home()
-      } else if (!data) showJoin(getCode())
+      } else if (!data) showJoin(getCode() ?? triedCode)
       if (data && !next.expired) render()
       return toast(next.error)
     }
@@ -198,7 +200,8 @@ function connect() {
       preview = undefined
       review = -1
       mobilePanel = 'coach'
-      modal.close()
+      // Help, records and sign-in have nothing to do with the round, so they stay open.
+      if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code')) modal.close()
     }
     if (next.view && $('#access')) modal.close()
     const chosen = next.code === data?.code && next.version === data.version ? preview : undefined
@@ -745,6 +748,7 @@ function roomForm(code) {
     name = form.get('name').trim()
     if (!name) return
     localStorage.bridgeName = name
+    triedCode = form.get('code')?.toUpperCase()
     send(join ? 'join' : 'create', null, {
       name,
       code: form.get('code')?.toUpperCase(),
@@ -762,7 +766,7 @@ function showProfile(i) {
     return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
   dialog(
     selfName(i) + ' · Player history',
-    `${view.active[i] === data.seat && review < 0 ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
+    `${view.active[i] === data.seat && review < 0 && !data.archive ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
   )
 }
 function profileDetails(i) {
@@ -936,6 +940,7 @@ document.addEventListener('click', async (event) => {
     case 'plus':
       bid = Math.min(view.size, Math.max(0, bid + (action === 'plus' ? 1 : -1)))
       $('.call').outerHTML = center()
+      ;($(`.stepper [data-do=${action}]:enabled`) ?? $('.stepper button:enabled'))?.focus({ preventScroll: true })
       return refreshCoach()
     case 'lock':
       if (socket.readyState === 1) {

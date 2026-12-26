@@ -780,7 +780,7 @@ body:has(.stage) header {
 }
 .plays > small {
   display: block;
-  margin-top: 6px;
+  margin: 2px 0 6px;
   color: #c7ddd2;
   font-size: 13px;
 }
@@ -2108,7 +2108,7 @@ dialog .timing-note {
 .held[data-rank]::after {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 2px);
+  bottom: calc(100% - 1px);
   font:
     800 10px/17px Manrope,
     sans-serif;
@@ -2134,8 +2134,9 @@ dialog .timing-note {
 .held[data-rank='Worst']::after {
   background: #ffab97;
 }
+/* Side by side, so the pair stays clear of the text above the hand. */
 .held[data-trick][data-rank]::after {
-  bottom: calc(100% + 21px);
+  left: 20px;
 }
 .tag-key {
   font-size: 11px;
@@ -2153,6 +2154,11 @@ dialog .timing-note {
   }
   .held[data-rank='Worst']::after {
     content: '↓';
+  }
+  /* With up to five players, cards can be too close together here for two marks in a row. */
+  .stage:not(.many) .held[data-trick][data-rank]::after {
+    left: 0;
+    bottom: calc(100% + 17px);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -3158,7 +3164,10 @@ dialog:has(#guide) {
     top: 22% !important;
   }
   .stage:not(.crowd) .plays {
-    top: 51%;
+    top: 48%;
+  }
+  .stage.deep:not(.crowd) .plays {
+    top: 45%;
   }
   .stage.crowd .seat {
     top: calc(18px + (var(--row) + 0.5) * var(--seat-row)) !important;
