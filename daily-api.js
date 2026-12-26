@@ -1,20 +1,8 @@
-import { Worker } from 'node:worker_threads'
+import { DailyAnalysis } from './daily-analysis.js'
 import { beginDailyHand, submitDailyBid, scoreAnalysis } from './daily-authority.js'
 import { handCount } from './public/daily.js'
 import { publicName } from './auth.js'
 import { randomUUID } from 'node:crypto'
-
-// Everyone plays identical deals. Share one simulation without blocking live tables.
-function analyze(hands) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./daily-authority.js', import.meta.url), {
-      workerData: { dailyAnalysis: hands },
-    })
-    worker.once('message', resolve)
-    worker.once('error', reject)
-    worker.once('exit', () => reject(Error('Daily analysis stopped.')))
-  })
-}
 
 class Conflict extends Error {}
 
@@ -28,22 +16,23 @@ function visibleHand({ count, size, hand }) {
   return { count, size, hand }
 }
 
-export function createDailyHandler({ store, identity, origin, clock = Date.now, simulate = analyze }) {
-  let cachedDay, pending
-  async function analysis(day, hands) {
-    if (!pending || cachedDay !== day) {
-      cachedDay = day
-      pending = (async () => {
-        const saved = await store.loadDailyAnalysis(day)
-        return saved ?? await store.saveDailyAnalysis(day, await simulate(hands))
-      })()
+export function createDailyHandler({ store, identity, origin, clock = Date.now, simulate, hold, ahead = false, patience = 2000 }) {
+  const analysis = new DailyAnalysis({ store, simulate, hold })
+  const finishing = new Map()
+  // The score is saved even if the player leaves while it is being worked out.
+  function finish(job, id, day, bids, name) {
+    const key = id + ' ' + day
+    if (!finishing.has(key)) {
+      const score = job.promise.then(async (analysis) => {
+        const result = scoreAnalysis(analysis, bids)
+        // A guest's run stays unpublished until it belongs to an account.
+        if (id.startsWith('guest:') || await store.finishDaily(id, day, result)) return result
+        return (await store.dailyAttempt(id, day, name)).result
+      }).finally(() => finishing.delete(key))
+      score.catch(() => {})
+      finishing.set(key, score)
     }
-    try {
-      return await pending
-    } catch (error) {
-      if (cachedDay === day) pending = null
-      throw error
-    }
+    return finishing.get(key)
   }
 
   return async function handleDaily(req, res) {
@@ -77,6 +66,7 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
     const day = new Date(received).toISOString().slice(0, 10)
     try {
       const user = await identity.user(req)
+      if (ahead) void analysis.prepare(day)
       if (req.url?.split('?')[0].endsWith('/history')) {
         if (post) return reply(405, { error: 'Unsupported method.' })
         if (!user?.id) return reply(401, { error: 'Sign in to see your past scores.' })
@@ -141,14 +131,17 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
         })
         state = updated.state
         // Start the shared simulation while players are still making their bids.
-        if (input?.action === 'start') void analysis(day, hands).catch(() => {})
+        if (input?.action === 'start') analysis.job(day, hands, true)
       }
       // Recover if the process stopped between the last locked bid and publication.
       if (!result && state.bids.length === handCount) {
-        result = scoreAnalysis(await analysis(day, hands), state.bids)
-        // A guest's run stays unpublished until it belongs to an account.
-        if (user?.id && !(await store.finishDaily(id, day, result)))
-          result = (await store.dailyAttempt(id, day, name)).result
+        const job = analysis.job(day, hands, true)
+        let timer
+        const wait = new Promise((resolve) => { timer = setTimeout(resolve, patience) })
+        result = await Promise.race([finish(job, id, day, state.bids, name), wait]).finally(() => clearTimeout(timer))
+        // Scoring can take minutes on a slow server, so say how far it is and let the page ask again.
+        if (!result)
+          return reply(200, { guest: !user?.id, state: { day, bids: state.bids, deadline: 0 }, now: clock(), name, handCount, result: null, scoring: job.done })
       }
       const leaderboard = user?.id && (!post || result) ? await store.dailyLeaderboard(day, id) : undefined
       const now = clock()

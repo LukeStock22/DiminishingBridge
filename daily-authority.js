@@ -42,6 +42,14 @@ export function scoreAnalysis(analysis, bids, count = dailyTrials) {
 }
 
 if (workerData?.dailyAnalysis) {
-  const hands = workerData.dailyAnalysis
-  parentPort.postMessage(hands.map((hand) => bidAnalysis(hand, dailyTrials)))
+  const { dailyAnalysis: hands, gate, hold } = workerData
+  let from = performance.now()
+  // Until a player needs the scores, rest as long as each deal took and stay out of Hard's way.
+  const yieldTime = () => {
+    if (Atomics.load(gate, 0)) return
+    Atomics.wait(gate, 0, 0, performance.now() - from)
+    while (hold && Atomics.load(hold, 0) && !Atomics.load(gate, 0)) Atomics.wait(gate, 0, 0, 200)
+    from = performance.now()
+  }
+  for (const hand of hands) parentPort.postMessage(bidAnalysis(hand, dailyTrials, yieldTime))
 }

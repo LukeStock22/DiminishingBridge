@@ -187,6 +187,12 @@ nav .daily-launch {
   color: var(--mint);
   padding: 85px 0;
 }
+.daily-lock small {
+  display: block;
+  margin-top: 12px;
+  font: 500 14px/1.4 Manrope, sans-serif;
+  color: var(--muted);
+}
 .daily-result h3 {
   font:
     800 36px/1.2 Manrope,

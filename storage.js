@@ -123,11 +123,19 @@ export class GameStore {
         ON CONFLICT (day) DO UPDATE SET hands = bridge_daily_deals.hands RETURNING hands`,
       [day, JSON.stringify(candidate)])
       hands = winner.rows[0].hands
-      // Runs played without an account are only kept while they can still be claimed.
-      await this.pool.query("DELETE FROM bridge_daily_attempts WHERE player_id LIKE 'guest:%' AND day < $1", [day])
     }
+    // Runs played without an account are only kept while they can still be claimed.
+    await this.pool.query("DELETE FROM bridge_daily_attempts WHERE player_id LIKE 'guest:%' AND day < $1", [day])
     this.deals = { day, hands }
     return hands
+  }
+
+  // Deals a coming day early so it can be scored before anyone plays it.
+  async dealAhead(day) {
+    const result = await this.pool.query(`INSERT INTO bridge_daily_deals (day, hands) VALUES ($1, $2)
+      ON CONFLICT (day) DO UPDATE SET hands = bridge_daily_deals.hands RETURNING hands`,
+    [day, JSON.stringify(rankedHands())])
+    return result.rows[0].hands
   }
 
   async loadDailyAnalysis(day) {

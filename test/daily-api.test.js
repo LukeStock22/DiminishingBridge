@@ -20,7 +20,7 @@ test('authenticated daily attempts persist deadlines, bids and server scores', a
   await db.query('INSERT INTO bridge_daily_deals (day, hands) VALUES ($1, $2)', [day, JSON.stringify(hands)])
   let now = Date.parse(day + 'T12:00:00Z')
   let user = null
-  let handle = createDailyHandler({ store, identity: { user: async () => user }, origin, clock: () => now })
+  let handle = createDailyHandler({ store, identity: { user: async () => user }, origin, clock: () => now, patience: 60000 })
 
   async function request(input, expected = 200, from = origin) {
     const req = Readable.from(input ? [JSON.stringify({ day, ...input })] : [])

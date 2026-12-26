@@ -186,7 +186,9 @@ process.once('SIGTERM', async () => {
   process.exit(0)
 })
 const { createDailyHandler } = await import('./daily-api.js')
-const handleDaily = createDailyHandler({ store, identity, origin: appOrigin })
+// Set while Hard is thinking, so that scoring a coming Daily Bid waits for it.
+const hardThinking = new Int32Array(new SharedArrayBuffer(4))
+const handleDaily = createDailyHandler({ store, identity, origin: appOrigin, hold: hardThinking, ahead: true })
 // All game mutations, including timer and worker replies, are ordered with saves.
 let actions = Promise.resolve()
 function enqueue(action) {
@@ -259,6 +261,7 @@ const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { work
 botWorker.on('message', ({ id, value, error, search }) => {
   const job = jobs.get(id)
   jobs.delete(id)
+  Atomics.store(hardThinking, 0, jobs.size)
   if (!job) return
   hardStats.add(job.view, search)
   if (job.calling) {
@@ -315,6 +318,7 @@ function startHardSearch(room, seat, calling) {
   if (calling) room.pendingCalls.set(seat, job)
   else room.pendingPlay = job
   jobs.set(id, job)
+  Atomics.store(hardThinking, 0, jobs.size)
   botWorker.postMessage({ id, view, at: Date.now() })
 }
 

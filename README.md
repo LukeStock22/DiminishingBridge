@@ -31,6 +31,8 @@ Choose **Daily Bid** in the header. By default everyone gets the same seven hand
 
 A browser worker compares every legal bid on the same 4,096 seeded simulations of the hidden deal and play. Each hand earns 100 minus the gap in **exact-call probability** in percentage points. If the best bid hits 55% of the time and yours hits 43%, you earn 88. Tied best bids earn full credit. A timeout earns zero. After seven hands, inspect the probability of each bid and your score out of 700. Rates are model estimates.
 
+Each day is dealt and scored a day early in a background worker, which rests half the time and waits while Hard is thinking. If a day is not ready when a player begins, the worker runs at full speed and the page shows how many hands are scored. The score is saved even if the player leaves.
+
 **Customize challenge** selects 1–30 hands, 3–8 players and 1–17 cards per player. Set both ends equal to fix a range. Player weights are renormalized over feasible tables and the deck limits the maximum hand size. Each setup has its own daily score. **Restore defaults** returns to the standard challenge.
 
 Progress and results stay in this browser. Closing the dialog leaves the current timer running. The normal table also remains live.

@@ -70,7 +70,7 @@ export function openDaily(mode = 'daily') {
   const past = standard || mode === 'unlimited' ? null : mode
   const simulationCount = standard || past ? dailyTrials : trials
   const activeSettings = standard || past ? dailySettings : settings
-  let day = today(), ranked = false, busy = false, result, leaderboard = [], players = 0, rank = null, ownName = '', tab = 'results', refresher, countdown, guest = false, history, others
+  let day = today(), ranked = false, busy = false, result, leaderboard = [], players = 0, rank = null, ownName = '', tab = 'results', refresher, countdown, guest = false, history, others, scoring, scoringTimer
   let hands, currentHand, handCount = dailyHandCount, game, date, serverOffset = 0
   const controller = new AbortController()
   if (!standard && !past && !unlimitedSession) {
@@ -167,7 +167,7 @@ export function openDaily(mode = 'daily') {
   }
   // Later finishers can move everyone, so keep a finished day's standing current while it is open.
   async function refreshRankings() {
-    if (!active() || document.hidden || reconnect.idle() || busy || day !== today()) return
+    if (!active() || document.hidden || reconnect.idle() || busy || scoring !== undefined || day !== today()) return
     try {
       const response = await request('/api/daily')
       if (!response.ok) return
@@ -243,6 +243,7 @@ export function openDaily(mode = 'daily') {
       if (!active()) return false
       serverOffset = data.now - Date.now()
       result = data.result
+      scoring = data.scoring
       guest = Boolean(data.guest)
       history = data.history ?? history
       others = data.bids ?? others
@@ -256,11 +257,11 @@ export function openDaily(mode = 'daily') {
       currentHand = data.currentHand
       hands = data.reviewHands
       if (game.deadline && !currentHand) throw Error('Missing active hand.')
-      if (complete() && !guest && (hands?.length !== handCount || game.rates.length !== handCount))
+      if (complete() && !guest && scoring === undefined && (hands?.length !== handCount || game.rates.length !== handCount))
         throw Error('Incomplete daily review.')
       return true
     } catch {
-      if (active()) unavailable()
+      if (active() && (action || scoring === undefined)) unavailable()
       return false
     } finally {
       busy = false
@@ -398,7 +399,26 @@ export function openDaily(mode = 'daily') {
       <button class="gold full" data-daily="signin">Sign in to save</button>${customize}
       <button class="outline full" data-daily="close">${atTable ? 'Back to table' : 'Close'}</button></div>`)
   }
+  function showScoring() {
+    if (!body.querySelector('[data-scoring]')) show(`${steps()}<div class="daily-lock" role="status">Scoring your bids…<small data-scoring></small><small>You can leave. Your score will be saved.</small></div>`)
+    body.querySelector('[data-scoring]').textContent = `${scoring} of ${handCount} hands scored`
+    body.querySelectorAll('.daily-steps i').forEach((step, i) => { step.className = i < scoring ? 'done' : i === scoring ? 'active' : '' })
+    clearTimeout(scoringTimer)
+    scoringTimer = setTimeout(checkScoring, 3000)
+  }
+  async function checkScoring() {
+    if (!active()) return
+    // A missed check, such as after a locked phone wakes, is simply tried again.
+    if (document.hidden || busy || !(await sync())) {
+      if (active()) scoringTimer = setTimeout(checkScoring, 3000)
+      return
+    }
+    if (complete()) finish()
+    // Midnight passed while scoring, so this is a new day.
+    else openDaily()
+  }
   function finish() {
+    if (ranked && scoring !== undefined) return showScoring()
     if (guest) return finishGuest()
     if (game.rates.length < handCount) {
       show(`<div class="daily-intro"><h3>${failed ? 'Scoring interrupted' : 'Scoring your bids…'}</h3><p>${game.rates.length} of ${handCount} ${handCount === 1 ? 'hand' : 'hands'} analyzed · ${simulationCount.toLocaleString()} deals per bid</p>
@@ -540,6 +560,7 @@ export function openDaily(mode = 'daily') {
     clearInterval(refresher)
     clearInterval(countdown)
     clearTimeout(transition)
+    clearTimeout(scoringTimer)
     worker?.terminate()
     dialog.onclick = null
     dialog.onkeydown = null
