@@ -161,7 +161,7 @@ export function cpuLesson() {
     .join('')}
   <h4>What changes after a call?</h4>
   <p>Suppose Medium calls two. With one win, it seeks another. With two, it tries to lose. With three, the bonus is gone and it seeks extra points. Needing every remaining trick makes winning urgent.</p>
-  <details><summary>Hard’s search budget</summary><p>Count the cards originally dealt to each seat in this round. Hard runs 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 for 1–8. A solved final trick can stop after one evaluation. Hidden-hand follow-up search can use up to 512 extra practice trials. See Simulation for the formulas and Endgames for search limits.</p></details>
+  <details><summary>Hard’s search budget</summary><p>Count the cards originally dealt to each seat in this round. Hard runs 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 for 1–8. A time limit can stop it sooner. Every choice still gets the same number of trials. A solved final trick can stop after one evaluation. Hidden-hand follow-up search can use up to 512 extra practice trials. See Simulation for the formulas and Endgames for search limits.</p></details>
   <p>The live analysis panel has its own larger budget. It ignores the CPU labels and uses what players have revealed through play. Its recommendation can differ from Hard’s move.</p>`
 }
 

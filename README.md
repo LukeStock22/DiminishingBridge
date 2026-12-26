@@ -92,7 +92,7 @@ The selected call or card determines the percentages and histogram. Recommendati
 
 ### CPU profiles
 
-The server waits 1.6 seconds before a CPU plays a card and 0.38 seconds before a CPU bids. Hard may take additional time to search. Human turns have no artificial delay.
+The server waits 1.6 seconds before a CPU plays a card and 0.38 seconds before a CPU bids. Hard may search for up to three seconds (`HARD_LIMIT_MS`, 0 for no limit). Several Hard CPUs deciding together share that time. `/api/hard-searches` reports daily totals of how often the limit cut a search short, and how often a server two or four times faster would have finished it. `node scripts/check-hard-limit.js` measures what a limit costs in playing strength. Human turns have no artificial delay.
 
 - Easy perturbs the formula call by −1, 0 or +1 within bounds. When multiple moves are legal, it chooses uniformly at random 35% of the time and follows Medium otherwise. The random branch can pick the strategic card too.
 - Medium uses the hand-strength formula and the target-aware card policy.
