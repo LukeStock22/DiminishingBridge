@@ -264,6 +264,11 @@ function fan(count) {
 // opponents, three for an odd number with only the top row using the middle.
 function phoneSpot(j, n) {
   if (n < 4) return { x: [[50], [27, 73], [17.5, 50, 82.5]][n - 1][j], row: 0 }
+  // Nine fill a square. Each column starts beside the end of the last, so turns stay adjacent.
+  if (n === 9) {
+    const column = Math.floor(j / 3)
+    return { x: [17.5, 50, 82.5][column], row: column === 1 ? j - 3 : 2 - (j % 3) }
+  }
   const rows = Math.floor(n / 2)
   const side = n % 2 ? 17.5 : 26.5
   if (n % 2 && j === rows) return { x: 50, row: 0 }
@@ -548,7 +553,7 @@ function render() {
   const others = view.active.length - (view.me < 0 ? 0 : 1)
   root.innerHTML = `<div class="layout"><div class="game">
     ${nav ? reviewTools(nav) : tableInfo()}
-    <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${Math.floor(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
+    <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${others === 9 ? 3 : Math.floor(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
       <div class="felt"></div>
       ${finished ? results() : seats() + center() + hand()}
       ${!nav && data.bidReveal && view.phase === 'play' ? bidReveal(view, data.players, data.seat, escape, data.bidReveal) : ''}
