@@ -1,3 +1,4 @@
+import { wakeFetch } from './wake.js'
 import { icon } from './icons.js'
 
 const sizes = [2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -44,7 +45,7 @@ export async function openRecords(dialog, escape) {
     if (busy) return
     busy = true
     try {
-      const response = await fetch('/api/records' + (next ? '?cpus=1' : ''), { cache: 'no-store' })
+      const response = await wakeFetch('/api/records' + (next ? '?cpus=1' : ''))
       if (!root.isConnected) return
       if (response.status === 401) {
         root.innerHTML = '<p>Sign in to see the record book.</p><button class="gold full" data-signin>Sign in</button>'

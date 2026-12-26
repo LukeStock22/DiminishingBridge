@@ -1,5 +1,6 @@
 import { createAuthClient } from '@neon/auth'
 import { icon } from './icons.js'
+import { wakeFetch } from './wake.js'
 
 const client = createAuthClient(location.origin + '/api/auth')
 const dialog = document.querySelector('#modal')
@@ -11,7 +12,7 @@ const title = (text) => `<div class="paneltitle"><h2 tabindex="-1" autofocus>${t
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
 
 async function refresh() {
-  const response = await fetch('/api/session', { cache: 'no-store' })
+  const response = await wakeFetch('/api/session')
   if (!response.ok) throw Error('Sign-in is temporarily unavailable.')
   ;({ user, creator = false } = await response.json())
   const button = document.querySelector('#identity-button')
@@ -133,7 +134,7 @@ async function showAccount() {
   const note = view.querySelector('[data-identity-stats]')
   async function loadStats(tries) {
     try {
-      const response = await fetch('/api/account/analytics', { cache: 'no-store' })
+      const response = await wakeFetch('/api/account/analytics')
       if (!response.ok) throw Error()
       const value = await response.json()
       if (!open()) return
@@ -152,7 +153,7 @@ async function showAccount() {
   void loadStats(24)
   const games = view.querySelector('[data-identity-games]')
   try {
-    const response = await fetch('/api/games', { cache: 'no-store' })
+    const response = await wakeFetch('/api/games')
     if (!response.ok) throw Error()
     const rows = await response.json()
     games.replaceChildren(...(rows.length ? rows.map(savedGame) : [element('p', '', 'No completed games yet.')]))

@@ -23,6 +23,7 @@ import { icon } from './icons.js'
 import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
 import { burst } from './celebrate.js'
 import { reconnect, watchPage } from './reconnect.js'
+import { wakeFetch } from './wake.js'
 import { gameShareText } from './game-share.js'
 import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
@@ -93,7 +94,7 @@ const recentRoomInfoKey = 'bridge.lastRoomInfo'
 let signedIn = false
 let accountRoom
 let isCreator = () => false
-const identityReady = fetch('/api/config', { cache: 'no-store' }).then(async (response) => {
+const identityReady = wakeFetch('/api/config').then(async (response) => {
   if (!(await response.json()).identity) return
   const identity = await import('/identity-sdk.js')
   signedIn = Boolean(await identity.initializeIdentity())
@@ -162,6 +163,8 @@ function send(type, value, fields) {
     // Keep a choice made on the home page while the server is still waking up.
     if (!data && ['practice', 'create', 'join', 'resume'].includes(type)) {
       queued = [type, value, fields]
+      clearTimeout(messageTimer)
+      $('#toast').textContent = 'Connecting…'
       return
     }
     return toast('Reconnecting…')
@@ -287,7 +290,14 @@ function restoreReview() {
 function connect() {
   ready = false
   socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
+  // An attempt made while the host wakes can get stuck. Once the site answers, start a new one.
+  const attempt = socket
+  const stuck = setTimeout(async () => {
+    await wakeFetch('/api/config').catch(() => {})
+    setTimeout(() => { if (attempt.readyState === 0) attempt.close() }, 1500)
+  }, 3000)
   socket.onopen = async () => {
+    clearTimeout(stuck)
     await identityReady
     // Until here a choice waits in the queue. Sent any earlier, it would be followed by a second resume.
     ready = true
@@ -301,6 +311,7 @@ function connect() {
     else {
       if (!lesson) home()
       if (queued) {
+        toast('')
         send(...queued)
         queued = undefined
       }
@@ -360,7 +371,7 @@ function connect() {
         '<p class="loading">This seat is no longer connected. <a href="/">Return home</a></p>'
       return
     }
-    if (reconnect.closed()) toast('Connection lost. Reconnecting…')
+    if (reconnect.closed() && !queued) toast('Connection lost. Reconnecting…')
   }
 }
 function receive(next) {
@@ -1368,7 +1379,7 @@ else if (sessionStorage['daily-return']) {
 }
 if (params.has('history')) {
   identityReady.then(async () => {
-    const response = await fetch('/api/games/' + encodeURIComponent(params.get('history')), { cache: 'no-store' })
+    const response = await wakeFetch('/api/games/' + encodeURIComponent(params.get('history')))
     if (!response.ok) throw Error()
     data = await response.json()
     syncOpportunities(data)
@@ -1376,6 +1387,7 @@ if (params.has('history')) {
     restoreReview()
     render()
     // New game and Quick start need the server from here too.
+    watchPage(connect)
     connect()
   }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return home</a></p>' })
 } else {

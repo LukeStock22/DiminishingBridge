@@ -1,4 +1,5 @@
 import { reconnect } from './reconnect.js'
+import { wakeFetch } from './wake.js'
 import { dailyHands, dailyTrials, defaults, handCount as dailyHandCount, lockBid, prepareAnalysis, scoreBid, scoreColor, trials } from './daily.js'
 import { file, label } from './rules.js'
 import { icon } from './icons.js'
@@ -130,9 +131,14 @@ export function openDaily(mode = 'daily') {
   // The rules of a run sit behind one info button on every screen.
   const infoButton = (name) => `<button class="plain daily-info" data-daily="info" aria-expanded="false" aria-controls="daily-info" aria-label="${name}" title="${name}">${icon('info')}</button>`
   const active = () => dialog.open && body.isConnected && !controller.signal.aborted
-  const request = (url, options) => fetch(url, {
+  // Reads are asked again while the site wakes up. A bid is sent only once.
+  const request = (url, options) => (options?.method ? fetch : wakeFetch)(url, {
     cache: 'no-store', signal: controller.signal, ...options,
   })
+  function showWaking() {
+    const loading = body.querySelector('[data-loading]')
+    if (loading && active()) loading.innerHTML = 'Waking the site…<small>This can take a minute.</small>'
+  }
   // The leaderboard on screen. Today's stays live; earlier days are final and kept while this is open.
   let board, previousDay, boardRequest = 0
   const boards = new Map()
@@ -230,10 +236,10 @@ export function openDaily(mode = 'daily') {
   async function choosePast() {
     clearInterval(countdown)
     clearInterval(refresher)
-    show('<div class="daily-lock" role="status">Loading earlier days…</div>')
+    show('<div class="daily-lock" role="status" data-loading>Loading earlier days…</div>')
     let days
     try {
-      const response = await request('/api/daily/past')
+      const response = await request('/api/daily/past', { onWaiting: showWaking })
       if (!response.ok) throw Error()
       ;({ days } = await response.json())
     } catch {
@@ -278,7 +284,7 @@ export function openDaily(mode = 'daily') {
       const response = await request('/api/daily', action ? {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ day, action, index, bid }),
-      } : {})
+      } : { onWaiting: showWaking })
       if (!active()) return false
       if (response.status === 409) {
         openDaily()
@@ -626,18 +632,18 @@ export function openDaily(mode = 'daily') {
   if (!dialog.open) dialog.showModal()
   async function load() {
     if (standard) {
-      show('<div class="daily-lock" role="status">Loading Daily Bid…</div>')
-      const response = await request('/api/config')
+      show('<div class="daily-lock" role="status" data-loading>Loading Daily Bid…</div>')
+      const response = await request('/api/config', { onWaiting: showWaking })
       if (!response.ok) throw Error()
       ranked = (await response.json()).rankedDaily
       if (ranked && !(await sync())) return
       if (!active()) return
     }
     if (past) {
-      show('<div class="daily-lock" role="status">Loading…</div>')
+      show('<div class="daily-lock" role="status" data-loading>Loading…</div>')
       day = past
       if (!pastSessions.has(past)) {
-        const response = await request('/api/daily/past?day=' + past)
+        const response = await request('/api/daily/past?day=' + past, { onWaiting: showWaking })
         if (!response.ok) throw Error()
         const data = await response.json()
         // Most days are already scored. Any other is worked out here like unlimited play.
