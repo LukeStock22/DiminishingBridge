@@ -5,7 +5,7 @@ import { wakeFetch } from '../public/wake.js'
 const site = (body = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const page = (status = 200) => new Response('<p>Waking</p>', { status, headers: { 'content-type': 'text/html' } })
 const stuck = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
-const quick = { again: 20, pause: 5, limit: 1000 }
+const quick = { again: 20, pause: 5, refusedPause: 5, limit: 1000 }
 
 test('an awake site is asked once', async () => {
   let asked = 0, waits = 0
@@ -26,10 +26,10 @@ test('a stuck request does not hold up a later answer, and is dropped', async ()
 })
 
 test('failures and the host page mean ask again, but every answer from the site counts', async () => {
-  const answers = [() => { throw TypeError('Failed to fetch') }, () => page(), () => page(503), () => new Response('', { status: 502 }), () => new Response(null, { status: 401 })]
+  const answers = [() => { throw TypeError('Failed to fetch') }, () => page(), () => page(503), () => new Response('Too Many Requests', { status: 429, headers: { 'content-type': 'text/plain' } }), () => new Response('', { status: 502 }), () => new Response(null, { status: 401 })]
   let asked = 0
   assert.equal((await wakeFetch('/x', { ...quick, fetcher: async () => answers[asked++]() })).status, 401)
-  assert.equal(asked, 5)
+  assert.equal(asked, 6)
   assert.equal((await wakeFetch('/x', { ...quick, fetcher: async () => site({}, 503) })).status, 503)
 })
 

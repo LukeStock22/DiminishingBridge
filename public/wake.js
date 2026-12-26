@@ -1,13 +1,14 @@
-// The host sleeps after 15 quiet minutes and takes about a minute to wake. A request sent
-// meanwhile can get stuck, fail, or get the host's own page. So ask again until the site itself
+// The host sleeps after 15 quiet minutes and takes up to a minute to wake. A request sent
+// meanwhile can wait, fail, or get the host's own page. The host also refuses to wake too often,
+// with status 429, and then asking rarely is what helps. So ask again until the site itself
 // answers, and use whichever answer comes first. Only for reads, which are safe to repeat.
 export const askAgainAfter = 8000
 export const giveUpAfter = 150000
 
 const fromSite = (response) =>
-  ![502, 504].includes(response.status) && !response.headers.get('content-type')?.includes('text/html')
+  ![429, 502, 504].includes(response.status) && !response.headers.get('content-type')?.includes('text/html')
 
-export function wakeFetch(url, { signal, onWaiting, fetcher = fetch, again = askAgainAfter, limit = giveUpAfter, pause = 2000, ...options } = {}) {
+export function wakeFetch(url, { signal, onWaiting, fetcher = fetch, again = askAgainAfter, limit = giveUpAfter, pause = 2000, refusedPause = 10000, ...options } = {}) {
   return new Promise((resolve, reject) => {
     const pending = new Set()
     let timer, done = false
@@ -33,14 +34,14 @@ export function wakeFetch(url, { signal, onWaiting, fetcher = fetch, again = ask
       const attempt = new AbortController()
       pending.add(attempt)
       timer = setTimeout(retry, again)
-      const failed = () => {
+      const failed = (response) => {
         pending.delete(attempt)
         if (done || pending.size) return
         clearTimeout(timer)
-        timer = setTimeout(retry, pause)
+        timer = setTimeout(retry, response?.status === 429 ? refusedPause : pause)
       }
       fetcher(url, { cache: 'no-store', ...options, signal: attempt.signal })
-        .then((response) => fromSite(response) ? settle(resolve, response, attempt) : failed(), failed)
+        .then((response) => fromSite(response) ? settle(resolve, response, attempt) : failed(response), failed)
     }
     function retry() {
       onWaiting?.()

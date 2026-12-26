@@ -4,7 +4,7 @@
 export const idleAfter = 5 * 60000
 
 export function createReconnect({ connect, now = Date.now, later = setTimeout }) {
-  let used = now(), waiting = false
+  let used = now(), waiting = false, tries = 0
   const idle = () => now() - used >= idleAfter
   return {
     idle,
@@ -17,10 +17,12 @@ export function createReconnect({ connect, now = Date.now, later = setTimeout })
     },
     // The server asked an unused page to stop, so wait even if it was touched lately.
     rest() { waiting = true },
-    // Returns whether it is trying again now.
+    opened() { tries = 0 },
+    // Returns whether it is trying again now. Each failure in a row waits longer, because the
+    // host refuses to wake for a page that keeps asking.
     closed() {
       waiting = idle()
-      if (!waiting) later(connect, 1200)
+      if (!waiting) later(connect, Math.min(10000, 1200 * 2 ** tries++))
       return !waiting
     },
   }

@@ -298,6 +298,7 @@ function connect() {
   }, 3000)
   socket.onopen = async () => {
     clearTimeout(stuck)
+    reconnect.opened()
     await identityReady
     // Until here a choice waits in the queue. Sent any earlier, it would be followed by a second resume.
     ready = true

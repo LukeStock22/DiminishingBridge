@@ -4,9 +4,9 @@ import { createReconnect, idleAfter } from '../public/reconnect.js'
 
 function page() {
   let time = 0, connects = 0
-  const timers = []
-  const link = createReconnect({ connect: () => connects++, now: () => time, later: (run) => timers.push(run) })
-  return { link, timers, pass: (ms) => { time += ms }, connects: () => connects }
+  const timers = [], delays = []
+  const link = createReconnect({ connect: () => connects++, now: () => time, later: (run, delay) => { timers.push(run); delays.push(delay) } })
+  return { link, timers, delays, pass: (ms) => { time += ms }, connects: () => connects }
 }
 
 test('a page in use reconnects by itself', () => {
@@ -44,4 +44,12 @@ test('a page the server put to rest waits for its next use', () => {
   assert.equal(timers.length, 0)
   link.use()
   assert.equal(connects(), 1)
+})
+
+test('failed attempts in a row come further apart, until one gets through', () => {
+  const { link, delays } = page()
+  for (let i = 0; i < 5; i++) link.closed()
+  link.opened()
+  link.closed()
+  assert.deepEqual(delays, [1200, 2400, 4800, 9600, 10000, 1200])
 })
