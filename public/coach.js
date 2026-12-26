@@ -1,3 +1,4 @@
+import { liveScores } from './standings.js'
 import { playRanks, trickOutcomes } from './trick-outcomes.js'
 import { tableEvidence } from './insights.js'
 import { intent } from './strategy.js'
@@ -295,10 +296,11 @@ export function comparison(names, section = 'choices') {
       return `<tr><td>${name}</td><td>${profile}</td><td>${rate(p?.overtakes, p?.onTarget)}</td><td>${rate(p?.ruffs, p?.voidPlays)}</td></tr>`
     })
     .join('')
+  const now = liveScores(view)
   const outlookBySeat = `<h3>Round lead and game win</h3>
   <p>After ${selected.action === null ? 'this position' : (call ? 'call ' : 'playing ') + format(selected)}, who finishes this round ahead on total points? Tied leaders share credit.</p>
   <table><thead><tr><th>Player</th><th>Now</th><th>Lead after round</th><th>Win game</th></tr></thead><tbody>
-  ${names.map((name, i) => `<tr><td>${name}</td><td>${view.scores[i]}</td><td>${pct(selected.lead[i])}</td><td>${pct((selected.forecast ?? selected).equity[i])}</td></tr>`).join('')}</tbody></table>`
+  ${names.map((name, i) => `<tr><td>${name}</td><td>${now[i]}</td><td>${pct(selected.lead[i])}</td><td>${pct((selected.forecast ?? selected).equity[i])}</td></tr>`).join('')}</tbody></table>`
   const totalCalls = call ? 0 : view.calls.reduce((a, b) => a + b, 0)
   const balance = totalCalls - view.size
   const balanceText = !balance

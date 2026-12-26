@@ -3070,18 +3070,18 @@ dialog:has(#guide) {
   }
 }
 @media (max-width: 390px) {
-  .narrow-seats:not(.crowd) .badge .avatar {
+  .stage.narrow-seats .badge .avatar {
     width: 23px;
   }
-  .narrow-seats:not(.crowd) .badge small {
+  .stage.narrow-seats .badge small {
     letter-spacing: -0.2px;
   }
 }
 @media (max-width: 374px) {
-  .narrow-seats:not(.crowd) .badge small {
+  .stage.narrow-seats .badge small {
     font-size: 10px;
   }
-  .narrow-seats:not(.crowd) .ready .icon {
+  .stage.narrow-seats .ready .icon {
     display: none;
   }
 }
@@ -3153,15 +3153,14 @@ dialog:has(#guide) {
   .narrow-seats .badge .points {
     padding-left: 5px;
   }
-  /* Only games of up to four reach three-digit totals in these narrower bubbles. */
-  .narrow-seats:not(.crowd) .seat .badge {
+  .stage.narrow-seats .seat .badge {
     gap: 3px;
     padding-right: 6px;
   }
-  .narrow-seats:not(.crowd) .badge .points {
+  .stage.narrow-seats .badge .points {
     padding-left: 4px;
   }
-  .narrow-seats:not(.crowd) .points b {
+  .stage.narrow-seats .points b {
     font-size: 14px;
     letter-spacing: -0.3px;
   }
@@ -3538,3 +3537,68 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .analysis-choice b { margin-right: auto; }
 .analysis-choice button { flex: none; min-height: 0; }
 .lobby-tools { margin-top: 8px; }
+/* The player's own bubble, on the rail below their hand. It always shows their points. */
+.own-seat {
+  position: absolute;
+  z-index: 4;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.own-seat .badge {
+  min-width: 156px;
+  padding: 3px 14px 3px 4px;
+  background: #0b1817;
+}
+.own-seat:not(.active) .badge {
+  border-color: #f3cb8466;
+}
+.own-seat .badge .avatar {
+  width: 36px;
+}
+.own-seat .badge strong {
+  color: var(--gold);
+  line-height: 19px;
+}
+.own-seat .badge small {
+  line-height: 15px;
+  white-space: nowrap;
+}
+.own-seat .badge .points {
+  display: block;
+}
+.stage .hand {
+  bottom: max(7%, 42px);
+}
+@media (max-width: 680px) {
+  .own-seat .badge {
+    min-width: 146px;
+    gap: 6px;
+    padding: 2px 11px 2px 3px;
+  }
+  .own-seat .badge .avatar {
+    width: 32px;
+  }
+  .own-seat .badge strong {
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .own-seat .badge small {
+    font-size: 11px;
+    line-height: 14px;
+  }
+  .stage .hand {
+    bottom: max(7%, 36px);
+  }
+}
+/* Six and seven players sit low enough here to touch the ends of the trick. */
+@media (min-width: 961px) and (max-height: 870px) {
+  .many:not(.reviewing) .plays {
+    top: 44.5%;
+    width: 53%;
+  }
+  .many:not(.reviewing) .played {
+    width: min(9cqw, 66px, calc(100% / var(--count) - 6px));
+  }
+}

@@ -41,7 +41,13 @@
   .layout .stage .badge small { font-size: 10px; line-height: 12px; }
   .layout .stage .badge .points { padding-left: 5px; }
   .layout .stage .badge :is(.unit, .points small) { display: none; }
-  .layout .stage .hand.hand { --w: 54px; bottom: 9px; }
+  .layout .stage .ready .icon { display: none; }
+  .layout .stage .hand.hand { --w: 54px; bottom: 17px; }
+  .layout .stage .own-seat { bottom: -12px; }
+  .layout .stage .own-seat .badge { min-width: 128px; gap: 5px; padding: 0 9px 0 2px; }
+  .layout .stage .own-seat .badge .avatar { width: 23px; }
+  .layout .stage .own-seat .badge > div { display: flex; align-items: baseline; gap: 7px; }
+  .layout .stage .own-seat .badge :is(strong, small, .points b) { line-height: 24px; }
   .layout .stage.deep .hand { --w: 48px; }
   .layout .stage .held { transform: translate(calc(-50% + var(--x) * var(--gap)), calc(var(--curve) * 0.2px)) rotate(calc(var(--x) * 1.1deg)); }
   .layout .stage .held:is([aria-pressed='true'], .marked) { transform: translate(calc(-50% + var(--x) * var(--gap)), calc(var(--curve) * 0.2px - 10px)) rotate(calc(var(--x) * 1.1deg)); }
@@ -50,8 +56,8 @@
   .layout .stage .actions { gap: 8px; }
   .layout .stage .actions .gold { padding: 0 14px; font-size: 14px; }
   .layout .stage :is(.stepper, .actions .gold) { height: 46px; }
-  .layout .stage :is(.call, .plays).call.call, .layout .stage :is(.call, .plays).plays.plays { top: calc((100% - 104px) / 2); width: calc(100% - 2 * clamp(94px, 14vw, 118px) - 8px); }
-  .layout .stage.deep :is(.call, .plays).call.call, .layout .stage.deep :is(.call, .plays).plays.plays { top: calc((100% - 104px) / 2); }
+  .layout .stage :is(.call, .plays).call.call, .layout .stage :is(.call, .plays).plays.plays { top: calc((100% - 112px) / 2); width: calc(100% - 2 * clamp(94px, 14vw, 118px) - 8px); }
+  .layout .stage.deep :is(.call, .plays).call.call, .layout .stage.deep :is(.call, .plays).plays.plays { top: calc((100% - 112px) / 2); }
   .layout .stage :is(.flourish, .call p, .plays > small) { display: none; }
   .layout .stage .call h2 { margin: 0 0 10px; font-size: 20px; }
   .layout .stage .plays h2 { margin: 3px 0 0; font-size: 17px; }
@@ -98,6 +104,14 @@
   .daily-intro p { margin: 8px auto; }
 
   .layout aside :is(.paneltitle, .recap-title) h2 { font-size: 17px; white-space: nowrap; }
+  .layout aside .board :is(td, th) { height: 38px; padding: 3px 2px; font-size: 13px; }
+  .layout aside .board th { height: 26px; font-size: 9px; letter-spacing: 0; }
+  .layout aside .board :is(td, th):first-child { padding-left: 6px; }
+  .layout aside .board :is(td, th):last-child { padding-right: 7px; }
+  .layout aside .board .identity { gap: 6px; }
+  .layout aside .board .identity .avatar { width: 24px; padding: 2px; }
+  .layout aside .board .identity strong { font-size: 13px; }
+  .layout aside .board .identity small { display: none; }
   .layout aside .metrics > div > span { white-space: nowrap; }
   .layout aside .metrics strong, .layout aside .accuracy strong { font-size: 20px; }
   .layout .reviewtools select { min-width: 104px; font-size: 14px; }
@@ -105,6 +119,12 @@
   .layout .review-accuracy strong { font-size: 18px; }
 }
 @media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 740px) and (max-height: 500px) {
+  .layout .stage .seat .badge.badge { gap: 2px; padding-right: 5px; }
+  .layout .stage .seat .badge .avatar { width: 18px; padding: 1px; }
+  .layout .stage .seat .badge strong { font-size: 11px; letter-spacing: -0.2px; }
+  .layout .stage .seat .badge .points { padding-left: 3px; }
+  .layout .stage .seat .badge small { font-size: 9.5px; letter-spacing: -0.4px; }
+  .layout .stage .seat .points b { font-size: 13px; letter-spacing: -0.3px; }
   .layout aside .paneltitle h2 .icon, .layout aside .paneltitle > .icon { display: none; }
   .layout aside .paneltitle h2 { font-size: 16px; }
   .layout aside .metrics > div { padding-inline: 0 4px; }

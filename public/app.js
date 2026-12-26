@@ -1,7 +1,7 @@
 import { openDaily, ordinal } from './daily-game.js'
 import { sceneMarkup, startScene } from './home-scene.js'
 import { bidReveal } from './bid-reveal.js'
-import { movement, standings } from './standings.js'
+import { liveScores, movement, standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
 import { analyzeEveryone, retryAnalysis, syncAnalysis } from './game-analysis.js'
 import { closeOverview, renderOverview } from './overview.js'
@@ -459,26 +459,35 @@ function phoneSpot(j, n) {
   if (n % 2 && j === rows) return { x: 50, row: 0 }
   return j < rows ? { x: side, row: rows - 1 - j } : { x: 100 - side, row: j - (n - rows) }
 }
+function badge(i) {
+  const { phase, calls, called, won } = tableView
+  // A reviewed bid is shown as made, like the headline above it.
+  const made = review >= 0 && i === view.me ? data.history[review].action : calls[i]
+  const status =
+    isAway(player(i))
+      ? 'Offline'
+      : phase === 'call'
+        ? called[i] || made !== null
+          ? `<span class="ready">Called ${made ?? icon('check')}</span>`
+          : 'Calling…'
+        : won[i] + ' / ' + calls[i] + '<span class="unit"> tricks</span>'
+  return `${avatar(player(i))}<div><strong>${selfName(i)}</strong><small>${status}</small></div><span class="points"><b>${liveScores(tableView)[i]}</b><small>pts</small></span>`
+}
 function seat(i, pos, phone) {
   const p = player(i)
-  const { phase, turn, trick, won, calls, called, size, scores } = tableView
+  const { turn, trick, size } = tableView
   const count = size - tricksDone(tableView) - Number(trick.some((t) => t.seat === i))
   const active = turn === i
   const analyzing =
     review < 0 && p.live && view.active[i] !== data.seat && data.players.filter((other) => !other.level).length > 1
-  const status =
-    isAway(p)
-      ? 'Offline'
-      : phase === 'call'
-        ? called[i]
-          ? '<span class="ready">Called ' + icon('check') + '</span>'
-          : 'Calling…'
-        : won[i] + ' / ' + calls[i] + '<span class="unit"> tricks</span>'
   return `<div data-seat="${i}" class="seat ${active ? 'active' : ''}" style="left:${pos[0]}%;top:${pos[1]}%;--pos:${pos[0]}%;--phone-x:${phone.x}%;--row:${phone.row};--side:${phone.side};--level:${phone.level}">
     ${fan(count)}
-    <div class="badge">${analyzing ? `<span class="analyzing" role="img" aria-label="Live analysis on" title="Live analysis on">${icon('activity')}</span>` : ''}${avatar(p)}<div><strong>${playerName(i)}</strong><small>${status}</small></div><span class="points"><b>${scores[i]}</b><small>pts</small></span></div>
+    <div class="badge">${analyzing ? `<span class="analyzing" role="img" aria-label="Live analysis on" title="Live analysis on">${icon('activity')}</span>` : ''}${badge(i)}</div>
   </div>`
 }
+// The player's own bubble sits on the rail below their hand.
+const ownSeat = () => view.me < 0 ? '' :
+  `<div data-seat="${view.me}" class="own-seat ${tableView.turn === view.me ? 'active' : ''}"><div class="badge">${badge(view.me)}</div></div>`
 
 function seats() {
   const count = view.active.length
@@ -632,9 +641,11 @@ function panelPicker() {
 }
 
 function board() {
-  const { active, phase, calls, won, scores, called } = tableView
+  const { active, phase, calls, won, called } = tableView
+  const scores = liveScores(tableView)
   if (review < 0 && (phase === 'over' || active.length < data.players.length)) {
-    const rows = data.players.map((p, seat) => ({ p, seat, i: active.indexOf(seat), score: data.scores[seat] }))
+    const rows = data.players.map((p, seat) => ({ p, seat, i: active.indexOf(seat) }))
+      .map((row) => ({ ...row, score: row.i < 0 ? data.scores[row.seat] : scores[row.i] }))
       .sort((a, b) => b.score - a.score || a.seat - b.seat)
     return `<section class="panel board">
       <div class="paneltitle"><h2>${icon('trophy')}Scoreboard</h2><button class="plain" aria-label="Full scoreboard" data-do="scores">${icon('expand')}</button></div>
@@ -767,7 +778,7 @@ function render() {
     ${nav ? reviewTools(nav) : lesson ? lessonStrip() : tableInfo()}
     <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${others === 9 ? 3 : Math.floor(others / 2)};--levels:${Math.ceil(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
       <div class="felt"></div>
-      ${finished ? (lesson ? lessonResult(lesson.state) : results()) : seats() + center() + hand()}
+      ${finished ? (lesson ? lessonResult(lesson.state) : results()) : seats() + center() + hand() + ownSeat()}
       ${!nav && data.bidReveal && view.phase === 'play' ? bidReveal(view, data.players, data.seat, escape, data.bidReveal) : ''}
     </section>
     ${isTurn() ? '<div class="tap-play"><span>Tap a card to select</span><button class="gold" data-do="confirm-play" disabled>Play card</button></div>' : ''}
@@ -1000,16 +1011,19 @@ function profileDetails(i) {
 function showScores() {
   const { players } = data
   const results = review < 0 ? data.results : data.results.slice(0, view.round - 1)
+  // The round being played counts its tricks so far, so the total matches the scoreboard.
+  const playing = ['play', 'trick'].includes(tableView.phase)
+  const rounds = playing ? [...results, { active: view.active, earned: tableView.won }] : results
   const scores = players.map((_, i) =>
-    results.reduce((total, r) => total + (r.earned[r.active.indexOf(i)] ?? 0), 0),
+    rounds.reduce((total, r) => total + (r.earned[r.active.indexOf(i)] ?? 0), 0),
   )
   const own = (j) => (j === data.seat ? ' class="you"' : '')
   dialog(
     'Scoreboard',
     `<div class="scroll" id="full-scores"><table><thead><tr><th>Round</th>${players.map((p, j) => `<th${own(j)}>${j === data.seat ? 'You' : escape(p.name)}</th>`).join('')}</tr></thead><tbody>
-    ${results.map((r, i) => `<tr><td>${i < view.rounds ? i + 1 : 'Playoff' + (results.length > view.rounds + 1 ? ' ' + (i - view.rounds + 1) : '')}</td>${players.map((_, j) => `<td${own(j)}>${r.earned[r.active.indexOf(j)] ?? '–'}</td>`).join('')}</tr>`).join('')}
+    ${rounds.map((r, i) => `<tr><td>${i < view.rounds ? i + 1 : 'Playoff' + (rounds.length > view.rounds + 1 ? ' ' + (i - view.rounds + 1) : '')}</td>${players.map((_, j) => `<td${own(j)}>${r.earned[r.active.indexOf(j)] ?? '–'}</td>`).join('')}</tr>`).join('')}
     <tr class="highlight"><td>Total</td>${scores.map((s, j) => `<td${own(j)}>${s}</td>`).join('')}</tr></tbody></table></div>`,
-    '<p>Points from completed rounds. Exact calls earn a 10-point bonus.</p>',
+    '<p>One point for each trick won. The 10 for an exact call is added when the round ends.</p>',
   )
 }
 function showHistory() {
