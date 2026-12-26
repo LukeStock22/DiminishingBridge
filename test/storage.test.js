@@ -56,6 +56,7 @@ test('Postgres commits rooms and immutable completed games, and rejects stale re
   await assert.rejects(store.save(stale), /Stale table revision/)
   const finishedId = restored.gameId
   restored.game.phase = 'over'
+  restored.game.scores = [40, 52]
   await store.save(restored)
   assert.deepEqual(await store.activeRooms('verified-user'), [])
   restored.game = new Game(2)
@@ -63,7 +64,9 @@ test('Postgres commits rooms and immutable completed games, and rejects stale re
   await store.save(restored)
   const archived = await db.query('SELECT game_id FROM bridge_game_archives')
   assert.deepEqual(archived.rows.map((row) => row.game_id), [finishedId])
-  assert.equal((await store.listArchives('verified-user')).length, 1)
+  const [listed, ...others] = await store.listArchives('verified-user')
+  assert.equal(others.length, 0)
+  assert.deepEqual([listed.place, listed.players, listed.points], [2, 2, 40])
   assert.equal((await store.loadArchive(finishedId, 'verified-user')).seat, 0)
   assert.equal(await store.loadArchive(finishedId, 'another-user'), null)
   assert.equal((await store.load(original.code)).gameId, restored.gameId)
@@ -96,10 +99,20 @@ test('daily attempts enforce one run per identity and server-timed bids', async 
   const score = scoreDaily(hands, attempt.state.bids, 8)
   assert.equal(await store.finishDaily(player, day, score), true)
   assert.equal(await store.finishDaily(player, day, { ...score, total: 99999 }), false)
-  const leaderboard = await store.dailyLeaderboard(day)
+  const { rows: leaderboard } = await store.dailyLeaderboard(day, player)
   assert.equal(leaderboard.length, 1)
   assert.equal(leaderboard[0].display_name, 'Player')
   assert.equal(leaderboard[0].score, score.total)
+  await store.dailyAttempt(player, day, 'Renamed')
+  assert.equal((await store.dailyLeaderboard(day)).rows[0].display_name, 'Renamed')
+  // Later finishers move the standing, equal scores share it, and nobody's id is returned.
+  for (const [id, points] of [['ahead', 9999], ['tied', score.total], ['behind', -1]])
+    await db.query(`INSERT INTO bridge_daily_attempts (player_id, day, display_name, state, result, score, completed_at)
+      VALUES ($1, $2, $1, '{}', '{}', $3, now())`, [id, day, points])
+  const later = await store.dailyLeaderboard(day, player)
+  assert.deepEqual([later.rank, later.players], [2, 4])
+  assert.deepEqual(later.rows.map((row) => row.rank), [1, 2, 2, 4])
+  assert.ok(later.rows.every((row) => !('player_id' in row)))
   assert.equal((await store.dailyAttempt(player, day, 'Player')).result.total, score.total)
 
   const legacyDay = '2026-12-24'

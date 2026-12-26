@@ -201,6 +201,91 @@ nav .daily-launch {
 .daily-result-stats small {
   display: block;
 }
+.daily-result-stats.ranked {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.daily-result-stats.ranked h3 small {
+  display: inline;
+}
+.daily-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 16px 0 6px;
+  padding: 4px;
+  background: #0d1919;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.daily-tabs button {
+  height: 40px;
+  color: var(--muted);
+  background: none;
+  border-radius: 9px;
+}
+.daily-tabs [aria-selected='true'] {
+  color: var(--text);
+  background: #29403d;
+}
+.daily-body [role='tabpanel'],
+.daily-body [role='tabpanel'] + button,
+.daily-body > div + button.full {
+  margin-top: 8px;
+}
+.daily-info {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  margin: -14px -8px -14px 0;
+  padding: 0;
+  vertical-align: middle;
+}
+.daily-info[aria-expanded='true'] {
+  color: var(--gold);
+}
+.daily-info-text {
+  margin: 8px 0;
+  padding: 2px 14px;
+  font-size: 13px;
+  background: #0d1919;
+  border-radius: 12px;
+}
+.daily-info-text p {
+  margin: 10px 0;
+}
+.daily-ranks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.daily-ranks li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.daily-ranks li > span {
+  color: var(--muted);
+  font-weight: 700;
+}
+.daily-ranks strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daily-ranks .you > * {
+  color: var(--gold);
+}
+.daily-ranks strong small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+.daily-empty {
+  text-align: center;
+}
 .daily-share-status:empty {
   display: none;
 }
@@ -322,6 +407,21 @@ nav .daily-launch {
   }
   .daily-body h3 {
     font-size: 20px;
+  }
+  .daily-result-stats.ranked {
+    gap: 6px;
+  }
+  .daily-result-stats.ranked h3 {
+    font-size: 23px;
+  }
+  .daily-result-stats.ranked h3 small {
+    font-size: 15px;
+  }
+  .daily-result-stats.ranked b {
+    font-size: 13px;
+  }
+  .daily-result-stats.ranked div > small {
+    font-size: 11px;
   }
   .daily-intro h3 {
     font-size: 26px;

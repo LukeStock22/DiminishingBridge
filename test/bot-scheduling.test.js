@@ -53,6 +53,7 @@ test('faster bids complete during one in-flight Hard search despite table update
   await cp(new URL('../server.js', import.meta.url), join(root, 'server.js'))
   await cp(new URL('../game.js', import.meta.url), join(root, 'game.js'))
   await cp(new URL('../daily-api.js', import.meta.url), join(root, 'daily-api.js'))
+  await cp(new URL('../auth.js', import.meta.url), join(root, 'auth.js'))
   await cp(new URL('../daily-authority.js', import.meta.url), join(root, 'daily-authority.js'))
   await cp(new URL('../search-stats.js', import.meta.url), join(root, 'search-stats.js'))
   await writeFile(join(root, 'package.json'), '{"type":"module"}')
