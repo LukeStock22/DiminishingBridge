@@ -48,6 +48,12 @@ export function restoreRoom(snapshot) {
 export class GameStore {
   constructor(options, pool) {
     this.pool = pool ?? new Pool(options)
+    // The database may close a connection at any time. Without a listener that stops the whole
+    // server. The pool replaces the connection, and a query that was using it still fails.
+    if (!pool) {
+      this.pool.on('error', () => console.warn('A database connection was closed.'))
+      this.pool.on('connect', (client) => client.on('error', () => {}))
+    }
     this.finals = new Map()
   }
 

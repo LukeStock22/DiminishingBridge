@@ -40,3 +40,14 @@ test('the suggested path teaches following suit, trumping and leading', () => {
   for (const heading of ['Call your tricks', 'Follow suit', 'You may play anything', 'You win with 9♠', 'You lead']) assert.ok(headings.includes(heading), heading)
   assert.deepEqual(widths, [1, 2, 1])
 })
+
+test('a won trick is explained correctly when spades were led', () => {
+  const lesson = createLesson()
+  lesson.call(3)
+  lesson.next()
+  lesson.play(46)
+  while (lesson.cpuTurn()) lesson.cpu()
+  const [, text] = lessonNote(lesson.state)
+  assert.match(text, /highest spade/)
+  assert.doesNotMatch(text, /nobody played a spade/)
+})

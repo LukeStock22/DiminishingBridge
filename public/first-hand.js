@@ -76,7 +76,7 @@ export function lessonNote({ phase, turn, calls, won, trick, waiting, hands }) {
   if (phase === 'trick') {
     const { seat, card } = winner(trick)
     const led = suit(trick[0].card)
-    const why = suit(card) === 3 && led !== 3 ? 'A spade beats every other suit.' : `It is the highest ${suits[led]}, and nobody played a spade.`
+    const why = suit(card) === 3 && led !== 3 ? 'A spade beats every other suit.' : led === 3 ? 'It is the highest spade.' : `It is the highest ${suits[led]}, and nobody played a spade.`
     const tally = seat === 0 ? ` You have ${plural(won[0], 'trick')} and called ${calls[0]}.` : ''
     return [`${seat ? names[seat] + ' wins' : 'You win'} with ${label(card)}`, why + tally]
   }

@@ -3482,3 +3482,6 @@ dialog:has(#full-scores) { width: fit-content; min-width: min(480px, 94vw); max-
   .lesson-note { flex-wrap: wrap; min-height: 152px; align-content: center; padding: 10px 4px 10px 14px; gap: 6px; }
   .lesson-note .gold { order: 3; flex: 1 0 calc(100% - 12px); margin-right: 10px; }
 }
+
+/* The scrolling results box cut off the winner's ring and glow. */
+.results:has(.winner) { padding-top: 12px; }

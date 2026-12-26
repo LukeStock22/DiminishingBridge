@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
@@ -119,4 +120,35 @@ test('daily attempts enforce one run per identity and server-timed bids', async 
   await store.dailyAttempt(player, legacyDay, 'Player')
   await store.updateDaily(player, legacyDay, (state) => state.bids.push(0))
   assert.deepEqual(await store.dailyDeals(legacyDay), dailyHands(legacyDay))
+})
+
+test('a database that drops an idle connection does not stop the server', async (t) => {
+  // Speaks just enough of the Postgres protocol to answer once and then hang up.
+  const message = (type, body) => {
+    const head = Buffer.alloc(5)
+    head.write(type)
+    head.writeInt32BE(body.length + 4, 1)
+    return Buffer.concat([head, body])
+  }
+  const ready = message('Z', Buffer.from('I'))
+  let connections = 0
+  const database = createServer((socket) => {
+    connections++
+    socket.on('error', () => {})
+    socket.once('data', () => {
+      socket.write(Buffer.concat([message('R', Buffer.alloc(4)), ready]))
+      socket.on('data', () => {
+        socket.write(Buffer.concat([message('C', Buffer.from('SELECT 0\0')), ready]))
+        setTimeout(() => socket.destroy(), 20)
+      })
+    })
+  })
+  await new Promise((resolve) => database.listen(0, '127.0.0.1', resolve))
+  const store = new GameStore({ connectionString: `postgresql://u@127.0.0.1:${database.address().port}/d?sslmode=disable` })
+  t.after(async () => { await store.close(); database.close() })
+  await store.pool.query('SELECT 1')
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  // Without the listener the test process itself would have stopped by now.
+  await store.pool.query('SELECT 1')
+  assert.equal(connections, 2)
 })

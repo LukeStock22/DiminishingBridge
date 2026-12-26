@@ -206,6 +206,8 @@
   .home-analysis-foot { gap: 10px; }
 }
 @media (max-width: 374px) {
+  /* The round and its bars reach the top player here, so only the round stays. */
+  .scene-steps { display: none; }
   /* Four names and percentages do not fit two across here. */
   .home-share svg { height: 30px; }
   .home-share ul { grid-template-columns: 1fr; line-height: 1.35; }

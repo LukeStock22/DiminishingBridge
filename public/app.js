@@ -231,6 +231,8 @@ function connect() {
     ready = true
     const code = getCode()
     const token = sessionStorage['seat-' + code]
+    // A saved game stays on screen until the player starts something else.
+    if (data?.archive) return
     if (code) queued = undefined
     if (code && (token || signedIn)) send('resume', null, { code, token })
     else if (code) showJoin(code)
@@ -339,6 +341,8 @@ const selfName = (i) => (view.active[i] === data.seat ? 'You' : playerName(i))
 const title = (v) => (v.round > v.rounds ? 'Playoff ' + (v.round - v.rounds) : 'Round ' + v.round)
 const tricksDone = (v) => (v.hidden ?? 0) + v.played.length / v.active.length
 const isTurn = () => review < 0 && !data.bidReveal && !lesson?.state.waiting && view.phase === 'play' && view.turn === view.me
+// Someone who left a finished game is not offline in its review or in a saved game.
+const isAway = (p) => !p.level && !p.online && !data.archive && review < 0
 const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
 
 function tableInfo() {
@@ -378,7 +382,7 @@ function seat(i, pos, phone) {
   const analyzing =
     review < 0 && p.live && view.active[i] !== data.seat && data.players.filter((other) => !other.level).length > 1
   const status =
-    !p.online && !p.level
+    isAway(p)
       ? 'Offline'
       : phase === 'call'
         ? called[i]
@@ -553,7 +557,7 @@ function board() {
       ${rows.map(({ p, seat, i, score }) => {
         const name = seat === data.seat ? 'You' : escape(p.name)
         const tag = i >= 0 && playerTags(view.profiles?.[i], timing[i])[0]
-        const identity = `${avatar(p)}<span><strong>${name}</strong><small>${tag ? escape(tag.label) : i < 0 ? 'Not in playoff' : p.level ? escape(p.level) + ' CPU' : !p.online ? 'Offline' : 'Human'}</small></span>`
+        const identity = `${avatar(p)}<span><strong>${name}</strong><small>${tag ? escape(tag.label) : i < 0 ? 'Not in playoff' : p.level ? escape(p.level) + ' CPU' : isAway(p) ? 'Offline' : 'Human'}</small></span>`
         return `<tr class="${seat === data.seat ? 'you' : ''}"><td>${i < 0 ? `<div class="identity">${identity}</div>` : `<button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${name} profile">${identity}</button>`}</td>
           <td>${i < 0 ? '–' : calls[i] ?? (called[i] ? icon('lock') : '–')}</td><td>${i < 0 || phase === 'call' ? '–' : won[i]}</td><td>${score}</td></tr>`
       }).join('')}</tbody></table></section>`
@@ -568,7 +572,7 @@ function board() {
         const tag = playerTags(view.profiles?.[i], timing[i])[0]
         return `<tr class="${i === view.me ? 'you' : ''}">
       <td><button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${view.active[i] === data.seat ? 'your' : selfName(i)} profile">${avatar(p)}<span><strong>${selfName(i)}</strong>
-      ${tag ? `<small class="tendency" title="${tag.detail}">${tag.label}</small>` : `<small>${p.level ? p.level + ' CPU' : !p.online ? 'Offline' : i === view.me ? 'Human' : 'Online'}</small>`}</span></button></td>
+      ${tag ? `<small class="tendency" title="${tag.detail}">${tag.label}</small>` : `<small>${p.level ? p.level + ' CPU' : isAway(p) ? 'Offline' : i === view.me || !p.online ? 'Human' : 'Online'}</small>`}</span></button></td>
       <td>${calls[i] ?? (called[i] ? icon('lock') : '–')}</td>
       <td>${phase === 'call' ? '–' : won[i]}</td><td>${scores[i]}</td></tr>`
       })
@@ -814,12 +818,16 @@ document.addEventListener('keydown', (event) => {
   goToMove(event.key === 'ArrowLeft' ? nav.previous : nav.forward, '.round-moves [aria-current="step"]')
 })
 
-document.addEventListener('click', (event) => {
-  const dialog = event.target
-  if (!(dialog instanceof HTMLDialogElement) || !dialog.open) return
+const outside = (dialog, { clientX, clientY }) => {
+  if (!(dialog instanceof HTMLDialogElement) || !dialog.open) return false
   const { left, right, top, bottom } = dialog.getBoundingClientRect()
-  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
-    dialog.close()
+  return clientX < left || clientX > right || clientY < top || clientY > bottom
+}
+// Selecting text and letting go outside also ends in a click there, so the press has to start outside.
+let pressedOutside = false
+document.addEventListener('pointerdown', (event) => { pressedOutside = outside(event.target, event) }, true)
+document.addEventListener('click', (event) => {
+  if (pressedOutside && outside(event.target, event)) event.target.close()
 })
 
 // Explanations stay behind the info button until someone asks for them.
@@ -1258,6 +1266,8 @@ if (params.has('history')) {
     syncOpportunities(data)
     syncAnalysis(data)
     render()
+    // New game and Quick start need the server from here too.
+    connect()
   }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return home</a></p>' })
 } else {
   if (!getCode()) home()
