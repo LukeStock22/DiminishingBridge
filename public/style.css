@@ -3057,6 +3057,14 @@ dialog:has(#guide) {
     letter-spacing: -0.2px;
   }
 }
+@media (max-width: 374px) {
+  .narrow-seats:not(.crowd) .badge small {
+    font-size: 10px;
+  }
+  .narrow-seats:not(.crowd) .ready .icon {
+    display: none;
+  }
+}
 @media (max-width: 350px) {
   .stage:not(.narrow-seats) .seat .badge {
     gap: 4px;
