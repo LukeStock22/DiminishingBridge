@@ -1,4 +1,5 @@
-import { createSearch, futureScores, seeded } from './model.js'
+import { forecastSearch } from './forecast.js'
+import { futureScores, seeded } from './model.js'
 
 // Both perspectives retain their full accumulators and RNG state. Discard
 // them on a position change, and only spend CPU on the visible perspective.
@@ -87,7 +88,7 @@ self.onmessage = ({ data }) => {
   const scope = open ? JSON.stringify(view.known) : 'personal'
   active = jobs.get(scope)
   if (!active) {
-    const search = createSearch(view, levels, seeded(858193))
+    const search = forecastSearch(view, levels, seeded(858193))
     const waiting = view.phase === 'play' && view.me !== view.turn
     active = {
       view,

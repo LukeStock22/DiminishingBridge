@@ -250,7 +250,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction, evid
     squared = 0,
     hasFuture = false
 
-  function add(future, train = false, onTrial) {
+  function add(future, train = false, onTrial, onStanding) {
     if (future) hasFuture = true
     const hands = sample?.(random)
     const policy = policyFor(styles, random)
@@ -325,6 +325,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction, evid
       }
       // End-of-round standings, with tied leaders sharing the lead.
       const standing = scores.map((s, i) => s - (future?.[i] ?? 0))
+      onStanding?.(row.action, standing, weight)
       const top = Math.max(...standing),
         part = weight / standing.filter((s) => s === top).length
       for (let i = 0; i < levels.length; i++) if (standing[i] === top) row.lead[i] += part
