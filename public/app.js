@@ -323,6 +323,8 @@ function connect() {
     else show()
   }
   socket.onclose = ({ code }) => {
+    // Without a seat there is nothing to lose, so the page stays as it is until it is used.
+    if (code === 4001 && !data) return reconnect.rest()
     if (code === 4001 || code === 4002) {
       delete sessionStorage['seat-' + getCode()]
       modal.close()

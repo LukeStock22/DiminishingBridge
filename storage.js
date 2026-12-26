@@ -45,38 +45,58 @@ export function restoreRoom(snapshot) {
   }
 }
 
+// The free database sleeps when nobody needs it. Checking its tables on the first real
+// query, not when the server starts, lets a visit that saves nothing leave it asleep.
+export function preparedPool(pool, prepare) {
+  let ready
+  const prepared = () => (ready ??= prepare(pool).catch((error) => {
+    ready = undefined
+    throw error
+  }))
+  return {
+    async query(...args) {
+      await prepared()
+      return pool.query(...args)
+    },
+    async connect() {
+      await prepared()
+      return pool.connect()
+    },
+  }
+}
+
 export class GameStore {
   constructor(options, pool) {
     this.pool = pool ?? new Pool(options)
     this.finals = new Map()
   }
 
-  async initialize() {
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_rooms (
+  async initialize(pool = this.pool) {
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_rooms (
       code text PRIMARY KEY, revision bigint NOT NULL, snapshot bytea NOT NULL,
       updated_at timestamptz NOT NULL DEFAULT now()
     )`)
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_archives (
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_archives (
       game_id uuid PRIMARY KEY, room_code text NOT NULL, snapshot bytea NOT NULL,
       finished_at timestamptz NOT NULL DEFAULT now()
     )`)
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_players (
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_players (
       game_id uuid NOT NULL REFERENCES bridge_game_archives(game_id), player_id text NOT NULL,
       seat integer NOT NULL, PRIMARY KEY (game_id, player_id)
     )`)
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_room_players (
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_room_players (
       room_code text NOT NULL REFERENCES bridge_rooms(code) ON DELETE CASCADE,
       player_id text NOT NULL, PRIMARY KEY (room_code, player_id)
     )`)
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_attempts (
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_attempts (
       player_id text NOT NULL, day text NOT NULL, display_name text NOT NULL,
       state jsonb NOT NULL, result jsonb, score double precision,
       completed_at timestamptz, PRIMARY KEY (player_id, day)
     )`)
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_deals (
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_deals (
       day text PRIMARY KEY, hands jsonb NOT NULL
     )`)
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_analysis (
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_analysis (
       day text PRIMARY KEY, analysis bytea NOT NULL
     )`)
   }

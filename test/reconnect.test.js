@@ -37,3 +37,11 @@ test('retries stop once an unattended page has been idle long enough', () => {
   while (link.closed()) pass(60000)
   assert.equal(timers.length, 5)
 })
+
+test('a page the server put to rest waits for its next use', () => {
+  const { link, timers, connects } = page()
+  link.rest()
+  assert.equal(timers.length, 0)
+  link.use()
+  assert.equal(connects(), 1)
+})

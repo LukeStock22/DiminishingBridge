@@ -9,8 +9,8 @@ export class AccountAnalysis {
     this.running = false
   }
 
-  async initialize() {
-    await this.store.pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_analysis (
+  async initialize(pool = this.store.pool) {
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_analysis (
       game_id uuid NOT NULL, player_id text NOT NULL, version integer NOT NULL,
       result jsonb NOT NULL, PRIMARY KEY (game_id, player_id, version)
     )`)

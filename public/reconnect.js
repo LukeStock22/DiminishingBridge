@@ -15,6 +15,8 @@ export function createReconnect({ connect, now = Date.now, later = setTimeout })
       waiting = false
       connect()
     },
+    // The server asked an unused page to stop, so wait even if it was touched lately.
+    rest() { waiting = true },
     // Returns whether it is trying again now.
     closed() {
       waiting = idle()

@@ -42,14 +42,14 @@ export class RecordBook {
     this.names = new Map()
   }
 
-  async initialize() {
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_records (
+  async initialize(pool = this.pool) {
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_game_records (
       game_id uuid NOT NULL REFERENCES bridge_game_archives(game_id), player_id text NOT NULL,
       seat integer NOT NULL, seat_name text NOT NULL, players integer NOT NULL, cpus integer NOT NULL,
       points integer NOT NULL, exact integer NOT NULL, rounds integer NOT NULL, clean boolean NOT NULL,
       finished_at timestamptz NOT NULL, PRIMARY KEY (game_id, player_id)
     )`)
-    await this.pool.query(`CREATE TABLE IF NOT EXISTS bridge_player_names (
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_player_names (
       player_id text PRIMARY KEY, name text NOT NULL
     )`)
   }

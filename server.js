@@ -158,15 +158,19 @@ let store
 let accountAnalysis, recordBook
 if (process.env.DATABASE_URL) {
   try {
-    const { GameStore } = await import('./storage.js')
+    const { GameStore, preparedPool } = await import('./storage.js')
     store = new GameStore({ connectionString: process.env.DATABASE_URL, idleTimeoutMillis: 10000 })
-    await store.initialize()
+    store.pool = preparedPool(store.pool, async (pool) => {
+      await store.initialize(pool)
+      await accountAnalysis.initialize(pool)
+      await recordBook.initialize(pool)
+      // Losing these counts must never stop a game.
+      await hardStats.initialize(pool).catch(() => console.warn('Could not prepare the Hard search counts.'))
+    })
     const { AccountAnalysis } = await import('./account-analysis.js')
     accountAnalysis = new AccountAnalysis(store)
-    await accountAnalysis.initialize()
     const { RecordBook } = await import('./records.js')
     recordBook = new RecordBook(store, accountAnalysis)
-    await recordBook.initialize()
   } catch {
     console.error('Could not initialize game storage.')
     process.exit(1)
@@ -175,8 +179,6 @@ if (process.env.DATABASE_URL) {
 // Longest time Hard may think, in milliseconds. 0 removes the limit.
 const hardLimit = Number(process.env.HARD_LIMIT_MS ?? 3000)
 const hardStats = new SearchStats(store?.pool, hardLimit)
-// Losing these counts must never stop a game.
-await hardStats.initialize().catch(() => console.warn('Could not prepare the Hard search counts.'))
 const flushStats = () => hardStats.flush().catch(() => console.warn('Could not save the Hard search counts.'))
 setInterval(flushStats, 60000).unref()
 process.once('SIGTERM', async () => {
@@ -440,6 +442,7 @@ async function leave(room, player, ws) {
 
 const sockets = new WebSocketServer({ server, maxPayload: 2048 })
 sockets.on('connection', (ws, request) => {
+  ws.used = Date.now()
   ws.on('error', () => ws.terminate())
   ws.alive = true
   ws.on('pong', () => {
@@ -451,6 +454,7 @@ sockets.on('connection', (ws, request) => {
   let room, player
   ws.on('close', () => enqueue(() => leave(room, player, ws)))
   ws.on('message', (bytes) => enqueue(async () => {
+    ws.used = Date.now()
     try {
       const { type, name, code, token, value, version, coach, cpus } = JSON.parse(bytes)
       const user = identity ? await identity.user(request).catch(() => undefined) : null
@@ -584,6 +588,15 @@ sockets.on('connection', (ws, request) => {
     }
   }))
 })
+
+// Tell a forgotten home page to stop just before the host sleeps at 15 quiet minutes.
+// Otherwise a tab from before the page learned to wait would wake the server at once.
+const forgottenAfter = Number(process.env.FORGOTTEN_MS ?? 13 * 60000)
+setInterval(() => {
+  const seated = new Set([...rooms.values()].flatMap((room) => room.players.map((p) => p.ws)))
+  for (const ws of sockets.clients)
+    if (!seated.has(ws) && Date.now() - ws.used >= forgottenAfter) ws.close(4001)
+}, Math.min(60000, forgottenAfter)).unref()
 
 // Clear stale seats even if a sleeping client never sends a close frame.
 setInterval(() => {
