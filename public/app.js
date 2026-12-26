@@ -4,6 +4,7 @@ import { bidReveal } from './bid-reveal.js'
 import { movement, standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
 import { openGuide } from './guide.js'
+import { openRecords } from './records.js'
 import { motionLeft, playMotion, queueMotion } from './motion.js'
 import {
   completedTrick,
@@ -715,6 +716,14 @@ function dialog(heading, html) {
     html
   modal.showModal()
 }
+function help(page, html) {
+  dialog(
+    'How to play',
+    `<div class="review-sections help-tabs" role="group" aria-label="Help section">
+      ${[['rules', 'Rules'], ['guide', 'Analysis guide']].map(([id, title]) => `<button data-do="${id}" aria-pressed="${id === page}">${title}</button>`).join('')}
+    </div>${html}`,
+  )
+}
 function roomForm(code) {
   const join = code !== undefined
   dialog(
@@ -727,7 +736,7 @@ function roomForm(code) {
         : `<p>Invite friends and add CPUs in the lobby. Each table seats 2–10 players.</p>`
     }
     <button class="gold full">${join ? 'Join table' : 'Create table'}</button>
-    ${join ? '' : '<button type="button" class="outline full" data-do="practice">Quick practice with 3 CPUs</button>'}
+    ${join ? '' : '<button type="button" class="outline full" data-do="practice">Quick practice with 3 CPUs</button><button type="button" class="plain full" data-do="join">Join with a table code</button>'}
     </form>`,
   )
   $('#roomform').onsubmit = (event) => {
@@ -878,7 +887,7 @@ document.addEventListener('click', async (event) => {
       if (data?.history) return openOpportunities(data, dialog, escape)
       return
     case 'guide':
-      return openGuide(dialog)
+      return openGuide((_, html) => help('guide', html))
     case 'map':
       return dialog('Bids &amp; plays by round', mapPanel(nav))
     case 'map-jump':
@@ -887,7 +896,9 @@ document.addEventListener('click', async (event) => {
       goToMove(value, '.round-moves [aria-current="step"]')
       return $('.reviewtools').scrollIntoView({ block: 'nearest' })
     case 'rules':
-      return dialog('How to play', rules)
+      return help('rules', rules)
+    case 'records':
+      return openRecords(dialog, escape)
     case 'close':
       return modal.close()
     case 'new':

@@ -298,11 +298,6 @@ nav .daily-launch {
     animation: reveal 0.2s ease-out;
   }
 }
-@media (max-width: 1200px) {
-  nav .guide-launch span {
-    display: none;
-  }
-}
 @media (max-width: 760px) {
   nav {
     gap: 6px;

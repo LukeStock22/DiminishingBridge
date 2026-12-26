@@ -1,0 +1,45 @@
+dialog:has(#records) { width: min(760px, 95vw); }
+.record-filter { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 700; }
+/* The switch keeps its usual size with a touch target around it. */
+.record-filter button::after { content: ''; position: absolute; inset: -11px; }
+.record-sizes { display: flex; align-items: center; gap: 3px; margin-top: 6px; padding: 3px; background: #0d1617; border: 1px solid var(--line); border-radius: 11px; }
+.record-sizes span { padding: 0 12px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.record-sizes button { flex: 1; min-width: 0; height: 38px; padding: 0; color: var(--text); background: none; border: 0; border-radius: 8px; }
+.record-sizes .none { color: #75868a; }
+.record-sizes [aria-pressed='true'] { color: var(--gold); background: #2a3939; }
+.record-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+.record-list { min-width: 0; }
+.record-list h3 { margin: 20px 0 6px; }
+.record-list > p { margin: 8px 0; }
+.record-list ol { margin: 0; padding: 0; list-style: none; }
+.record-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 52px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.record-list li:last-child { border-bottom: 0; }
+.record-rank { color: var(--muted); font-weight: 700; }
+.record-list strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-list small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.record-list b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.record-list li.you { background: #f3cb841a; border-radius: 10px; }
+.record-list .you :is(b, .record-rank) { color: var(--gold); }
+.record-all { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.record-all + .record-pair h3 { margin-top: 10px; }
+#records details { margin-top: 18px; }
+#records summary { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-weight: 700; cursor: pointer; }
+#records summary::-webkit-details-marker { display: none; }
+#records details p { margin: 0 0 6px; }
+.help-tabs { margin: 14px 0; }
+.help-tabs button { height: 40px; font-size: 13px; }
+@media (max-width: 600px) {
+  .record-pair { grid-template-columns: 1fr; }
+  .record-sizes { flex-wrap: wrap; }
+  .record-sizes span { width: 100%; padding: 5px 8px 0; }
+}
+/* Icon-only navigation keeps finger-sized buttons. */
+@media (max-width: 1100px) {
+  nav { gap: 4px; }
+  nav .plain, nav .daily-launch { width: 44px; margin: 0; }
+}
+@media (max-width: 440px) {
+  .nav nav { gap: 0; }
+  nav .plain, nav .daily-launch { width: 35px; }
+  nav .gold { margin-left: 4px; }
+}

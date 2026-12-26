@@ -27,6 +27,7 @@ const server = createServer(async (req, res) => {
     if (path === '/api/daily') return await handleDaily(req, res)
     if (path === '/api/session') {
       const user = identity ? await identity.user(req) : null
+      if (user && recordBook) void recordBook.remember(user.id, publicName(user)).catch(() => {})
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify({ user }))
     }
@@ -42,6 +43,16 @@ const server = createServer(async (req, res) => {
       const summary = await accountAnalysis.summary(user.id)
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify(summary))
+    }
+    if (path === '/api/records') {
+      if (req.method !== 'GET') return res.writeHead(405).end()
+      const user = identity && await identity.user(req)
+      if (!user) return res.writeHead(401).end()
+      if (!recordBook) return res.writeHead(503).end()
+      await recordBook.remember(user.id, publicName(user))
+      const records = await recordBook.top(user.id, new URL(req.url, 'http://localhost').searchParams.get('cpus') === '1')
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify(records))
     }
     if (path === '/api/rooms') {
       if (req.method !== 'GET') return res.writeHead(405).end()
@@ -115,13 +126,14 @@ const server = createServer(async (req, res) => {
 })
 
 const rooms = new Map()
-let identity, identityBundle
+let identity, identityBundle, publicName
 const appOrigin = process.env.APP_ORIGIN
 if (process.env.NEON_AUTH_BASE_URL || process.env.NEON_AUTH_COOKIE_SECRET) {
   try {
-    const { createIdentityService } = await import('./auth.js')
+    const auth = await import('./auth.js')
+    publicName = auth.publicName
     const { build } = await import('esbuild')
-    identity = createIdentityService({ baseUrl: process.env.NEON_AUTH_BASE_URL, secret: process.env.NEON_AUTH_COOKIE_SECRET, origin: appOrigin })
+    identity = auth.createIdentityService({ baseUrl: process.env.NEON_AUTH_BASE_URL, secret: process.env.NEON_AUTH_COOKIE_SECRET, origin: appOrigin })
     const bundle = await build({ entryPoints: ['./public/identity-entry.js'], bundle: true, write: false, platform: 'browser', format: 'esm', minify: true })
     identityBundle = bundle.outputFiles[0].contents
   } catch {
@@ -130,7 +142,7 @@ if (process.env.NEON_AUTH_BASE_URL || process.env.NEON_AUTH_COOKIE_SECRET) {
   }
 }
 let store
-let accountAnalysis
+let accountAnalysis, recordBook
 if (process.env.DATABASE_URL) {
   try {
     const { GameStore } = await import('./storage.js')
@@ -139,6 +151,9 @@ if (process.env.DATABASE_URL) {
     const { AccountAnalysis } = await import('./account-analysis.js')
     accountAnalysis = new AccountAnalysis(store)
     await accountAnalysis.initialize()
+    const { RecordBook } = await import('./records.js')
+    recordBook = new RecordBook(store, accountAnalysis)
+    await recordBook.initialize()
   } catch {
     console.error('Could not initialize game storage.')
     process.exit(1)

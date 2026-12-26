@@ -1,0 +1,134 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+import { AccountAnalysis } from '../account-analysis.js'
+import { Game } from '../game.js'
+import { legal } from '../public/rules.js'
+import { GameStore } from '../storage.js'
+import { RecordBook, gameRecord } from '../records.js'
+import { busiestSize, recordList } from '../public/records.js'
+import { publicName } from '../auth.js'
+
+const everyone = (count) => Array.from({ length: count }, (_, i) => i)
+function round(count, assisted, exact = []) {
+  const calls = Array(count).fill(1)
+  return { active: everyone(count), calls, won: calls.map((_, i) => (exact.includes(i) ? 1 : 0)), assisted }
+}
+function finished({ scores, results, cpus = [], cutoffs = null, prefix = 'user' }) {
+  return {
+    format: 1, gameOwnerCutoffs: cutoffs,
+    players: scores.map((_, i) => ({ name: 'Seat ' + i, level: cpus.includes(i) ? 'Medium' : undefined, userId: prefix + i })),
+    game: { active: everyone(scores.length), hands: [], history: [], results, scores, phase: 'over' },
+  }
+}
+
+test('a game counts only when every round is known to have had live analysis off for that seat', () => {
+  const clean = finished({ scores: [30, 20], results: [round(2, [false, true], [0]), round(2, [false, false], [0, 1])] })
+  assert.deepEqual(gameRecord(clean, 0), { seatName: 'Seat 0', players: 2, cpus: 0, points: 30, exact: 2, rounds: 2, clean: true })
+  assert.equal(gameRecord(clean, 1).clean, false, 'one round with analysis rules the game out')
+  const older = finished({ scores: [30, 20], results: [round(2, [false, false]), round(2, undefined)] })
+  assert.equal(gameRecord(older, 0).clean, false, 'a round without the field is unknown')
+  const replaced = finished({ scores: [30, 20], results: [round(2, [false, false])], cutoffs: [4, null] })
+  assert.equal(gameRecord(replaced, 0).clean, false)
+  assert.equal(gameRecord(replaced, 1).clean, true)
+  const playoff = finished({ scores: [30, 20, 30], results: [round(3, [false, false, false]), { active: [0, 2], calls: [1, 0], won: [1, 0], assisted: [false, true] }] })
+  assert.deepEqual([0, 1, 2].map((seat) => gameRecord(playoff, seat).clean), [true, true, false])
+  assert.deepEqual([0, 1].map((seat) => gameRecord(playoff, seat).rounds), [2, 1])
+})
+
+test('records rank clean games by table size, and keep CPU games behind the toggle', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const pool = { query: (...args) => db.query(...args) }
+  const store = new GameStore({}, pool)
+  await store.initialize()
+  await db.query(`CREATE TABLE bridge_game_analysis (game_id uuid NOT NULL, player_id text NOT NULL, version integer NOT NULL,
+    result jsonb NOT NULL, PRIMARY KEY (game_id, player_id, version))`)
+  const scheduled = []
+  const book = new RecordBook(store, { schedule: (...args) => scheduled.push(args) })
+  await book.initialize()
+  const { gzipSync } = await import('node:zlib')
+  async function archive(saved, owners, losses) {
+    const id = randomUUID()
+    await db.query('INSERT INTO bridge_game_archives (game_id, room_code, snapshot) VALUES ($1, $2, $3)', [id, 'ABC234', gzipSync(JSON.stringify(saved))])
+    for (const [seat, owner] of owners.entries()) {
+      if (!owner) continue
+      await db.query('INSERT INTO bridge_game_players (game_id, player_id, seat) VALUES ($1, $2, $3)', [id, owner, seat])
+      if (losses) await db.query('INSERT INTO bridge_game_analysis VALUES ($1, $2, 1, $3)', [id, owner,
+        { call: { count: 4, loss: losses[seat] }, play: { count: seat ? 0 : 3, loss: 0.02 } }])
+    }
+    return id
+  }
+  const off = (count) => [round(count, Array(count).fill(false), [0])]
+  for (let i = 0; i < 6; i++) await archive(finished({ scores: [50 + i, 40], results: off(2) }), ['ann', 'bob'], [0.1, 0.1004])
+  await archive(finished({ scores: [90, 10, 10], results: off(3), cpus: [1, 2] }), ['ann', null, null], [0.01])
+  await archive(finished({ scores: [999, 40], results: [round(2, undefined)] }), ['ann', 'bob'], [0, 0])
+  const waiting = await archive(finished({ scores: [1, 2], results: off(2) }), ['ann', null])
+  await book.remember('ann', 'ann.smith')
+
+  const humans = await book.top('ann', false)
+  assert.deepEqual(Object.keys(humans.points), ['2'])
+  assert.deepEqual(humans.points[2].map((row) => row.value), [55, 54, 53, 52, 51])
+  assert.deepEqual([humans.points[2][0].name, humans.points[2][0].you, humans.points[2][0].rank], ['ann.smith', true, 1])
+  assert.equal(JSON.stringify(humans).includes('player_id'), false)
+  assert.equal(humans.calls[2][0].value, 1)
+  assert.equal(humans.calls[2][0].rank, humans.calls[2][4].rank, 'equal scores share a rank')
+  assert.deepEqual(new Set(humans.bidding.map((row) => row.value)), new Set([90]))
+  assert.equal(humans.bidding.length, 5)
+  assert.equal(humans.cardPlay.every((row) => row.you), true, 'a player with no scored choices has no accuracy')
+  assert.equal(humans.pending, 1)
+  assert.deepEqual(scheduled, [[waiting, 'ann', 0]])
+
+  const all = await book.top('bob', true)
+  assert.deepEqual(all.points[3].map((row) => [row.value, row.you]), [[90, false]])
+  assert.equal(all.bidding[0].value, 99)
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM bridge_game_records')).rows[0].n, 16)
+})
+
+test('record names never show a full email and are escaped in the page', () => {
+  assert.equal(publicName({ name: '', email: 'sam@example.com' }), 'sam')
+  assert.equal(publicName({ name: 'sam@example.com' }), 'sam')
+  const escape = (text) => text.replaceAll('<', '&lt;')
+  const html = recordList('Points', [{ rank: 1, name: '<b>', value: 5, you: true }], (row) => row.value, () => '', escape)
+  assert.match(html, /class="you"/)
+  assert.doesNotMatch(html, /<strong><b>/)
+  assert.match(recordList('Points', undefined), /No records yet/)
+  assert.equal(busiestSize({}), 4)
+  assert.equal(busiestSize({ 3: [1], 6: [1, 2] }), 6)
+})
+
+test('a real finished game reaches the record book with its accuracy', { timeout: 60000 }, async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const query = (...args) => db.query(...args)
+  const store = new GameStore({}, { query, connect: async () => ({ query, release() {} }) })
+  await store.initialize()
+  const analysis = new AccountAnalysis(store)
+  await analysis.initialize()
+  const book = new RecordBook(store, analysis)
+  await book.initialize()
+
+  const game = new Game(10)
+  while (game.phase !== 'over') {
+    if (game.phase === 'round') game.nextRound()
+    game.assist(1)
+    while (game.phase === 'call') game.call(game.calls.indexOf(null), 0)
+    while (['play', 'trick'].includes(game.phase)) {
+      if (game.phase === 'trick') game.collect()
+      else game.play(game.turn, legal(game.hands[game.turn], game.trick)[0])
+    }
+  }
+  const owners = game.scores.map((_, i) => (i < 2 ? 'user' + i : null))
+  const players = game.scores.map((_, i) => ({ name: 'P' + i, avatar: i, token: 't' + i, userId: owners[i] ?? undefined }))
+  await store.save({ code: 'ABC234', players, host: players[0], version: 1, updated: Date.now(), gameId: randomUUID(), gameOwners: owners, gameOwnerCutoffs: owners.map(() => null), game })
+
+  assert.equal((await book.top('user0', false)).pending, 1)
+  while (analysis.pending.size) await new Promise((resolve) => setTimeout(resolve, 50))
+  const records = await book.top('user0', false)
+  assert.equal(records.pending, 0)
+  assert.deepEqual(records.points[10].map((row) => [row.name, row.value, row.you]), [['P0', game.scores[0], true]])
+  assert.equal(records.calls[10][0].value, game.results.filter((r) => r.won[r.active.indexOf(0)] === 0 && r.active.includes(0)).length)
+  assert.equal(records.bidding.length, 1)
+  assert.ok(records.bidding[0].value >= 0 && records.bidding[0].value <= 100)
+})
