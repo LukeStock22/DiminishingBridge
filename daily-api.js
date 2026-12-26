@@ -70,7 +70,10 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
       if (req.url?.split('?')[0].endsWith('/history')) {
         if (post) return reply(405, { error: 'Unsupported method.' })
         if (!user?.id) return reply(401, { error: 'Sign in to see your past scores.' })
-        return reply(200, await store.dailyHistory(user.id, day))
+        const chosen = new URL(req.url, 'http://localhost').searchParams.get('day')
+        if (chosen === null) return reply(200, await store.dailyHistory(user.id, day))
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(chosen) || chosen > day) return reply(400, { error: 'Choose an earlier day.' })
+        return reply(200, { day: chosen, ...await store.dailyLeaderboard(chosen, user.id) })
       }
       const url = new URL(req.url ?? '/', 'http://localhost')
       if (url.pathname.endsWith('/past')) {
@@ -160,6 +163,7 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
         state: { day, bids: state.bids, deadline: state.deadline },
         result: complete ? result : null, now, name, handCount,
         leaderboard: leaderboard?.rows, players: leaderboard?.players, rank: leaderboard?.rank,
+        previousDay: leaderboard?.previous,
         currentHand: !complete && state.deadline > now ? visibleHand(hands[state.bids.length]) : null,
         reviewHands: complete ? hands.map(visibleHand) : undefined,
       })

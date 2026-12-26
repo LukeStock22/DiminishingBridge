@@ -133,7 +133,52 @@ export function openDaily(mode = 'daily') {
   const request = (url, options) => fetch(url, {
     cache: 'no-store', signal: controller.signal, ...options,
   })
-  function rankings() {
+  // The leaderboard on screen. Today's stays live; earlier days are final and kept while this is open.
+  let board, previousDay, boardRequest = 0
+  const boards = new Map()
+  const shownBoard = () => board ?? { day, rows: leaderboard, players, previous: previousDay }
+  function boardPanel() {
+    const { day: shown, players: count, previous } = shownBoard()
+    return `<div class="daily-board"><button class="plain" data-board-step="previous" aria-label="Earlier day" ${previous ? '' : 'disabled'}>${icon('left')}</button>
+      <div role="status"><strong>${shown === day ? 'Today' : shortDay(shown)}</strong><small>${count === 1 ? '1 player' : count + ' players'}</small></div>
+      <button class="plain" data-board-step="next" aria-label="Later day" ${shown === day ? 'disabled' : ''}>${icon('right')}</button></div>${rankings(shownBoard().rows)}`
+  }
+  function drawBoard() {
+    const panel = body.querySelector('[data-panel=leaderboard]')
+    if (!panel) return
+    const step = document.activeElement?.dataset?.boardStep
+    panel.innerHTML = boardPanel()
+    // Redrawing replaces the arrows, so keyboard focus moves to the same one, or the other at either end.
+    if (step) (panel.querySelector(`[data-board-step=${step}]:enabled`) ?? panel.querySelector('[data-board-step]:enabled'))?.focus()
+  }
+  async function showBoard(chosen) {
+    const current = ++boardRequest
+    if (!chosen || chosen >= day) {
+      board = undefined
+      return drawBoard()
+    }
+    const panel = body.querySelector('[data-panel=leaderboard]')
+    if (!boards.has(chosen)) {
+      panel?.setAttribute('aria-busy', 'true')
+      try {
+        const response = await request('/api/daily/history?day=' + chosen)
+        if (!response.ok) throw Error()
+        boards.set(chosen, await response.json())
+      } catch {
+        if (active() && current === boardRequest) {
+          const status = body.querySelector('.daily-board small')
+          if (status) status.textContent = 'Couldn’t load that day. Try again.'
+        }
+        return
+      } finally {
+        if (current === boardRequest) panel?.removeAttribute('aria-busy')
+      }
+    }
+    if (!active() || current !== boardRequest) return
+    board = boards.get(chosen)
+    drawBoard()
+  }
+  function rankings(leaderboard) {
     if (!ranked) return ''
     if (!leaderboard.length) return '<p class="daily-empty">No scores yet today.</p>'
     const list = document.createElement('ol')
@@ -161,6 +206,7 @@ export function openDaily(mode = 'daily') {
     players = data.players ?? players
     rank = data.rank ?? rank
     ownName = data.name ?? ownName
+    previousDay = data.previousDay ?? previousDay
   }
   function shareLine() {
     return { rank, players, streak: history?.streak }
@@ -174,10 +220,10 @@ export function openDaily(mode = 'daily') {
       const data = await response.json()
       if (!active() || data.state.day !== day) return
       takeRankings(data)
-      const place = body.querySelector('[data-daily-rank]'), board = body.querySelector('[data-panel=leaderboard]')
+      const place = body.querySelector('[data-daily-rank]')
       if (place) place.innerHTML = standing()
       updateShare()
-      if (board) board.innerHTML = rankings()
+      if (!board) drawBoard()
     } catch {}
   }
   const shortDay = (value) => new Date(value + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -315,9 +361,9 @@ export function openDaily(mode = 'daily') {
       <div class="daily-facts"><b>${handCount} ${handCount === 1 ? 'hand' : 'hands'}</b><b>${activeSettings.timeLimit ? activeSettings.timeLimit + 's each' : 'No time limit'}</b><b>${range(activeSettings.minPlayers, activeSettings.maxPlayers)} players</b><b>${range(activeSettings.minCards, activeSettings.maxCards)} ${activeSettings.maxCards === 1 ? 'card' : 'cards'}</b></div>
       ${ranked && !guest && history?.streak ? `<p class="daily-streak"><b>${history.streak}-day streak</b> · Play today to keep it</p>` : ''}
       <button class="gold" data-daily="start">${resume ? 'Resume · Hand ' + (game.bids.length + 1) : standard ? 'Start today’s challenge' : past ? 'Play this day' : 'Play'} ${icon('right')}</button>
-      ${customize}${ranked && !guest ? '<small>On the public leaderboard as <b data-own-name></b></small>' : ''}</div>${!ranked || guest ? '' : history?.played ? `${tabBar([['leaderboard', 'Today’s leaderboard'], ['history', 'Your history']])}
-      <div role="tabpanel" id="daily-panel-leaderboard" data-panel="leaderboard" aria-labelledby="daily-tab-leaderboard">${rankings()}</div>
-      <div role="tabpanel" id="daily-panel-history" data-panel="history" aria-labelledby="daily-tab-history">${historyPanel(history, day, scoreColor)}</div>` : '<h3>Today’s leaderboard</h3>' + rankings()}`)
+      ${customize}${ranked && !guest ? '<small>On the public leaderboard as <b data-own-name></b></small>' : ''}</div>${!ranked || guest ? '' : history?.played ? `${tabBar([['leaderboard', 'Leaderboard'], ['history', 'History']])}
+      <div role="tabpanel" id="daily-panel-leaderboard" data-panel="leaderboard" aria-labelledby="daily-tab-leaderboard">${boardPanel()}</div>
+      <div role="tabpanel" id="daily-panel-history" data-panel="history" aria-labelledby="daily-tab-history">${historyPanel(history, day, scoreColor)}</div>` : `<h3>Leaderboard</h3><div data-panel="leaderboard">${boardPanel()}</div>`}`)
     if (body.querySelector('[role=tab]')) selectTab('leaderboard')
     const own = body.querySelector('[data-own-name]')
     if (own) own.textContent = ownName
@@ -466,7 +512,7 @@ export function openDaily(mode = 'daily') {
       ${standard ? '<button class="gold full" data-daily="share">Share result</button><p class="daily-share-status" role="status"></p><textarea class="daily-share-copy" aria-label="Result to copy" readonly hidden></textarea>' : ''}
       ${standard || past ? '' : '<button class="gold full" data-daily="again">Play again</button>'}
       </div>
-      ${ranked ? `<div role="tabpanel" id="daily-panel-leaderboard" data-panel="leaderboard" aria-labelledby="daily-tab-leaderboard">${rankings()}</div>
+      ${ranked ? `<div role="tabpanel" id="daily-panel-leaderboard" data-panel="leaderboard" aria-labelledby="daily-tab-leaderboard">${boardPanel()}</div>
       <div role="tabpanel" id="daily-panel-history" data-panel="history" aria-labelledby="daily-tab-history">${history?.played ? historyPanel(history, day, scoreColor) : '<p class="daily-empty">Past scores are unavailable.</p>'}</div>` : ''}
       ${standard ? '<p class="daily-next">Next hands in <b role="timer"></b></p>' : ''}
       ${customize}<button class="outline full" data-daily="close">${atTable ? 'Back to table' : 'Close'}</button>`)
@@ -498,9 +544,17 @@ export function openDaily(mode = 'daily') {
     if (!button) return
     if (button.dataset.tab) {
       selectTab(button.dataset.tab)
-      if (tab === 'leaderboard') refreshRankings()
+      if (tab === 'leaderboard') {
+        showBoard()
+        refreshRankings()
+      }
       return
     }
+    if (button.dataset.board) {
+      selectTab('leaderboard', true)
+      return showBoard(button.dataset.board)
+    }
+    if (button.dataset.boardStep) return showBoard(shownBoard()[button.dataset.boardStep])
     if (button.dataset.daily === 'info') {
       const text = body.querySelector('#daily-info')
       text.hidden = !text.hidden

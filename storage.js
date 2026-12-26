@@ -383,7 +383,12 @@ export class GameStore {
           row_number() OVER (ORDER BY score DESC, completed_at ASC)::int AS position
         FROM bridge_daily_attempts WHERE day = $1 AND result IS NOT NULL
       ) ranked WHERE position <= 100 OR you ORDER BY position`, [day, player ?? null])
+    // Days nobody finished have no leaderboard, so stepping skips them.
+    const around = await this.pool.query(`SELECT max(day) FILTER (WHERE day < $1) AS previous,
+      min(day) FILTER (WHERE day > $1) AS next FROM bridge_daily_attempts WHERE result IS NOT NULL`, [day])
     return {
+      previous: around.rows[0].previous,
+      next: around.rows[0].next,
       players: result.rows[0]?.players ?? 0,
       rank: result.rows.find((row) => row.you)?.rank ?? null,
       rows: result.rows.map(({ display_name, score, rank, you }) => ({ display_name, score, rank, you: you === true })),
