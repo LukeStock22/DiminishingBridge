@@ -35,5 +35,5 @@ test('a forgotten page leaves the server asleep until it is used', () => {
 test('retries stop once an unattended page has been idle long enough', () => {
   const { link, timers, pass } = page()
   while (link.closed()) pass(60000)
-  assert.equal(timers.length, 10)
+  assert.equal(timers.length, 5)
 })

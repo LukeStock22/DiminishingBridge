@@ -1,7 +1,7 @@
 // The host puts the server to sleep after 15 quiet minutes, which drops every connection.
 // Reconnecting at once would wake it, and the database, all day for a forgotten tab.
 // So a page left alone for this long waits until someone uses it again.
-export const idleAfter = 10 * 60000
+export const idleAfter = 5 * 60000
 
 export function createReconnect({ connect, now = Date.now, later = setTimeout }) {
   let used = now(), waiting = false
