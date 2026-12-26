@@ -523,7 +523,7 @@ function center() {
     <div class="pile" style="--count:${trick.length};--columns:${trick.length > 5 ? Math.ceil(trick.length / 2) : Math.max(1, trick.length)}">
       ${trick.map(({ seat, card }) => `<div data-seat="${seat}" data-card="${card}" class="played ${seat === winner(trick).seat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`).join('') || icon('spade')}
     </div><h2 aria-live="polite">${status}</h2>
-    ${isTurn() ? `<small>You’ve won ${won[me]} of ${calls[me]} called</small>` : ''}
+    ${review < 0 && me >= 0 ? `<small>You’ve won ${won[me]} of ${calls[me]} called</small>` : ''}
   </div>`
 }
 
