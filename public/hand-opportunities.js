@@ -37,6 +37,14 @@ export function opportunityOrder(byPlayer, results, metric) {
 }
 
 let gameKey, items = [], cache = new Map(), worker, redraw, failed = false
+const listeners = new Set()
+export function onOpportunities(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+// Each player's regular-round totals for the Overall page, or null while they are being worked out.
+export const opportunityTotals = (players) =>
+  players.map((_, player) => opportunitySummary(items.filter((item) => item.player === player), cache))
 
 function stopWorker() {
   worker?.terminate()
@@ -55,6 +63,7 @@ function runAnalysis() {
     cache.set(data.index, data)
     if (cache.size === items.length) stopWorker()
     redraw?.()
+    for (const listener of listeners) listener()
   }
   active.onerror = () => {
     if (worker !== active) return
@@ -96,20 +105,20 @@ export function matchesOpportunityBid(result, metric, actual) {
   return Boolean(result && (metric === 'exact' ? result.exactBids : result.pointBids).includes(actual))
 }
 
-export function openOpportunities(data, dialog, escape) {
+export function openOpportunities(data, dialog, escape, startMetric = 'exact') {
   syncOpportunities(data)
   const byPlayer = data.players.map((_, player) => items.filter((item) => item.player === player))
   const rounds = [...new Set(items.map((item) => item.round))].sort((a, b) => a - b)
   const roundName = (item) => item.playoff ? 'P' + (item.round - data.history[item.index].before.rounds) : 'R' + item.round
   const cards = (hand) => [...hand].sort((a, b) => b - a)
     .map((card) => `<img src="${file(card)}" alt="${label(card)}" loading="lazy">`).join('')
-  let metric = 'exact', selected
+  let metric = startMetric, selected
   dialog('Hand opportunities', `<div id="hand-opportunities">
     <p>Estimates use only each player's starting hand and the round setup. They describe opportunities, not playing skill or guaranteed outcomes. Regular-round averages and totals exclude playoffs.</p>
     <div class="opportunity-controls">
       <div class="review-sections opportunity-metric" role="group" aria-label="Opportunity metric">
-        <button type="button" data-metric="exact" aria-pressed="true">Exact call %</button>
-        <button type="button" data-metric="points" aria-pressed="false">Expected points</button>
+        <button type="button" data-metric="exact" aria-pressed="${metric === 'exact'}">Exact call %</button>
+        <button type="button" data-metric="points" aria-pressed="${metric === 'points'}">Expected points</button>
       </div>
     </div>
     <p class="opportunity-progress" role="status"></p>

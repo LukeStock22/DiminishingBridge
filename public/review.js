@@ -45,16 +45,14 @@ export function grade(stats, action) {
 // Score only from the information available before each decision. Future
 // outcomes are shared across alternatives, never read from the actual game.
 export function reviewer() {
-  let key, pool, rng
+  const pools = new Map()
   return ({ before, action }) => {
     const { known, ...view } = before
     const levels = view.calls.map(() => null)
-    const next = view.size + '-' + levels.length
-    if (next !== key) {
-      key = next
-      pool = []
-      rng = seeded(4928347)
-    }
+    // The same later rounds are used for every decision at one round length, in any order.
+    const key = view.size + '-' + levels.length
+    if (!pools.has(key)) pools.set(key, { pool: [], rng: seeded(4928347) })
+    const { pool, rng } = pools.get(key)
     const search = forecastSearch(view, levels, seeded(858193))
     if (search.warmup) for (let i = 0; i < 1024; i++) search.warmup()
     let n = 0
