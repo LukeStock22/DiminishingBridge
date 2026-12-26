@@ -1,3 +1,4 @@
+import { reconnect } from './reconnect.js'
 import { dailyHands, dailyTrials, defaults, handCount as dailyHandCount, lockBid, prepareAnalysis, scoreBid, scoreColor, trials } from './daily.js'
 import { file, label } from './rules.js'
 import { icon } from './icons.js'
@@ -156,7 +157,7 @@ export function openDaily(mode = 'daily') {
   }
   // Later finishers can move everyone, so keep a finished day's standing current while it is open.
   async function refreshRankings() {
-    if (!active() || document.hidden || busy || day !== today()) return
+    if (!active() || document.hidden || reconnect.idle() || busy || day !== today()) return
     try {
       const response = await request('/api/daily')
       if (!response.ok) return

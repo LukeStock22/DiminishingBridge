@@ -22,6 +22,7 @@ import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
 import { burst } from './celebrate.js'
+import { reconnect, watchPage } from './reconnect.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
 import { cpuChoices, cpuSetup, setupText } from './quick-start.js'
 import { file, label, legal, suit, winner } from './rules.js'
@@ -253,6 +254,7 @@ function connect() {
     }
   }
   socket.onmessage = ({ data: raw }) => {
+    reconnect.use()
     const next = JSON.parse(raw)
     if (next.error) {
       if (next.expired) {
@@ -328,8 +330,7 @@ function connect() {
         '<p class="loading">This seat is no longer connected. <a href="/">Return home</a></p>'
       return
     }
-    toast('Connection lost. Reconnecting…')
-    setTimeout(connect, 1200)
+    if (reconnect.closed()) toast('Connection lost. Reconnecting…')
   }
 }
 
@@ -1261,5 +1262,6 @@ if (params.has('history')) {
   }).catch(() => { root.innerHTML = '<p class="loading">This saved game is unavailable. <a href="/">Return home</a></p>' })
 } else {
   if (!getCode()) home()
+  watchPage(connect)
   connect()
 }
