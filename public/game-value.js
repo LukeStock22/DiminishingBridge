@@ -1,4 +1,4 @@
-// Offline value experiment. Share weights across seats to avoid learning seat IDs.
+// Game-win value network. Share weights across seats to avoid learning seat IDs.
 import { style } from './opponents.js'
 export const width = 16
 export const names = [

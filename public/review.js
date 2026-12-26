@@ -1,5 +1,6 @@
 import impact from './bonus-impact.js'
-import { createSearch, futureScores, seeded } from './model.js'
+import { forecastSearch } from './forecast.js'
+import { futureScores, seeded } from './model.js'
 
 // A square root partially compensates for early-round dilution without
 // grading a small chance difference as if it decided the final round.
@@ -34,7 +35,7 @@ export function grade(stats, action) {
     gap,
     margin,
     points,
-    win: played.win,
+    win: played.forecast?.win ?? played.win,
     exact: played.exact,
     best: best.action,
     trials: stats.trials,
@@ -54,7 +55,7 @@ export function reviewer() {
       pool = []
       rng = seeded(4928347)
     }
-    const search = createSearch(view, levels, seeded(858193))
+    const search = forecastSearch(view, levels, seeded(858193))
     if (search.warmup) for (let i = 0; i < 1024; i++) search.warmup()
     let n = 0
     function score(limit) {

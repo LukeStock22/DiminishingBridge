@@ -146,7 +146,7 @@ export function coachPanel(context, onUpdate) {
   const { rows, trials, done } = prediction
   const best = rows[0]
   const selected = rows.find((r) => r.action === (pending ? view.calls[me] : choice)) || best
-  context.onEstimate?.(pct(selected.win), pct(selected.exact))
+  context.onEstimate?.(pct(selected.forecast?.win ?? selected.win), pct(selected.exact))
   const decision = !pending && best.action !== null
   const close = decision && prediction.winGap && prediction.winGap.gap <= prediction.winGap.margin
   const delta = best.win - selected.win
@@ -156,15 +156,15 @@ export function coachPanel(context, onUpdate) {
     scope +
     `
     <div class="readout"><span>${selected.action === null ? 'Current position' : (phase === 'call' ? 'Call ' + selected.action : label(selected.action)) + ' · ' + (review ? (phase === 'call' ? 'bid' : 'played') : pending ? 'locked' : 'preview')}</span><span>${selected.method === 'forced' ? 'Forced round result' : selected.method === 'search' ? 'Endgame search' : close ? 'Close for game win' : 'Estimated'}</span></div>
-    <div class="metrics"><div><span>Game win</span><strong>${pct(selected.win)}</strong></div>
+    <div class="metrics"><div><span>Game win</span><strong>${pct(selected.forecast?.win ?? selected.win)}</strong></div>
     <div><span>Exact call</span><strong>${pct(selected.exact)}</strong></div></div>
-    ${review ? `<p class="reviewdiff">${delta < 0.00001 ? 'Top win estimate' : '−' + (100 * delta).toFixed(1) + ' pp win chance'} · ${diff < 0.00001 ? 'Top points' : '−' + diff.toFixed(2) + ' pts'}</p>` : '<div class="graph-caption">Tricks won · probability by count</div>' + graph(selected)}
+    ${review ? `<p class="reviewdiff">${delta < 0.00001 ? 'Top simulation' : '−' + (100 * delta).toFixed(1) + ' pp simulated'} · ${diff < 0.00001 ? 'Top points' : '−' + diff.toFixed(2) + ' pts'}</p>` : '<div class="graph-caption">Tricks won · probability by count</div>' + graph(selected)}
     ${
       decision
-        ? recommend(best, 'Best for game win') + recommend(bestPoints(rows), 'Best for round points')
+        ? recommend(best, selected.forecast ? 'Best in simulation' : 'Best for game win') + recommend(bestPoints(rows), 'Best for round points')
         : '<div class="recommend">Expected points<b>' + selected.score.toFixed(1) + '</b></div>'
     }
-    ${!review && phase === 'play' && me === view.turn ? '<div class="tag-key"><b>W</b> Guaranteed win · <b>L</b> Guaranteed loss this trick<br>Best ↑ / Worst ↓ · Estimated game win chance</div>' : ''}
+    ${!review && phase === 'play' && me === view.turn ? '<div class="tag-key"><b>W</b> Guaranteed win · <b>L</b> Guaranteed loss this trick<br>Best ↑ / Worst ↓ · Simulated game win chance</div>' : ''}
     <button class="detail" data-do="details">${prediction.leaves && view.size === 1 ? 'Final trick' : trials.toLocaleString() + ' simulations' + (done ? '' : '…')} · Details ${icon('right')}</button>`
   )
 }
@@ -274,7 +274,7 @@ export function comparison(names, section = 'choices') {
   if (best.action !== pointsPick.action) {
     const drops = pointsPick.hits.map((hit, i) => (i === view.me ? 0 : hit - best.hits[i]))
     const biggest = Math.max(...drops)
-    reason = `<p>Choosing ${format(best)} over ${format(pointsPick)} trades ${(pointsPick.score - best.score).toFixed(2)} expected points for ${((best.win - pointsPick.win) * 100).toFixed(2)} percentage points of game win chance. ${biggest > 0.01 ? names[drops.indexOf(biggest)] + ' loses ' + (100 * biggest).toFixed(1) + ' percentage points of exact-call chance.' : ''}</p>`
+    reason = `<p>Choosing ${format(best)} over ${format(pointsPick)} trades ${(pointsPick.score - best.score).toFixed(2)} expected points for ${((best.win - pointsPick.win) * 100).toFixed(2)} percentage points of simulated game win chance. ${biggest > 0.01 ? names[drops.indexOf(biggest)] + ' loses ' + (100 * biggest).toFixed(1) + ' percentage points of exact-call chance.' : ''}</p>`
   }
   if (
     !call &&
@@ -293,9 +293,9 @@ export function comparison(names, section = 'choices') {
     })
     .join('')
   const outlookBySeat = `<h3>Round lead and game win</h3>
-  <p>After ${selected.action === null ? 'this position' : (call ? 'call ' : 'playing ') + format(selected)}, who finishes this round ahead on total points? Tied leaders share credit. Later rounds assume equal skill.</p>
+  <p>After ${selected.action === null ? 'this position' : (call ? 'call ' : 'playing ') + format(selected)}, who finishes this round ahead on total points? Tied leaders share credit.</p>
   <table><thead><tr><th>Player</th><th>Now</th><th>Lead after round</th><th>Win game</th></tr></thead><tbody>
-  ${names.map((name, i) => `<tr><td>${name}</td><td>${view.scores[i]}</td><td>${pct(selected.lead[i])}</td><td>${pct(selected.equity[i])}</td></tr>`).join('')}</tbody></table>`
+  ${names.map((name, i) => `<tr><td>${name}</td><td>${view.scores[i]}</td><td>${pct(selected.lead[i])}</td><td>${pct((selected.forecast ?? selected).equity[i])}</td></tr>`).join('')}</tbody></table>`
   const totalCalls = call ? 0 : view.calls.reduce((a, b) => a + b, 0)
   const balance = totalCalls - view.size
   const balanceText = !balance
@@ -336,7 +336,7 @@ export function comparison(names, section = 'choices') {
     state.review && current !== selected ? (call ? ' · Called ' : ' · Played ') + format(current) : ''
   const header = `<p class="scope-note">${scope}</p>
   ${section === 'method' ? '' : options}
-  <div class="comparison-pick"><b>${title}${played}</b><span>Game win <strong>${pct(selected.win)}</strong></span></div>`
+  <div class="comparison-pick"><b>${title}${played}</b><span>Game win <strong>${pct(selected.forecast?.win ?? selected.win)}</strong></span></div>`
   const refine =
     prediction.limit === 100000
       ? '<button data-do="deepen" class="outline full">Refine to 500,000 per choice</button>'
@@ -353,9 +353,9 @@ export function comparison(names, section = 'choices') {
     .map(
       (metric, i) => `
     <h3>${i ? 'Exact call' : 'Game win'} by choice</h3>
-    <p>${visible.length > 1 ? `Each column is ${state.review ? 'the acting player’s' : 'your'} ${call ? 'call' : 'card'}. ` : ''}${i ? 'Each row shows the chance that player makes their own call this round. Several players can succeed.' : 'Each row shows the chance that player finishes first. Each column totals about 100%. Assuming equal skill in later rounds can understate a stronger player’s chances.'}</p>
+    <p>${visible.length > 1 ? `Each column is ${state.review ? 'the acting player’s' : 'your'} ${call ? 'call' : 'card'}. ` : ''}${i ? 'Each row shows the chance that player makes their own call this round. Several players can succeed.' : 'Each row shows the chance that player finishes first. Each column totals about 100%.'}</p>
     <div class="scroll choices"><table><thead><tr><th>Player</th>${visible.map((r) => `<th>${call && r.action !== null ? 'Call ' : ''}${format(r)}</th>`).join('')}</tr></thead>
-    <tbody>${names.map((name, j) => `<tr><td>${name}</td>${visible.map((r) => `<td class="${r === selected ? 'highlight' : ''}">${pct(r[metric][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
+    <tbody>${names.map((name, j) => `<tr><td>${name}</td>${visible.map((r) => `<td class="${r === selected ? 'highlight' : ''}">${pct((r.forecast?.[metric] ?? r[metric])[j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
     )
     .join('')}
   ${view.profiles ? `<h3>Observed play</h3><table><thead><tr><th>Player</th><th>Exact</th><th>Overtakes</th><th>Ruffs</th></tr></thead><tbody>${effects}</tbody></table><p>Exact counts completed rounds. Overtakes count plays that took the lead while already on target. A ruff is a spade played because you cannot follow a non-spade lead. It can still lose to a higher spade. Some plays may have been forced.</p>` : ''}`
@@ -379,10 +379,14 @@ export function comparison(names, section = 'choices') {
       `
   <h3>How the estimate was made</h3>
   <p>${metrics}</p>
-  <p>Each choice uses the same deals. The model ignores CPU settings, assumes equal skill in later rounds and splits win credit among tied leaders.</p>
+  <p>Each choice uses the same deals. Simulated later rounds assume equal skill and tied leaders share win credit. CPU settings stay hidden.</p>
+  ${selected.forecast ? `<h3>How we got ${pct(selected.forecast.win)}</h3>
+  <div class="recommend">Simulation<b>${pct(selected.win)}</b></div>
+  <div class="recommend">Value network V2<b>${pct(selected.forecast.value)}</b></div>
+  <p>V2 estimates the winner from each projected scoreboard and public play history. Its weight for this choice is ${pct(selected.forecast.alpha)}. Simulation supplies the other ${pct(1-selected.forecast.alpha)}. Rankings, gaps and margins use simulation alone.</p>` : ''}
   ${prediction.tree?.trained ? `<p>Hidden-hand search explored ${prediction.tree.nodes.toLocaleString()} public positions in ${prediction.tree.trained} practice deals. It used a learned follow-up ${prediction.tree.revisits.toLocaleString()} times in the evaluation.</p>` : ''}
-  ${spacing ? `<p>Approximate 95% sampling margins for this choice · game win${spacing}, exact call ± ${(100 * selected.exactError).toFixed(2)} pp, round score ± ${selected.scoreError.toFixed(2)}. These exclude errors in the strategy model.</p>` : ''}
-  ${spacing && visible.length > 1 ? `<h3>Top two on the same deals</h3>${compareGap(prediction.winGap, 'Game win', 100, 'pp')}${compareGap(prediction.scoreGap, 'Round', 1, 'pts')}<p>Close means the estimated difference is within the paired sampling margin. Rankings can still change as more deals are simulated.</p>` : ''}
+  ${spacing ? `<p>Approximate 95% sampling margins for this choice · simulated win${spacing}, exact call ± ${(100 * selected.exactError).toFixed(2)} pp, round score ± ${selected.scoreError.toFixed(2)}. These exclude errors in the strategy model.</p>` : ''}
+  ${spacing && visible.length > 1 ? `<h3>Top two on the same deals</h3>${compareGap(prediction.winGap, 'Simulated win', 100, 'pp')}${compareGap(prediction.scoreGap, 'Round', 1, 'pts')}<p>Close means the estimated difference is within the paired sampling margin. Rankings can still change as more deals are simulated.</p>` : ''}
   ${refine}`
     )
   return (
@@ -391,8 +395,9 @@ export function comparison(names, section = 'choices') {
   ${
     visible.length > 1
       ? `<h3>Choice comparison</h3>
-  <table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th><th>Exact</th><th>Round pts</th></tr></thead><tbody>
-  ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.win)}</td><td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table>`
+  ${selected.forecast ? '<p>Sorted by simulation. Game win also uses V2, so the highest forecast may differ from the recommended move.</p>' : ''}
+  <div class="scroll"><table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th>${selected.forecast ? '<th>Sim.</th>' : ''}<th>Exact</th><th>Round pts</th></tr></thead><tbody>
+  ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.forecast?.win ?? r.win)}</td>${r.forecast ? `<td>${pct(r.win)}</td>` : ''}<td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table></div>`
       : ''
   }
   ${reason}

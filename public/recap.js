@@ -123,8 +123,8 @@ export function renderReview(data, nav, escape) {
       root.innerHTML = `<div class="paneltitle"><h2>Game review</h2><select aria-label="Review player" id="review-player">${data.players.map((p, i) => `<option value="${i}" ${i === seat ? 'selected' : ''}>${i === data.seat ? 'My moves' : escape(p.name)}</option>`).join('')}</select></div>
    <div class="review-body"></div>
    <details class="review-help"><summary>How to read this review</summary>
-   <p>Both accuracy scores cover the full game. The chart and top choices follow your move filter. The arrow points from the actual move to the top game-win estimate. Select a bar to replay that decision. Height shows estimated game win chance. Coral marks a gap larger than sampling uncertainty.</p>
-   <p>Missed points compare each choice with the best expected round score. Win gaps use the best game win chance. One pp means one percentage point. Round totals sum card decisions only, including small uncertain gaps. Forced plays add zero. These totals measure missed opportunities and can exceed the possible score or 100 pp.</p>
+   <p>Both accuracy scores cover the full game. The chart and top choices follow your move filter. The arrow points from the actual move to the top simulated game-win estimate. Select a bar to replay that decision. Height shows the game-win forecast, including V2 at 3–6 seats when later rounds remain. Coral marks a gap larger than sampling uncertainty.</p>
+   <p>Missed points compare each choice with the best expected round score. Grades and win gaps compare simulated win rates alone. One pp means one percentage point. Round totals sum card decisions only, including small uncertain gaps. Forced plays add zero. These totals measure missed opportunities and can exceed the possible score or 100 pp.</p>
    <p>Grades use Personal information before the move, even when you show the completed trick. Estimates may change as more deals are simulated.</p>
    <p class="review-thresholds"></p></details>`
     const body = root.querySelector('.review-body')

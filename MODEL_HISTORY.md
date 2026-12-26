@@ -559,3 +559,33 @@ Run `node scripts/high-budget.js 0 --v3` through shard 3 after training. Each wo
 Against wide V2 the corresponding changes were −.000353 ± .000906, −.003970 ± .001977 and −.004410 ± .006890. Against the 16-unit broader model they were −.001461 ± .001275, −.002065 ± .001649 and +.000100 ± .005648. The core test does not isolate an advantage over wider V2. In an exploratory split of the expanded set by seat count, changes vs standard V2 were −.009202 ± .007297 for 2, −.000856 ± .002291 for 3–6 and −.011199 ± .004884 for 7–10. Extend live-choice testing beyond 3–6 before generalizing.
 
 First 16 matched replays at 100,000 trials, Dec 25. V2 .576347 → V3 .572518 (−.003829 ± .015142). Dynamic V2 .571355 → dynamic V3 .569390 (−.001964 ± .010753). Simulation .569789 → dynamic V3 .569390 (−.000399 ± .018378). First block validates the comparison machinery. No evidence sufficient for promotion. Keep the live estimator and Hard unchanged.
+
+### Dec 25 · Final results and release of dynamic V2 odds
+
+All eight shards finished. Reproduce with `node scripts/high-budget.js report --v3` and `node scripts/train-share.js high`. At 100,000 weighted trials for one recorded action in each of 1,024 independent simulated games, 3–6 seats, half bids and half plays, lower is better. Each replay matched simulated probabilities and effective sample counts. Whole-table Brier sums squared errors across seats. ECE weights each game equally and is in percentage points.
+
+| Method | Brier | Log loss | ECE (pp) |
+| --- | ---: | ---: | ---: |
+| Simulation | .512949 | .940866 | 1.650 |
+| V2 | .507457 | .931503 | 1.016 |
+| V3 | .509524 | .936269 | 1.169 |
+| Fixed V2 | .507987 | .932514 | .924 |
+| Dynamic V3 | .509128 | .934908 | 1.256 |
+| Dynamic V2 | .507210 | .930637 | .911 |
+
+The primary V3 vs V2 Brier difference was +.002067 ± .002454. No clear win for V3. With the V2-fitted mixing rule, V3 minus V2 was +.001918 ± .001916, a borderline exploratory difference. Dynamic V3 vs simulation −.003822 ± .002917. Dynamic V2 vs simulation −.005739 ± .003962. Margins are approximate paired 95% intervals, without multiple comparison correction.
+
+Excluding the 128 earlier games, dynamic V2 vs simulation on 896 games reduced Brier from .505381 to .499389 (−.005991 ± .004155), log loss .928283 to .917569 and ECE 1.839 to .991 pp. Average V2 weight 74.60%. Against fixed V2 −.000891 ± .000887, against standalone V2 −.000313 ± .001026. Small blend differences warrant caution. Dynamic V3 vs simulation on the same subset −.00403 ± .00309. For the acting seat alone, dynamic V2 Brier .113615 → .112727 (−.000888 ± .001772), inconclusive. On all games, mixed and all-Medium table Brier changes vs simulation were −.01066 ± .00705 and −.00081 ± .00357 respectively. Subgroups are descriptive. No human-player validation.
+
+Release decision: dynamic V2 for displayed Personal game-win odds with 3–6 players and future rounds, including review. Use the same sampled scores and weights for both forecasts, with a bounded per-position cache. Keep raw simulated rankings, paired uncertainty, grades, CPU strategy, exact calls and round metrics. All hands, unsupported table sizes, missing profiles and final rounds retain their previous calculation. The live worker also shows interim estimates and can refine past 100k. The 500k budget has not been separately validated. Next test a V3-specific fit on separate data and evaluate on fresh games including 7–10 seats.
+
+### Dec 25 · Completed full-budget Hard comparisons
+
+| Candidate | Pairs | Candidate wins | Control wins | Changed results | Win difference ± 95% (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| V1 | 500 | 412 | 409 | 85 | +.60 ± 3.62 |
+| V2 | 500 | 413 | 409 | 80 | +.80 ± 3.51 |
+| Refreshed bidder | 500 | 405 | 418 | 85 | −2.60 ± 3.61 |
+| Strategic card generation 5 | 1,000 | 819 | 823 | 184 | −.40 ± 2.66 |
+
+No clear win-rate improvement against three Medium opponents. Keep Hard, the current bidder and the Generation 6 card policy unchanged. These experiments did not test dynamic V3 as a move selector.
