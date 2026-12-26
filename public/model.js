@@ -271,6 +271,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction, evid
     const seed = Math.floor(random() * 4294967296)
     for (let index = 0; index < sum.length; index++) {
       const row = sum[index]
+      if (row.dropped) continue
       const tricks = onTrial ? [] : null
       let won = solved?.actions.get(row.action).won
       if (!won) {
@@ -337,6 +338,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction, evid
       row.lastWin = scores[me] === high ? share / weight : 0
       row.lastScore = earned
       for (let j = 0; j < index; j++) {
+        if (sum[j].dropped) continue
         const pair = pairs[index][j]
         const winDiff = row.lastWin - sum[j].lastWin
         const scoreDiff = earned - sum[j].lastScore
@@ -355,7 +357,7 @@ export function createSearch(view, seats, random = Math.random, onlyAction, evid
   function results(played) {
     const effective = total ** 2 / squared
     const average = (arr) => arr.map((x) => x / total)
-    const rows = sum.map((r) => {
+    const rows = sum.filter((r) => !r.dropped).map((r) => {
       const equity = average(r.equity)
       const hits = average(r.hits)
       const score = r.score / total
@@ -433,8 +435,15 @@ export function createSearch(view, seats, random = Math.random, onlyAction, evid
       playedGap: played === undefined ? null : compare('win', played),
     }
   }
+  // Stop simulating all but the best few choices. The ones left keep all their results.
+  function keep(count) {
+    const best = new Set(results().rows.slice(0, count).map((r) => r.action))
+    for (const row of sum) if (!best.has(row.action)) row.dropped = true
+  }
   return {
     add,
+    keep,
+    choices: sum.length,
     warmup: tree ? (future) => add(future, true) : null,
     results,
     finished: !!solved && size === 1,
@@ -450,28 +459,40 @@ export function analyze(view, levels, trials, random = Math.random, futures = nu
   return search.results().rows
 }
 
-// Every choice is tried on each simulated deal, so stopping early keeps the comparison fair.
-// `until` is a time on the Date.now() clock. A few simulations always run.
-export function hardSearch(view, levels, random = Math.random, budget, futures = [], until = Infinity) {
+// Every choice still in the running is tried on each simulated deal, so stopping early is fair.
+// `until` is a time on `clock`. A few simulations always run.
+//
+// With `focus`, the weaker half of the choices is dropped at even steps through the search and
+// the time they would have used goes to the rest. The whole search does no more work than
+// trying every choice `target` times. `trials` is that work per original choice.
+export function hardSearch(view, levels, { random = Math.random, budget, futures = [], until = Infinity, focus = false, clock = Date.now } = {}) {
   const options = view.phase === 'play' ? legal(view.hand, view.trick) : null
   const target = budget ?? (view.size > 16 ? 384 : view.size > 8 ? 1024 : 2048)
   if (options?.length === 1) return { action: options[0], trials: 0, target: 0 }
   const search = createSearch(view, levels, random)
   // Practice deals get the same third of the time that they take in a full search.
-  const start = Date.now()
+  let start = clock()
   if (search.warmup)
-    for (let i = 0; i < Math.min(target, 512) && Date.now() < start + (until - start) / 3; i++) search.warmup()
-  let trials = 0
-  while (trials < target && (trials < 16 || Date.now() < until)) {
-    futures[trials] ??= futureScores(view.size, levels, random)
-    search.add(futures[trials++])
-    if (search.finished) return { action: search.results().rows[0].action, trials, target: trials }
+    for (let i = 0; i < Math.min(target, 512) && clock() < start + (until - start) / 3; i++) search.warmup()
+  start = clock()
+  const choices = search.choices
+  const steps = focus ? Math.ceil(Math.log2(choices)) : 1
+  let deals = 0, work = 0, left = choices, step = 1
+  while (work < target * choices && (deals < 16 || clock() < until)) {
+    futures[deals] ??= futureScores(view.size, levels, random)
+    search.add(futures[deals++])
+    work += left
+    if (search.finished) return { action: search.results().rows[0].action, trials: deals, target: deals }
+    if (step < steps && deals >= 16) {
+      const progress = Math.max(work / (target * choices), (clock() - start) / (until - start))
+      if (progress >= step / steps) search.keep((left = Math.ceil(choices / 2 ** step++)))
+    }
   }
-  return { action: search.results().rows[0].action, trials, target }
+  return { action: search.results().rows[0].action, trials: Math.min(target, Math.round(work / choices)), target }
 }
 
 export function hardDecision(view, levels, random = Math.random, budget, futures = []) {
-  return hardSearch(view, levels, random, budget, futures).action
+  return hardSearch(view, levels, { random, budget, futures }).action
 }
 
 export function botMove(view, levels, random = Math.random) {
