@@ -101,7 +101,19 @@ export function blendLesson() {
   <p>Suppose simulation gives your move a 40% chance of winning and a network gives it 55%. Switch between weighting rules to see how much each trusts that same forecast. The underlying networks can give different answers in real play.</p>
   <p>Personal view uses this blend for game-win percentages at 3–6 seats when later rounds remain. Simulation still ranks moves. All hands, other table sizes and the last round use simulation alone.</p>
   ${blendDemo()}
-  <details><summary>Why give V3 a different rule?</summary>
+  <details><summary>What do the two methods share?</summary>
+  <p>For each possible deal, finish this round using your chosen action. Simulation plays later rounds. V2 uses the new scoreboard and public history to estimate the winner. Neither sees the true future. A single table-wide weight blends their probabilities so the seats still add to 100%.</p>
+  <p>One method can be more accurate on average and still be worse in some positions. A blend helps when their mistakes differ. If both misread the same hidden hand, mixing cannot undo that.</p></details>
+  <details><summary>How did the model learn?</summary>
+  <p>The live V2 rule used 8,800 simulated games. We tried several trial counts on some games and gave each game equal total weight. A lookup estimates whether past bids resemble a mixed table using earlier public results. It never reads CPU labels.</p>
+  <p>For each game, subtract the simulated probabilities from the actual winner vector (1 for the winner, 0 elsewhere). Predict that difference by multiplying the gap between V2 and simulation by a weighted sum of nine inputs.</p>
+  <div class="equation">s = simulation · v = V2<br>α = sum of input × weight<br>prediction = s + α × (v − s)</div>
+  <p>Ridge regression minimizes squared errors plus a penalty for large coefficients. We picked the penalty by splitting games into five groups and testing each group against a fit on the other four. All snapshots from one game stay together. We checked 3,200 separate games, then kept the weights frozen for the 8,192-game test.</p>
+  <p>A noisy forecast does not automatically mean V2 is more accurate. The model was fitted at 32 to 384 trials. A separate 100,000-trial test checked how well it carried over. A large V2 weight describes a forecasting choice, not certainty that a play is right.</p></details>`
+}
+
+export function blendResearch() {
+  return `<details><summary>Why give V3 a different rule?</summary>
   <p>V3 can make different errors from V2. A rule trained to correct V2’s errors may trust V3 too much or too little. We kept V3 frozen and relearned the nine multipliers above.</p>
   <p>4,096 games each contribute two estimates, after 32 and 384 trials. Each gets half a vote. Another 1,024 earlier games contribute one estimate at 100,000 trials. Those games now count as training data. We test on new games.</p></details>
   <details><summary>Why use V2 at 100,000 trials?</summary>
@@ -125,14 +137,5 @@ export function blendLesson() {
   <tr><td>384</td><td>0.5129</td><td>0.5128</td><td>0.5125</td></tr>
   </tbody></table>
   <p>At 384 trials the dynamic blend beat simulation alone (0.5178). Its advantage over the fixed blend was 0.00039 ± 0.00056. That range includes zero. Small differences in this table may be luck.</p>
-  <p>At 384 trials, average V2 weight was 83.2% at mixed tables and 67.9% at all-Medium tables. We used the actual table types only to summarize results. The model infers the mix from public history.</p></details>
-  <details><summary>What do the two methods share?</summary>
-  <p>For each possible deal, finish this round using your chosen action. Simulation plays later rounds. V2 uses the new scoreboard and public history to estimate the winner. Neither sees the true future. A single table-wide weight blends their probabilities so the seats still add to 100%.</p>
-  <p>One method can be more accurate on average and still be worse in some positions. A blend helps when their mistakes differ. If both misread the same hidden hand, mixing cannot undo that.</p></details>
-  <details><summary>How did the model learn?</summary>
-  <p>The live V2 rule used 8,800 simulated games. We tried several trial counts on some games and gave each game equal total weight. A lookup estimates whether past bids resemble a mixed table using earlier public results. It never reads CPU labels.</p>
-  <p>For each game, subtract the simulated probabilities from the actual winner vector (1 for the winner, 0 elsewhere). Predict that difference by multiplying the gap between V2 and simulation by a weighted sum of nine inputs.</p>
-  <div class="equation">s = simulation · v = V2<br>α = sum of input × weight<br>prediction = s + α × (v − s)</div>
-  <p>Ridge regression minimizes squared errors plus a penalty for large coefficients. We picked the penalty by splitting games into five groups and testing each group against a fit on the other four. All snapshots from one game stay together. We checked 3,200 separate games, then kept the weights frozen for the 8,192-game test.</p>
-  <p>A noisy forecast does not automatically mean V2 is more accurate. The model was fitted at 32 to 384 trials. A separate 100,000-trial test checked how well it carried over. A large V2 weight describes a forecasting choice, not certainty that a play is right.</p></details>`
+  <p>At 384 trials, average V2 weight was 83.2% at mixed tables and 67.9% at all-Medium tables. We used the actual table types only to summarize results. The model infers the mix from public history.</p></details>`
 }

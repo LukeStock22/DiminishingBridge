@@ -36,7 +36,7 @@ export function trialLesson() {
   const { paths, later, dead, future } = traceTrial()
   const { hands, neural, weight } = paths[0]
   return `<details><summary>See one real trial · 8♠ or 2♣?</summary>
-    <p>This example runs the coach on a fixed practice position. Numbers always run in order of You · West · North · East.</p>
+    <p>This example runs live analysis on a fixed practice position. Numbers always run in order of You · West · North · East.</p>
     <h4>1 · Freeze the facts</h4>
     <p>Scores ${list(view.scores)}. Calls ${list(view.calls)}. First trick, in order, was A♥ 2♦ 5♥ 8♥. You won and need one more win from 8♠ and 2♣.</p>
     <p><b>Observed void</b> · West discarded 2♦ on a heart lead. Following suit is mandatory, so West has no hearts left this round. A low heart would give no such proof.</p>

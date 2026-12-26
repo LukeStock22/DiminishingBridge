@@ -19,6 +19,7 @@ import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
 import { burst } from './celebrate.js'
+import { createLesson, lessonNote, lessonResult } from './first-hand.js'
 import { cpuChoices, cpuSetup, setupText } from './quick-start.js'
 import { file, label, legal, suit, winner } from './rules.js'
 import {
@@ -99,7 +100,50 @@ function toast(text) {
   }, 3600)
 }
 
+// The practice hand runs here and never reaches the server.
+let lesson, lessonTimer
+function startLesson() {
+  clearTimeout(lessonTimer)
+  if (modal.open) modal.close()
+  lesson = createLesson()
+  bid = 0
+  preview = undefined
+  review = -1
+  data = {
+    code: '', seat: 0, scores: [0, 0, 0], results: [], host: false,
+    players: [{ name: 'You', avatar: 0, online: true }, { name: 'Olive', avatar: 2, level: 'Practice' }, { name: 'Felix', avatar: 1, level: 'Practice' }],
+    view: lesson.view(),
+  }
+  document.body.classList.remove('at-home')
+  render()
+  scrollTo(0, 0)
+}
+function stepLesson() {
+  clearTimeout(lessonTimer)
+  const before = data.view
+  data.view = lesson.view()
+  preview = undefined
+  queueMotion(before, data.view, root)
+  playSound(soundFor(before, data.view, data.scores, 0))
+  render()
+  if (data.view.phase === 'round') {
+    localStorage['bridge.played'] = '1'
+    if (data.view.calls[0] === data.view.won[0]) burst($('.first-result h2'), { count: 40, duration: 1700, power: 0.6 })
+  }
+  if (lesson.cpuTurn()) lessonTimer = setTimeout(() => { lesson.cpu(); stepLesson() }, 950)
+}
+function endLesson() {
+  clearTimeout(lessonTimer)
+  lesson = undefined
+  data = view = null
+}
 function send(type, value, fields) {
+  if (lesson) {
+    if (type === 'call') lesson.call(value.call)
+    if (type === 'play') lesson.play(value)
+    if (type === 'call' || type === 'play') return stepLesson()
+    endLesson()
+  }
   if (!ready || socket.readyState !== 1) {
     // Keep a choice made on the home page while the server is still waking up.
     if (!data && ['practice', 'create', 'join', 'resume'].includes(type)) {
@@ -127,7 +171,7 @@ function dailyLine() {
   const left = Math.ceil((86400000 - (Date.now() % 86400000)) / 60000)
   const next = `${left >= 60 ? Math.floor(left / 60) + 'h ' : ''}${left % 60}m`
   const today = dailyHistory?.days.find(({ day }) => day === new Date().toISOString().slice(0, 10))
-  if (today) return `Today ${today.score.toFixed(1)}% · ${ordinal(today.rank)}/${today.players} · Next in ${next}`
+  if (today) return `${today.score.toFixed(1)}% · ${ordinal(today.rank)}/${today.players} · Next in ${next}`
   const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   return `${dailyHistory?.streak ? dailyHistory.streak + '-day streak' : day} · New hands in ${next}`
 }
@@ -156,7 +200,8 @@ function homeActions() {
       <button data-do="join">${icon('join')}<b>Join room</b></button>
     </div>
     <button class="home-daily" data-do="daily"><span><b>Daily Bid</b><small>${dailyLine()}</small></span>
-      <span class="home-week" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</span></button>`
+      <span class="home-week" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</span></button>
+    ${room || signedIn || localStorage['bridge.played'] ? '' : '<button class="plain home-first" data-do="first-hand">New here? Play a practice hand</button>'}`
 }
 function home() {
   document.body.classList.add('at-home')
@@ -185,7 +230,7 @@ function connect() {
     if (code && (token || signedIn)) send('resume', null, { code, token })
     else if (code) showJoin(code)
     else {
-      home()
+      if (!lesson) home()
       if (queued) {
         send(...queued)
         queued = undefined
@@ -231,6 +276,7 @@ function connect() {
       if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code')) modal.close()
     }
     if (next.view && $('#access')) modal.close()
+    if (next.view) localStorage['bridge.played'] = '1'
     const chosen = next.code === data?.code && next.version === data.version ? preview : undefined
     if (review < 0) queueMotion(data?.view, next.view, root)
     const before = next.code === data?.code ? data.view : undefined
@@ -285,7 +331,7 @@ const playerName = (i) => escape(player(i).name)
 const selfName = (i) => (view.active[i] === data.seat ? 'You' : playerName(i))
 const title = (v) => (v.round > v.rounds ? 'Playoff ' + (v.round - v.rounds) : 'Round ' + v.round)
 const tricksDone = (v) => (v.hidden ?? 0) + v.played.length / v.active.length
-const isTurn = () => review < 0 && !data.bidReveal && view.phase === 'play' && view.turn === view.me
+const isTurn = () => review < 0 && !data.bidReveal && !lesson?.state.waiting && view.phase === 'play' && view.turn === view.me
 const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
 
 function tableInfo() {
@@ -464,7 +510,7 @@ function center() {
             : 'Your lead'
         : review >= 0
           ? selfName(me) + ' played ' + label(data.history[review].action)
-          : selfName(turn) + ' to play'
+          : lesson && turn === me ? 'Your lead' : selfName(turn) + ' to play'
   return `<div class="plays">
     <div class="tricklabel">Trick ${tricksDone(view) + 1} of ${size}</div>
     <div class="pile" style="--count:${trick.length};--columns:${trick.length > 5 ? Math.ceil(trick.length / 2) : Math.max(1, trick.length)}">
@@ -578,6 +624,14 @@ function refreshCoach() {
   }
 }
 
+function lessonStrip() {
+  const { state } = lesson
+  if (state.phase === 'round') return ''
+  const [heading, text] = lessonNote(state)
+  return `<section class="lesson-note" aria-live="polite"><div>${heading ? `<b>${heading}</b>` : ''}<p>${text}</p></div>
+    ${state.waiting ? '<button class="gold" data-do="lesson-next">Continue</button>' : ''}
+    <button class="plain" data-do="leave-lesson" aria-label="Leave practice hand" title="Leave">${icon('x')}</button></section>`
+}
 function render() {
   if (!data) return
   nav = review >= 0 ? navigation(data.history, review, section) : null
@@ -607,11 +661,11 @@ function render() {
   const away = data.players.findIndex((p) => !p.level && !p.online)
   const practice = data.players.filter((p) => !p.level).length === 1
   const others = view.active.length - (view.me < 0 ? 0 : 1)
-  root.innerHTML = `<div class="layout"><div class="game">
-    ${nav ? reviewTools(nav) : tableInfo()}
+  root.innerHTML = `<div class="layout ${lesson ? 'solo' : ''}"><div class="game">
+    ${nav ? reviewTools(nav) : lesson ? lessonStrip() : tableInfo()}
     <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''}" style="--rows:${others === 9 ? 3 : Math.floor(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
       <div class="felt"></div>
-      ${finished ? results() : seats() + center() + hand()}
+      ${finished ? (lesson ? lessonResult(lesson.state) : results()) : seats() + center() + hand()}
       ${!nav && data.bidReveal && view.phase === 'play' ? bidReveal(view, data.players, data.seat, escape, data.bidReveal) : ''}
     </section>
     ${isTurn() ? '<div class="tap-play"><span>Tap a card to select</span><button class="gold" data-do="confirm-play" disabled>Play card</button></div>' : ''}
@@ -622,13 +676,13 @@ function render() {
             <button data-do="trick-view" data-id="0" aria-pressed="${!showCompleted}">Before play</button>
             <button data-do="trick-view" data-id="1" aria-pressed="${showCompleted}">Completed trick</button>
           </div>`
-          : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : practice ? 'Practice table' : 'Table ' + data.code}${review < 0 && view.known && !practice ? ' · All Hands' : ''}</span>`
+          : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : lesson ? 'Practice hand' : practice ? 'Practice table' : 'Table ' + data.code}${review < 0 && view.known && !practice ? ' · All Hands' : ''}</span>`
       }
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
       ${review < 0 ? `<button class="plain sound-toggle" data-do="sound" aria-label="Sound and vibration" title="Sound and vibration" aria-pressed="${soundOn()}">${icon(soundOn() ? 'sound' : 'mute')}</button>` : ''}
     </div>
-  </div><aside data-panel="${mobilePanel}">${panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside></div>`
+  </div>${lesson ? '' : `<aside data-panel="${mobilePanel}">${panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside>`}</div>`
   if (nav) {
     const strip = $('.round-moves')
     const selected = strip.querySelector('[aria-current="step"]')
@@ -762,7 +816,7 @@ function help(page, html) {
   dialog(
     'How to play',
     `<div class="review-sections help-tabs" role="group" aria-label="Help section">
-      ${[['rules', 'Rules'], ['guide', 'Analysis guide']].map(([id, title]) => `<button data-do="${id}" aria-pressed="${id === page}">${title}</button>`).join('')}
+      ${[['rules', 'Rules'], ['guide', 'Learn the analysis']].map(([id, title]) => `<button data-do="${id}" aria-pressed="${id === page}">${title}</button>`).join('')}
     </div>${html}`,
   )
 }
@@ -930,7 +984,9 @@ document.addEventListener('click', async (event) => {
       if (data?.history) return openOpportunities(data, dialog, escape)
       return
     case 'guide':
-      return openGuide((_, html) => help('guide', html))
+      return openGuide((_, html) => help('guide', html), { playing: Boolean($('.stage')) && !lesson })
+    case 'learn':
+      return openGuide((_, html) => help('guide', html), { topic: button.dataset.topic, playing: true })
     case 'map':
       return dialog('Bids &amp; plays by round', mapPanel(nav))
     case 'map-jump':
@@ -950,7 +1006,16 @@ document.addEventListener('click', async (event) => {
       return toast(on ? 'Sound on' : 'Sound off')
     }
     case 'rules':
-      return help('rules', rules)
+      return help('rules', (data ? '' : '<button class="outline full" data-do="first-hand">Play a practice hand</button>') + rules)
+    case 'first-hand':
+      return startLesson()
+    case 'lesson-next':
+      lesson.next()
+      stepLesson()
+      return $('[data-do=lesson-next]')?.focus({ preventScroll: true })
+    case 'leave-lesson':
+      endLesson()
+      return home()
     case 'records':
       return openRecords(dialog, escape)
     case 'close':
@@ -1006,7 +1071,7 @@ document.addEventListener('click', async (event) => {
       ;($(`.stepper [data-do=${action}]:enabled`) ?? $('.stepper button:enabled'))?.focus({ preventScroll: true })
       return refreshCoach()
     case 'lock':
-      if (socket.readyState === 1) {
+      if (!lesson && socket.readyState === 1) {
         button.disabled = true
         button.textContent = 'Locking…'
       }
@@ -1025,7 +1090,7 @@ document.addEventListener('click', async (event) => {
       preview = undefined
       return send('play', value)
     case 'confirm-play':
-      if (!isTurn() || preview === undefined || socket.readyState !== 1) return
+      if (!isTurn() || preview === undefined || (!lesson && socket.readyState !== 1)) return
       button.disabled = true
       return send('play', preview)
     case 'coach':

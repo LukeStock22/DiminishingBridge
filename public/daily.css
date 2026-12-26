@@ -506,3 +506,8 @@ nav .daily-launch {
   .daily-bars i { transform-origin: bottom; animation: daily-bar 0.45s calc(var(--i) * 25ms) ease-out backwards; }
 }
 @keyframes daily-bar { from { transform: scaleY(0); } }
+.daily-tabs { grid-template-columns: repeat(3, 1fr); }
+.daily-tabs button { padding: 0 4px; }
+.daily-intro .daily-info { width: 44px; min-width: 0; margin: -12px 0 -12px -4px; padding: 0; vertical-align: middle; }
+.daily-intro .daily-date { display: flex; align-items: center; justify-content: center; }
+.daily-intro .daily-date .daily-info { margin-right: -40px; }

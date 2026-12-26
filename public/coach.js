@@ -156,9 +156,9 @@ export function coachPanel(context, onUpdate) {
     scope +
     `
     <div class="readout"><span>${selected.action === null ? 'Current position' : (phase === 'call' ? 'Call ' + selected.action : label(selected.action)) + ' · ' + (review ? (phase === 'call' ? 'bid' : 'played') : pending ? 'locked' : 'preview')}</span><span>${selected.method === 'forced' ? 'Forced round result' : selected.method === 'search' ? 'Endgame search' : close ? 'Close for game win' : 'Estimated'}</span></div>
-    <div class="metrics"><div><span>Game win</span><strong>${pct(selected.forecast?.win ?? selected.win)}</strong></div>
-    <div><span>Exact call</span><strong>${pct(selected.exact)}</strong></div></div>
-    ${review ? `<p class="reviewdiff">${delta < 0.00001 ? 'Top simulation' : '−' + (100 * delta).toFixed(1) + ' pp simulated'} · ${diff < 0.00001 ? 'Top points' : '−' + diff.toFixed(2) + ' pts'}</p>` : '<div class="graph-caption">Tricks won · probability by count</div>' + graph(selected)}
+    <div class="metrics"><div><span>Game win${learn('win', 'game win')}</span><strong>${pct(selected.forecast?.win ?? selected.win)}</strong></div>
+    <div><span>Exact call${learn('exact', 'exact call')}</span><strong>${pct(selected.exact)}</strong></div></div>
+    ${review ? `<p class="reviewdiff">${delta < 0.00001 ? 'Top simulation' : '−' + (100 * delta).toFixed(1) + ' pp simulated'} · ${diff < 0.00001 ? 'Top points' : '−' + diff.toFixed(2) + ' pts'}</p>` : '<div class="graph-caption">Tricks won · probability by count' + learn('tricks', 'tricks won') + '</div>' + graph(selected)}
     ${
       decision
         ? recommend(best, selected.forecast ? 'Best in simulation' : 'Best for game win') + recommend(bestPoints(rows), 'Best for round points')
@@ -168,6 +168,9 @@ export function coachPanel(context, onUpdate) {
     <button class="detail" data-do="details">${prediction.leaves && view.size === 1 ? 'Final trick' : trials.toLocaleString() + ' simulations' + (done ? '' : '…')} · Details ${icon('right')}</button>`
   )
 }
+
+// Small and quiet, and only beside a label, so it is hard to press while choosing a card.
+const learn = (topic, name) => `<button class="learn" data-do="learn" data-topic="${topic}" aria-label="What ${name} means" title="What this means">${icon('info')}</button>`
 
 function outlook(row, view, names) {
   const target = view.phase === 'call' ? row.action : view.calls[view.me]

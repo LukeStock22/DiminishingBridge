@@ -64,9 +64,6 @@ export function valueLesson() {
   return `<h3>What is a lead worth?</h3>
   <p>The card network ranks individual plays. The value network estimates who will win the whole game after this round. Try changing your lead over West.</p>
   ${valueDemo()}
-  <details><summary>What changed in Generation 2?</summary>
-  <p>Imagine someone hits four calls in a row. They might be stronger than their opponents, or simply have received favorable cards. V1 trained on 12,000 games where each player independently drew a strategy. In V2, half of 40,000 games deliberately gave everyone the same strategy.</p>
-  <p>Both V2 models saw the same 440,000 scoreboards. We hid the five behavior inputs in one version to measure how much public history helps. The player labels stay hidden from both models. The network still has 16 hidden neurons.</p></details>
   <details><summary>One hand · 100,000 trials per bid</summary>
   <p>You hold A♥, 10♠, 8♠ and 5♠. You lead on points, 89 to 64, 78 and 60. Three rounds will follow. Which bid gives you the best chance of winning the game?</p>
   <ol><li>Deal the other hands and unused cards in one possible way. Simulate the other bids. Try your five bids against the same deal. Resolve the opening lead for each bid, play out the round and score it.</li>
@@ -84,27 +81,15 @@ export function valueLesson() {
   <details><summary>Why mix two estimates?</summary>
   <p>Simulation samples one future per scenario. V2 learned from many finished games, so it can average away some luck. It can also misread a table that differs from training. Mixing helps when the two methods make different errors. They share the same simulated round, so both can be wrong together.</p>
   <p>In the 4,800-game study V2 had the smallest squared error. The blend had the smallest calibration gap. At 100,000 trials there is less sampling noise, so the best weight could change. We keep the original weight fixed to test that question fairly.</p></details>
-  <details><summary>How can the coach pick a move and report different odds?</summary>
-  <p>Suppose the value model prefers 8♠ (60%) to 2♣ (55%). The simulations give 8♠ a 50% chance. In our experiment, the model chooses 8♠ first. A separate calculation sets the number shown for that card.</p>
-  <div class="equation">50% + 0.7405 × (60% − 50%) ≈ 57.4%</div>
-  <p>We picked the weight that minimized squared forecast errors in 2,400 games. We then locked it before testing on fresh games. Changing that weight cannot change the chosen card. This is a research example. The live coach ranks moves by simulation and uses a dynamic weight for eligible Personal forecasts.</p></details>
-  <details><summary>How do we tell skill from a lucky streak?</summary>
-  <p>One experiment compares tables of all Medium players with tables where each seat draws a strategy. It looks up similar past situations using the number of players, completed rounds, the spread in bidding styles and how often calls succeeded.</p>
-  <p>For example, with four players, five rounds played, a 0.42 difference between the highest and lowest learned-style estimates and 60% successful calls, the lookup key is [4, 2, 2, 2]. Divide rounds by two and cap at four, multiply spread by five and hit rate by four, rounding each down.</p>
-  <p>If 30 out of 40 matches came from mixed training tables, we estimate (30 + 10) ÷ (40 + 20) ≈ 67%. The extra ten examples of each type keep sparse evidence near 50%. This test gives two-thirds weight to V2 and one-third to scores only. It cannot identify a real person’s skill.</p></details>
-  <details><summary>How does a scoreboard teach card play?</summary>
-  <p>Freeze the card strategy for one training generation. On the same deal, finish the round twice, once with the preferred card and once with an alternative. The scores-only network estimates the acting player’s game chances after each finish.</p>
-  <p>Suppose the difference is 8 percentage points. The first training method teaches that difference directly. The second asks what happens if everyone started the round tied. If the same cards then differ by 6 points of probability, only the extra 2 are added to the original card preference. That way, the update focuses on how the standings change a decision.</p>
-  <p>The card model keeps its original 32 inputs and learns weights for 20 extra inputs about calls and scores. See the network lesson’s offline experiments for all 52. We test each generation against the live card policy on separate deals.</p></details>
   <h4>Where it fits</h4>
   <div class="flow"><b>Sample hands</b><b>Play this round</b><b>Score it</b><b>Predict the winner</b></div>
-  <p>One decision can produce many different scoreboards. The coach can ask the network about each scoreboard, then average the answers using the same deal weights as the simulation.</p>
+  <p>One decision can produce many different scoreboards. Live analysis can ask the network about each scoreboard, then average the answers using the same deal weights as the simulation.</p>
   <details><summary>Follow one decision through the search</summary>
   <ol><li>You could lead 8♠ or 2♣. Fill unseen hands and the pile of unused cards in a way that fits what you saw. Someone who failed to follow hearts cannot have a heart left.</li>
   <li>Try both leads on that same deal. Simulate legal replies until the round ends. Add each player’s tricks and 10 points for an exact call.</li>
   <li>Suppose 8♠ leads to 60, 60, 55, 50 with the example histories above. With four rounds left, this network gives you ${pct(valueExample(0).probabilities[0])}. Record that number for 8♠. Do the same for 2♣ with its own resulting scores.</li>
   <li>Repeat across possible deals. Give more weight to those that better explain public bids and plays. For example, chances of 40% and 20% with weights 3 and 1 average to (3 × 40% + 1 × 20%) ÷ 4 = 35%.</li></ol>
-  <p>The live coach combines two estimates in eligible Personal games. Simulation plays out later rounds. V2 estimates the winner directly from each projected scoreboard. Both methods still need many possible deals for this round.</p></details>
+  <p>Live analysis combines two estimates in eligible Personal games. Simulation plays out later rounds. V2 estimates the winner directly from each projected scoreboard. Both methods still need many possible deals for this round.</p></details>
   <details><summary>Why giving up a trick can help</summary><p>If West needs one more trick to hit a bid, beating West might deny an 11-point finish. Giving that trick to a distant rival could help you even if you gain no points. The network sees the resulting standings. The card search must still discover which plays produce them.</p></details>
   <details><summary>How 12 inputs become a table of chances</summary>
   <p>Each player goes through the same 16 neurons. This keeps the model from favoring a particular seat number. Each neuron multiplies the inputs by learned weights, adds the products and applies tanh, a curve that limits the result to −1 through 1.</p>
@@ -115,6 +100,38 @@ export function valueLesson() {
   <p>We played 12,000 games with three to six seats and stored 132,000 scoreboards. The training answer was the final winner after playoffs. We minimized log loss, so a wrong prediction made with strong confidence mattered more.</p>
   <p>For each seat, the update starts with predicted probability minus 1 if it won, or minus 0 otherwise. If the winner had a 30% forecast, that difference is −0.70. Backpropagation carries these differences through the weights. Adam adjusts their step sizes over six passes in batches of 128.</p>
   <p>The model saw simulated players. It can mistake a lucky streak for skill. The experiment skips the network when no ordinary rounds remain and splits tied win credit evenly. The real game plays off ties. Live analysis uses V2 for part of the displayed odds. It does not choose the recommended move.</p></details>`
+}
+
+export function valueResearch() {
+  return `<h3>What we tried along the way</h3>
+  <p>These studies shaped the live models or were left out of them. You do not need them to read the odds.</p>
+  <details><summary>What changed in Generation 2?</summary>
+  <p>Imagine someone hits four calls in a row. They might be stronger than their opponents, or simply have received favorable cards. V1 trained on 12,000 games where each player independently drew a strategy. In V2, half of 40,000 games deliberately gave everyone the same strategy.</p>
+  <p>Both V2 models saw the same 440,000 scoreboards. We hid the five behavior inputs in one version to measure how much public history helps. The player labels stay hidden from both models. The network still has 16 hidden neurons.</p></details>
+  <details><summary>How can live analysis pick a move and report different odds?</summary>
+  <p>Suppose the value model prefers 8♠ (60%) to 2♣ (55%). The simulations give 8♠ a 50% chance. In our experiment, the model chooses 8♠ first. A separate calculation sets the number shown for that card.</p>
+  <div class="equation">50% + 0.7405 × (60% − 50%) ≈ 57.4%</div>
+  <p>We picked the weight that minimized squared forecast errors in 2,400 games. We then locked it before testing on fresh games. Changing that weight cannot change the chosen card. This is a research example. Live analysis ranks moves by simulation and uses a dynamic weight for eligible Personal forecasts.</p></details>
+  <details><summary>How do we tell skill from a lucky streak?</summary>
+  <p>One experiment compares tables of all Medium players with tables where each seat draws a strategy. It looks up similar past situations using the number of players, completed rounds, the spread in bidding styles and how often calls succeeded.</p>
+  <p>For example, with four players, five rounds played, a 0.42 difference between the highest and lowest learned-style estimates and 60% successful calls, the lookup key is [4, 2, 2, 2]. Divide rounds by two and cap at four, multiply spread by five and hit rate by four, rounding each down.</p>
+  <p>If 30 out of 40 matches came from mixed training tables, we estimate (30 + 10) ÷ (40 + 20) ≈ 67%. The extra ten examples of each type keep sparse evidence near 50%. This test gives two-thirds weight to V2 and one-third to scores only. It cannot identify a real person’s skill.</p></details>
+  <details><summary>How does a scoreboard teach card play?</summary>
+  <p>Freeze the card strategy for one training generation. On the same deal, finish the round twice, once with the preferred card and once with an alternative. The scores-only network estimates the acting player’s game chances after each finish.</p>
+  <p>Suppose the difference is 8 percentage points. The first training method teaches that difference directly. The second asks what happens if everyone started the round tied. If the same cards then differ by 6 points of probability, only the extra 2 are added to the original card preference. That way, the update focuses on how the standings change a decision.</p>
+  <p>The card model keeps its original 32 inputs and learns weights for 20 extra inputs about calls and scores. See the network lesson’s offline experiments for all 52. We test each generation against the live card policy on separate deals.</p></details>`
+}
+
+export function liveLesson() {
+  return `<h3>Which models are live?</h3>
+  <table class="live-table"><thead><tr><th>Part</th><th>Live now</th><th>Also tested</th></tr></thead><tbody>
+  <tr><td><b>Calls</b><small>Bid network</small></td><td>Second version</td><td>A longer-trained bidder. No clear gain in wins.</td></tr>
+  <tr><td><b>Card play</b><small>Card network</small></td><td>Generation 6</td><td>Generations 7 to 12. No clear gain.</td></tr>
+  <tr><td><b>Game win</b><small>Scoreboard network</small></td><td>V2</td><td>V3. Within the margin of V2.</td></tr>
+  <tr><td><b>Final odds</b><small>Mix of simulation and V2</small></td><td>Dynamic weight</td><td>A fixed weight. Slightly larger errors.</td></tr>
+  <tr><td><b>Small endings</b><small>Exact search</small></td><td>Solver</td><td>–</td></tr>
+  </tbody></table>
+  <p>A new model only replaces a live one after it does better on fresh games. The other pages in this archive show the tests.</p>`
 }
 
 export function cpuLesson() {
@@ -212,6 +229,7 @@ const signed = (x, n) => (x > 0 ? '+' : '') + x.toFixed(n)
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  <details open><summary>Dec 23 to 24 · Releases</summary>
   <div class="release-line">
     <h4>Dec 23, 2026 · First learned bidder</h4>
     <p>Replaced a hand-strength estimate for some simulated calls with a network that learns from round scores. The original formula remains in use for Medium.</p>
@@ -232,7 +250,8 @@ export function historyLesson() {
   ${generations.map(([g, base, d, m, hit]) => `<tr><td>${g} / ${base}${[1, 2, 6].includes(g) ? ' ✓' : ''}</td><td>${signed(d, 4)} ± ${m.toFixed(4)}</td><td>${signed(hit, 2)}</td></tr>`).join('')}</tbody></table>
   <p>✓ advanced in testing. Generations 1 and 2 were intermediate choices. Generation 6 shipped. A gain had to exceed the uncertainty margin, keep personal points from falling and avoid a clear loss at any table size. The comparisons use different rivals, so adding rows would be misleading.</p>
   <p>For each pair, subtract the old result from the new one. The margin is approximately 1.96 times the standard deviation of those differences divided by the square root of the pair count.</p></details>
-  <h4>Dec 25 · Research after the V2 release</h4>
+  </details>
+  <details><summary>Dec 25 · Research after the V2 release</summary>
   <p>Live analysis and review still use the same V2 forecast. Open Dynamic odds to compare the two weighting rules on one example.</p>
   <details><summary>100,000 trials · Early V3 results</summary>
   <p>Dec 25 · 96 of 1,024 fresh games. Each game gives us one actual winner to check, even after 100,000 simulations. We include complete groups of 16 so bids, plays, table sizes and opponent mixes stay balanced.</p>
@@ -279,8 +298,9 @@ export function historyLesson() {
   <details><summary>Should the highest displayed odds pick the move?</summary>
   <p>In 501 four-player games we changed one decision, then played to the end. At 384 simulations the two methods chose differently 63 times. Seven changes affected whether the tested player won. Simulation won 144 games and the blend won 143.</p>
   <p>At 100,000 simulations, the first 200 scenarios included 195 eligible decisions. The blend changed 12 choices. Both methods won the same 54 games. We need more examples where the choices differ to tell whether one method wins more often. Simulation still picks moves and grades them.</p></details>
-  <h4>Dec 25 · Dynamic V2 game-win forecasts</h4>
-  <p>In Personal view at 3–6 seats, the coach blends V2 with simulation whenever later rounds remain. Open Details → Method to see both estimates and their weights. Other positions keep the simulation estimate.</p>
+  </details>
+  <details><summary>Dec 25 · Dynamic V2 game-win forecasts</summary>
+  <p>In Personal view at 3–6 seats, live analysis blends V2 with simulation whenever later rounds remain. Open Details → Method to see both estimates and their weights. Other positions keep the simulation estimate.</p>
   <p>The bidder and Generation 6 card network still help play out deals. Simulated wins determine recommendations and review grades. We tested the new forecast on moves already chosen.</p>
   <details><summary>Earlier V2 release test · 1,024 games at 100,000 trials</summary>
   <p>One recorded decision in each of 1,024 simulated games. We compared each prediction with the eventual winner. Lower is better in both columns. The gap measures how closely predicted odds matched actual win rates in ten probability ranges.</p>
@@ -314,8 +334,9 @@ export function historyLesson() {
   </tbody></table>
   <p>V3 improved on standard V2 in the first two groups. The broader test showed the largest gain at 7–10 seats. A wider V2 came close in the first group, so we cannot credit the whole gain to training on more types of players.</p>
   <p>In the third group one rival simulated 16 scenarios per choice. The difference was too uncertain to call. Hard searches much further.</p>
-  <p>In play, the coach must also predict how this round ends. Our separate 100,000-trial replay tests that step at 3–6 seats. Across 1,024 matched games dynamic V2 scored better than dynamic V3. See the 100,000-trial comparison above.</p></details>
-  <h4>Research · Testing stronger play</h4>
+  <p>In play, live analysis must also predict how this round ends. Our separate 100,000-trial replay tests that step at 3–6 seats. Across 1,024 matched games dynamic V2 scored better than dynamic V3. See the 100,000-trial comparison above.</p></details>
+  </details>
+  <details><summary>Research · Testing stronger play</summary>
   <details><summary>How are the Hard challengers doing?</summary>
   <p>One seat plays each game twice against three Medium opponents. We change its strategy and match the deals. At 96 trials per choice V1 won 245 of 300 games versus 211 for simulation. At full Hard budgets all four comparisons finished without a clear gain.</p>
   <table><thead><tr><th>Challenger</th><th>Wins vs live</th><th>Change (pp)</th></tr></thead><tbody>
@@ -346,7 +367,8 @@ export function historyLesson() {
   <details><summary>Should training focus on denying bonuses?</summary>
   <p>For each sampled turn, play two different cards on the same deal. If any rival earns their ten-point bonus in just one version, flag the pair. One learner favors flagged pairs and another draws randomly. Both get 47,994 updates from the same 4,000 games.</p>
   <p>Prioritizing those situations more than doubled the number of bonus examples, from 14,726 to 30,794. Across 8,000 separate games, the live model won 2,021, random sampling won 2,017 and targeted training won 2,009. The eight-win difference between learners was −0.10 ± 0.19 percentage points. We found no clear advantage.</p></details>
-  <h4>Research · Value Generation 2</h4>
+  </details>
+  <details><summary>Research · Value Generation 2</summary>
   <p>V2 gave better forecasts overall in 4,800 fresh games. The strongest improvement came from tables with a mix of strategies. Full-budget Hard tests found no clear gain in play. These models are available in the Game value lesson.</p>
   <details><summary>Compare forecasts on the same decisions</summary>
   <p>We sampled one bid or card play per game and tried 384 possible scenarios. Each method saw the same simulated round results. Lower scores are better. The last column measures calibration error in percentage points.</p>
@@ -369,7 +391,8 @@ export function historyLesson() {
   <tr><td>2</td><td>1,250</td><td>1,290</td></tr>
   <tr><td>3</td><td>1,243</td><td>1,279</td></tr></tbody></table>
   <p>Teaching only the adjustment for the current scores came closest. Its best result was four wins behind the live model, a difference of −0.08 ± 0.37 percentage points. Generation 6 stays live.</p></details>
-  <h4>Earlier experiments · no release</h4>
+  </details>
+  <details><summary>Earlier experiments · no release</summary>
   <details><summary>New bidder and Hard CPU</summary><p>The updated bidder hit about six more exact calls per thousand rounds at four-player tables. The change in game wins remains uncertain. Hard uses the bidder inside its simulations, so it needs a separate full-game comparison.</p></details>
   <details><summary>Hidden cards and probability checks</summary>
   <p>When calls look unusual, the new estimator puts less trust in guesses about why people played a card. On 1,200 unseen positions, card-location Brier fell from 0.4980 to 0.4896. A less cautious replay model reached 0.4885 but relied on fewer heavily weighted deals.</p>
@@ -378,19 +401,22 @@ export function historyLesson() {
   <p>On 1,600 games with 96 trials per decision, the value network lowered whole-table Brier from 0.5133 to 0.5066. It helped at mixed tables and was essentially level at all-Medium tables. The combined forecast scored 0.5079. It averaged the network with adjusted simulations using the new bidder and adaptive card estimates.</p>
   <p>To get the relative error reduction, divide the drop by the original error. Here (0.51328 − 0.50663) ÷ 0.51328 ≈ 1.30%. This measures forecast quality. To check whether the model makes better decisions, we also played entire games.</p>
   <p>We replayed 100 games against three Medium players at 24 trials per choice. Each row uses the same deal seeds. The ± number is an approximate 95% margin on the change in win rate.</p>
-  <h4>Did it hold up on fresh games?</h4>
+  </details>
+  <details><summary>Did it hold up on fresh games?</summary>
   <p>We tested 2,400 new games with 384 trials per choice. Lower Brier means better forecasts. Each table type contributed 1,200 games.</p>
   <table><thead><tr><th>Table</th><th>Simulation</th><th>Value</th></tr></thead><tbody>
   <tr><td>Mixed styles</td><td>0.4913</td><td>0.4816</td></tr>
   <tr><td>All Medium</td><td>0.5670</td><td>0.5745</td></tr>
   <tr><td>Overall</td><td>0.5292</td><td>0.5281</td></tr></tbody></table>
   <p>Value helped at mixed tables and hurt at all-Medium tables. The overall drop of 0.0011 was smaller than the ±0.0046 margin. Calibration error rose from 0.81 to 1.60 pp. A model can rank moves well and still give unreliable percentages.</p>
-  <h4>Which version actually won more games?</h4>
+  </details>
+  <details><summary>Which version actually won more games?</summary>
   <table><thead><tr><th>Search</th><th>Wins / 100</th><th>Change</th></tr></thead><tbody>
   <tr><td>Simulation</td><td>49</td><td>—</td></tr>
   <tr><td>Combined</td><td>54</td><td>+5 ± 10.9 pp</td></tr>
   <tr><td>Value only</td><td>70</td><td>+21 ± 10.9 pp</td></tr>
   </tbody></table>
   <p>When we changed only how the search values the scoreboard, 28 losses became wins and 7 wins became losses. That gives (28 − 7) ÷ 100 = 21 percentage points. This was a follow-up using the same games. With only 24 trials, noisy forecasts may hurt the baseline. At 96 trials, V1 won 245 games versus 211 in 300 new pairs. That is +11.33 ± 6.21 percentage points. This comparison measures game wins against three Medium players. Full Hard comparisons use up to 2,048 trials per choice.</p>
-  <p>These are simulated games. Different test groups and budgets make scores across studies hard to compare. See Forecast accuracy for the math.</p></details>`
+  <p>These are simulated games. Different test groups and budgets make scores across studies hard to compare. See Forecast accuracy for the math.</p></details>
+  </details>`
 }

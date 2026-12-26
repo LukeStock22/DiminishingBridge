@@ -31,8 +31,8 @@ export function forecastSearch(view, levels, random) {
   }
   return {
     ...search,
-    add(future) {
-      search.add(future, false, undefined, observe)
+    add(future, _train, onTrial) {
+      search.add(future, false, onTrial, observe)
     },
     results(played) {
       const result = search.results(played)

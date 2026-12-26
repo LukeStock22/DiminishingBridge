@@ -323,7 +323,7 @@ export function networkLab(kind = 'card', choice = 45, unit = 0) {
     Neuron × output weight = ${fixed(hidden[unit])} × ${fixed(weights[width * x.length + unit])} = ${fixed(parts[unit])}<br>
     All 16 contributions + bias = ${fixed(parts.reduce((a, b) => a + b, 0))} + (${fixed(weights[width * (x.length + 1)])}) = ${fixed(raw)}<br>
     <b>${bid ? `Expected points ≈ ${choice} + 10 × ${fixed(raw)} = ${fixed(output)}` : 'Relative card score = ' + fixed(output)}</b></div>
-    </details><p>Network-only illustration. The coach compares whole simulated games, so its ranking can differ.</p>
+    </details><p>Network-only illustration. Live analysis compares whole simulated games, so its ranking can differ.</p>
   </section>`
 }
 
@@ -363,7 +363,7 @@ export function dealLab(n = 1, seed = 4261) {
   <div class="lab-deal">${hands.map((h, i) => `<div><b>${seats[i]} · bid ${calls[i]}</b><div>${h.map((c, j) => `<i class="${/[♥♦]/.test(label(c)) ? 'red' : ''}" style="--delay:${(4 * j + i) * 45}ms">${label(c)}</i>`).join('')}</div></div>`).join('')}</div>
   <p>Last sample · 12 cards dealt, 40 out of play. Replay each deal with all three leads.</p>
   <table><thead><tr><th>Lead</th><th>Exact calls</th><th>Mean points</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${label(r.card)}</td><td><div class="lab-bar" style="--p:${(100 * r.hits) / n}%">${r.hits} / ${n}</div></td><td>${(r.total / n).toFixed(2)}</td></tr>`).join('')}</tbody></table>
-  <p>Teaching example with uniform deals and Medium replies. It omits bid weighting, follow-up search and later rounds to isolate how the opening lead changes the result. The live coach uses more information.</p></section>`
+  <p>Teaching example with uniform deals and Medium replies. It omits bid weighting, follow-up search and later rounds to isolate how the opening lead changes the result. Live analysis uses more information.</p></section>`
 }
 
 export function labClick(button) {
