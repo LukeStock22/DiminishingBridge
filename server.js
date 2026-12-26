@@ -212,6 +212,8 @@ const levels = Object.keys(cpuProfiles)
 function startGame(room) {
   for (const p of room.players) p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
   room.game = new Game(room.players.length)
+  // Whoever starts without live analysis plays the whole game without it.
+  room.game.withoutAnalysis = room.players.map((p) => !p.level && !live(p))
   room.gameId = randomUUID()
   room.gameOwners = room.players.map((p) => p.userId || null)
   room.gameOwnerCutoffs = room.players.map(() => null)
@@ -359,6 +361,7 @@ function sendTable(room, p) {
     creator: Boolean(p.creator),
     version: room.version,
     live: live(p),
+    withoutAnalysis: Boolean(game && (p.analysis === false || game.withoutAnalysis?.[seat])),
     view: playerView(game, seat, p),
     scores: game?.scores,
     results: game?.results,
@@ -517,6 +520,7 @@ sockets.on('connection', (ws, request) => {
       }
       // The version stays the same, so other players' moves in flight stay valid.
       if (type === 'coach' && typeof value === 'boolean') {
+        if (value && game?.withoutAnalysis?.[players.indexOf(player)]) throw Error('This game started without live analysis.')
         player.coach = value
         markAssisted(room)
         await save(room)

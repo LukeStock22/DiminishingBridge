@@ -88,6 +88,8 @@
   #quick-setup .chips.counts span { padding: 0; }
   #quick-setup { display: grid; grid-template-columns: 1fr 170px; gap: 0 14px; }
   #quick-setup fieldset { grid-column: 1 / -1; }
+  #quick-setup .analysis-choice { grid-column: 1 / -1; margin: 0; }
+  #quick-setup :is(#quick-hint, button.full) { grid-column: 1 / -1; }
   #quick-setup #quick-hint { min-height: 0; margin: 10px 0; }
   #quick-setup button.full { height: 42px; margin: 8px 0 0; }
   dialog[open]:has(#guide) { overflow-x: clip; }

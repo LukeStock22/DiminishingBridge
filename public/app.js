@@ -168,6 +168,8 @@ function send(type, value, fields) {
   }
   socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
 }
+// The choice for the next game. A game that starts without live analysis stays without it.
+const wantsAnalysis = () => localStorage.coach !== 'off'
 function savedRoom() {
   let local
   try { local = JSON.parse(localStorage.getItem(recentRoomInfoKey)) } catch {}
@@ -207,8 +209,8 @@ function homeActions() {
     ? 'Return to your table'
     : `${room.players} players · ${!playing ? 'In lobby' : room.round > room.rounds ? 'Playoff' : `Round ${room.round} of ${room.rounds}`}`
   return `${room ? `<button class="gold home-main" data-do="continue"><span><b>Continue game</b><small>${escape(summary)}</small></span>${playing && room.round <= room.rounds ? roundSteps(room.round, room.rounds) : icon('right')}</button>` : ''}
-    <div class="home-quick"><button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>${setupText(cpuSetup())}</small></span>${icon('right')}</button>
-    <button class="home-setup" data-do="setup" aria-label="Choose CPUs" title="Choose CPUs">${icon('sliders')}</button></div>
+    <div class="home-quick"><button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>${setupText(cpuSetup())} · <i>Live analysis ${wantsAnalysis() ? 'on' : 'off'}</i></small></span>${icon('right')}</button>
+    <button class="home-setup" data-do="setup" aria-label="Quick start options" title="Quick start options">${icon('sliders')}</button></div>
     <div class="home-pair">
       <button data-do="new">${icon('group')}<b>Create room</b></button>
       <button data-do="join">${icon('join')}<b>Join room</b></button>
@@ -674,15 +676,9 @@ function selectCard(value) {
 }
 
 function refreshCoach() {
-  if (!$('#coach')) return
+  if (!$('#coach')) return stopCoach()
   const tapHint = smallScreen.matches && preview !== undefined && isTurn() && $('.tap-play span')
   if (tapHint) tapHint.textContent = 'Tap card again or board to play'
-  if (review < 0 && data.players[data.seat].analysis === false) {
-    stopCoach()
-    $('#coach').innerHTML =
-      '<b>Live analysis off</b><p class="muted">The host disabled it for your seat. Full review opens after the game.</p>'
-    return
-  }
   const choice = review >= 0 ? data.history[review].action : view.phase === 'call' ? bid : preview
   $('#coach').innerHTML = coachPanel(
     {
@@ -765,6 +761,7 @@ function render() {
   const finished = ['round', 'over'].includes(view.phase)
   const away = data.players.findIndex((p) => !p.level && !p.online)
   const practice = data.players.filter((p) => !p.level).length === 1
+  const plain = review < 0 && data.withoutAnalysis
   const others = view.active.length - (view.me < 0 ? 0 : 1)
   root.innerHTML = `${nav ? reviewTabs(data, nav.seat, { avatar, escape }) : ''}<div class="layout ${lesson ? 'solo' : ''}"><div class="game">
     ${nav ? reviewTools(nav) : lesson ? lessonStrip() : tableInfo()}
@@ -787,7 +784,7 @@ function render() {
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
       ${review < 0 ? `<button class="plain sound-toggle" data-do="sound" aria-label="Sound and vibration" title="Sound and vibration" aria-pressed="${soundOn()}">${icon(soundOn() ? 'sound' : 'mute')}</button>` : ''}
     </div>
-  </div>${lesson ? '' : `<aside data-panel="${mobilePanel}">${panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}<section class="panel" id="coach"></section>${review >= 0 ? board() : ''}</aside>`}</div>`
+  </div>${lesson ? '' : `<aside data-panel="${plain ? 'board' : mobilePanel}">${plain ? '' : panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}${plain ? '' : '<section class="panel" id="coach"></section>'}${review >= 0 ? board() : ''}</aside>`}</div>`
   if (nav) {
     const tabs = $('.review-tab-list')
     const tab = tabs.querySelector('[aria-current="page"]')
@@ -818,12 +815,14 @@ function lobby() {
   }
   const { code, players, host } = data
   const { analysis, allHands } = players[data.seat]
+  const choosing = document.activeElement?.dataset.do === 'coach'
   root.innerHTML = `<section class="panel lobby">
     <h2>Table lobby</h2>
     <p>${host ? 'Invite friends with the link or fill seats with CPUs.' : 'Invite friends with the link.'}</p>
     <button class="outline copy" data-do="copy">Table ${code} ${canShare() ? icon('share') + ' Share invite' : icon('copy') + ' Copy invite link'}</button>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
-    ${host ? '<button class="outline" data-do="access">Analysis access</button>' : `<span>${analysis === false ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
+    ${host ? '<button class="outline" data-do="access">Analysis access</button>' : ''}</div>
+    <div class="analysis-choice"><b id="analysis-choice">My live analysis${allHands && data.live ? ' · All Hands' : ''}</b>${analysis === false ? '<span>Off by host</span>' : ''}<button role="switch" aria-labelledby="analysis-choice" aria-checked="${data.live}" data-do="coach" data-on="${data.live ? 0 : 1}" ${analysis === false ? 'disabled' : ''}><i></i></button></div>
     ${players
       .map(
         (p, i) => `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>
@@ -843,6 +842,7 @@ function lobby() {
         : '<p>Waiting for the host to start…</p>'
     }
   </section>`
+  if (choosing) $('[data-do=coach]')?.focus({ preventScroll: true })
 }
 
 function moveMark({ place, moved }) {
@@ -955,7 +955,7 @@ function roomForm(code) {
     send(join ? 'join' : 'create', null, {
       name,
       code: form.get('code')?.toUpperCase(),
-      coach: localStorage.coach !== 'off',
+      coach: wantsAnalysis(),
     })
     modal.close()
   }
@@ -1156,13 +1156,19 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return send('practice', null, { name, coach: localStorage.coach !== 'off', cpus: cpuSetup() })
+      return send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() })
     case 'setup':
       name = $('input[name=name]')?.value.trim() || name
-      return dialog('Quick start', cpuChoices(cpuProfiles))
+      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis()),
+        '<p>With live analysis off, it stays out of the whole game. When you are signed in, finished games without it count toward your accuracy and the record book. You can still review every move afterwards.</p>')
+    case 'setup-analysis':
+      localStorage.coach = wantsAnalysis() ? 'off' : 'on'
+      button.setAttribute('aria-checked', String(wantsAnalysis()))
+      if (!data) home()
+      return
     case 'setup-start':
       if (modal.open) modal.close()
-      return send('practice', null, { name, coach: localStorage.coach !== 'off', cpus: cpuSetup() })
+      return send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() })
     case 'copy':
       if (canShare()) {
         try {
@@ -1212,7 +1218,7 @@ document.addEventListener('click', async (event) => {
     case 'coach':
     {
       const on = button.dataset.on === '1'
-      if (review < 0 && view.phase !== 'over') {
+      if (review < 0 && view?.phase !== 'over') {
         // The server decides what this seat receives, so the panel follows its reply.
         if (socket?.readyState === 1) localStorage.coach = on ? 'on' : 'off'
         return send('coach', on)

@@ -19,13 +19,14 @@ export function cpuSetup(next) {
 export const setupText = ({ count, level }) =>
   `You against ${count} ${/^[A-Za-z]+$/.test(level) && level !== standard.level ? level + ' ' : ''}${count === 1 ? 'CPU' : 'CPUs'}`
 
-export function cpuChoices(profiles) {
+export function cpuChoices(profiles, analysis) {
   const { count, level } = cpuSetup()
   const levels = [standard.level, ...Object.keys(profiles)]
   return `<form id="quick-setup">
     <fieldset class="chips counts"><legend>CPU players</legend>${Array.from({ length: 9 }, (_, i) => `<label><input type="radio" name="count" value="${i + 1}" ${i + 1 === count ? 'checked' : ''}><span>${i + 1}</span></label>`).join('')}</fieldset>
     <fieldset class="chips"><legend>Playing style</legend>${levels.map((name) => `<label><input type="radio" name="level" value="${name}" ${name === level ? 'checked' : ''}><span>${name}</span></label>`).join('')}</fieldset>
     <p id="quick-hint">${profiles[level] ?? 'Medium, Hard and Easy in turn.'}</p>
+    <div class="analysis-choice"><b id="analysis-choice">Live analysis</b><button type="button" role="switch" aria-labelledby="analysis-choice" aria-checked="${analysis}" data-do="setup-analysis"><i></i></button></div>
     <button type="button" class="gold full" data-do="setup-start">Deal</button>
   </form>`
 }

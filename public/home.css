@@ -214,4 +214,8 @@
 }
 .home-quick { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .home-quick .home-main { border-radius: 14px 0 0 14px; }
+.home-quick .home-main span { min-width: 0; }
+.home-quick .home-main small { white-space: normal; }
+.home-quick small i { font-style: normal; white-space: nowrap; }
+.home-quick .home-main .icon { flex: none; }
 .home-quick .home-setup { width: 58px; justify-content: center; padding: 0; border-radius: 0 14px 14px 0; border-color: #f3cb8459; border-left: 0; background: #f3cb8420; color: var(--gold); }
