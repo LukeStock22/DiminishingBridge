@@ -127,18 +127,20 @@ export function game(seed, count, candidate = null, collect = null, bank = null,
       const play = path
         ? path.choose(hand, pile, ctx)
         : candidate && seat === 0
-          ? choose(hand, pile, ctx, scores, size, candidate)
+          ? typeof candidate === 'function'
+            ? candidate(hand, pile, ctx, scores, size)
+            : choose(hand, pile, ctx, scores, size, candidate)
           : neuralPlay(hand, pile, ctx, champion)
-      if (collect && sample() < 0.1) {
+      if (collect && (bank?.focus ? hand.length === 2 : sample() < 0.1)) {
         const other = legal(hand, pile).filter((c) => c !== play)
         if (other.length) {
           const card = other[Math.floor(sample() * other.length)]
-          const encode = strategicEncoder(hand, pile, ctx, scores, size)
+          const encode = bank?.focus ? null : strategicEncoder(hand, pile, ctx, scores, size)
           pairs.push({
             seat,
             size,
-            a: encode(play),
-            b: encode(card),
+            a: encode ? encode(play) : bank.focus(hand, pile, ctx, scores, size, play, card),
+            b: encode ? encode(card) : card,
             startScores: bank?.neutral ? scores.slice() : undefined,
             delta: branch(hands, pile, ctx, card, lineup, path),
           })

@@ -229,6 +229,40 @@ const signed = (x, n) => (x > 0 ? '+' : '') + x.toFixed(n)
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  <details><summary>Dec 26 · Can changing one card win more games?</summary>
+    <p><b>Research only.</b> With two cards left and both legal, the card you play also decides what you keep. We trained a second opinion for Generation 6 on 1,257,882 such decisions.</p>
+    <p>In 32,000 four-player games, we replayed the same deals with one seat using the new rule. It gained 98 wins and gave up 48. That’s 50 extra wins, from 24.78% to 24.93% (+0.156 percentage points).</p>
+    <p><b>Repeat test</b> · In 64,000 fresh four-player games it gained 189 wins and gave up 72. That’s 117 extra wins (+0.183 percentage points). All rivals used Generation 6. Across other table sizes results varied, including 9 fewer wins in 4,000 heads-up games.</p>
+    <details><summary>Try the decision · Q♠ or 6♦?</summary>
+      <p>You need one win in the last two tricks. You play last after 10♣, 8♥ and 5♣. You have no clubs. Which card would you save?</p>
+      <details><summary>See what each model chose</summary>
+        <p>Generation 6 takes the trick with Q♠ and must lead 6♦. If nobody beats it, you win twice and lose the bonus. The new rule discards 6♦ and saves Q♠. That risks losing both if someone has a higher spade.</p>
+        <p>Here you led the scoreboard by 33. The trees estimated about a 10 percentage point advantage for discarding. This is a prediction for one position. We measure success by counting actual wins across many replayed games.</p>
+      </details>
+    </details>
+    <details><summary>How the second opinion learns · 38 inputs</summary>
+      <p>Try both cards on the same deal. Finish with Generation 6. Compare who wins after up to 32 shared sets of later rounds, including tiebreaks. If switching wins 4 extra times in 32, the training target is +0.125.</p>
+      <p>Each of 80 small decision trees asks up to six yes/no questions to correct errors left by the earlier trees. Add their answers. Switch only if the estimated gain exceeds one percentage point.</p>
+      <p>The lists below follow the input order for the example. A 1 means yes and a 0 means no for yes/no questions.</p>
+      <ul>
+      <li><b>Table</b> · Starting hand size, seats, cards on table, wins still needed plus 26, trick started, same suit in hand, unseen spades, share of unseen cards in other hands × 32.<br><code>3, 4, 3, 27, 1, 0, 12, 2</code></li>
+      <li><b>Score</b> · Current trick leader’s need plus 26, spade winning, your lead over best rival plus 50, trick leader’s lead over you plus 50, players needing zero, one and two wins, cards differ on taking the lead.<br><code>25, 0, 83, 17, 2, 1, 0, 1</code></li>
+      <li><b>Each card</b> · Takes lead now, spade, rank, unseen higher and lower cards in suit, opponents known to lack the suit, how many of those might have spades, estimated higher cards in other hands × 32, same including possible trumps, times suit led, unseen in suit.<br>Q♠ <code>1, 1, 12, 2, 10, 0, 0, 4, 4, 0, 12</code><br>6♦ <code>0, 0, 6, 5, 4, 1, 1, 11, 38, 1, 9</code></li>
+      </ul>
+      <p>Offsets keep negative values easy to store. Score gaps stop at ±50. Estimates multiply unseen counts by the fraction still held by rivals, then scale by 32 and round. They don’t reveal anyone’s cards.</p>
+    </details>
+  </details>
+  <details><summary>Dec 26 · Can three forecasts beat two?</summary>
+    <p>Live Personal odds use simulation and V2 at tables of 3–6 with future rounds. We tested adding V3, then separately tested softening overconfident percentages.</p>
+    <p><b>8,192 new games · 384 trials each</b> · Lower Brier scores mean smaller probability errors. At 3–6 seats the live forecast scored 0.53095. Softening it scored 0.53058. Adding V3 and softening scored 0.53100. The three-way mix did better at all-Medium tables and worse against mixed opponents. We kept live odds unchanged.</p>
+    <details><summary>Follow one forecast from three numbers to one</summary>
+      <p>Imagine four players with six later rounds, 384 trials and no clear evidence of mixed playing styles. During card play the three forecasts for you are 40%, 50% and 45%. Their learned weights here are about 15.34%, 44.67% and 39.98%.</p>
+      <p><b>40% × .1534 + 50% × .4467 + 45% × .3998 ≈ 46.47%</b></p>
+      <p>Every player gets the same weights, so the whole table still adds up to 100%. The rule learns from actual winners by penalizing tiny probabilities assigned to the winner.</p>
+      <p>The rule looks at evidence of mixed strategies, rounds left, player count, bid or play, how much each pair of forecasts disagrees, the simulation favorite’s chance and separate flags for heads-up tables and tables above six players. A constant sets each model’s starting weight.</p>
+      <p>To soften the result, raise each probability to the power 0.99059, then divide by the new total. This moves predictions slightly toward equal chances without changing who leads. We tested the live forecast separately with power 0.96151.</p>
+    </details>
+  </details>
   <details open><summary>Dec 23 to 24 · Releases</summary>
   <div class="release-line">
     <h4>Dec 23, 2026 · First learned bidder</h4>

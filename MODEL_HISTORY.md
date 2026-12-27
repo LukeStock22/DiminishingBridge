@@ -683,3 +683,44 @@ Additional checks with `node scripts/score-forecasts.js confirm --sensitivity`. 
 `node scripts/choice-study.js report` covered 512 scenarios, 11 skipped and 501 eligible. At 100,000 trials the blend changed 38 recommendations. Only one changed whether the tested seat won. Simulation won 121 vs dynamic V2 122, +.20 pp. The normal approximation is unreliable with one discordant pair. No recommendation or grading change.
 
 The separate full-game dynamic-ranking research run (seed 78205121) finished 500 matched pairs. Dynamic V2 won 427 vs 415 for control, 82 discordant pairs, +2.40 ± 3.55 pp. This comparison used the search policy at the time of launch, before subsequent CPU changes. It cannot establish the strength of current CPU variants. No CPU changes or new benchmarks.
+
+### Dec 26 · Decision-focused training with two cards left
+
+We compared the Generation 6 card and its only legal alternative whenever two cards remained and both were legal. We used 32,000 four-player training games with the learned bidder, 1,257,882 decisions and no evaluation deals in the training bank. Both branches see identical hands and use Generation 6 continuations. The target is the change in the acting seat’s game-win indicator averaged over the actual future and up to 31 earlier games’ remaining score sequences, replaying tied finishes. Sharing later scores works here because the frozen continuation policies ignore earlier scores. These reused futures are **not** independent evaluation games.
+
+The 38 inputs use the acting hand, publicly observed ranks, voids, score gaps, trick position and remaining needs. Each of 80 depth-six regression trees fits squared residuals on a seeded 20% sample with at least 150 examples per leaf, shrinkage n/(n+30) and step .16. The frozen rule switches only above +.01 estimated gain. During training, the first integer buffer check caught risk counts above 127. Widened the representation before fitting, with no clipping of those counts.
+
+Only seat zero changes policy during evaluation. Both games use the same seed, subsequent deals, learned bidding and playoff procedure, with Generation 6 in every opposing seat. The unit for uncertainty is a paired game, never a decision. Gains are net changes in game-win probability. Approximate paired 95% half-widths use 1.96 × sqrt((fraction of differing results − gain²)/(pairs − 1)).
+
+| Test | Pairs | Gen 6 wins | With trees | Gained / lost | Change in pp |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four players | 32,000 | 7,928 | 7,978 | 98 / 48 | +.156 ± .074 |
+| Independent four-player confirmation | 64,000 | 15,844 | 15,961 | 189 / 72 | +.183 ± .049 |
+| Transfer across 2–10 | 40,000 | 8,661 | 8,672 | 64 / 53 | +.028 ± .053 |
+
+The second four-seat test was run after seeing transfer results, without refitting or changing the threshold. Of 261 games that flipped, 189 favored the new rule. Under equal directional chances the two-sided exact paired test gives 2 × sum(C(261, k), k=0…72) / 2^261 ≈ 2.77 × 10⁻¹³. The effect is reproducible but small.
+
+Transfer used 8,000 pairs at four seats and 4,000 at each other size. Net wins for 2 through 10 seats were −9, +6, +7, −3, +6, +6, −2, +2, −2. Small counts make individual seat estimates noisy. A four-player benefit cannot establish that replacing a simulation policy improves human suggestions, that it beats a search CPU, or that it transfers to heads-up play. Keep this specialist separate from general rollouts.
+
+Reproduce with shards 0 through 3 of `node scripts/focus-data.js SHARD`, then `node scripts/train-focus.js`. Compare experiments/focus/trees.json with research/focus-trees.json. Run each shard of `node scripts/evaluate-focus.js SHARD` with and without `--confirm` and `node scripts/repeat-focus.js SHARD`. Replace SHARD with report to aggregate each test. Frozen weights and the guide’s seed 8218 example are covered by test/ensemble.test.js.
+
+### Dec 26 · V2, V3 and simulation together, with separate calibration
+
+Fitted 22 coefficients on 7,120 older games (fit, wide and confirm). Eleven public signals produce two linear scores. Simulation’s reference score is zero. Softmax converts all three scores into shared table weights, trained for 180 steps on penalized winner log loss. On 4,096 separate check games, fit inverse temperatures by minimizing winner log loss after raising probabilities to a power and renormalizing. Live exponent .96151, ensemble .99059. Froze both in research/stack.json before evaluating new games.
+
+One seat-zero action per game, equally split bids and card plays, all-Medium and random Learned/Medium/Easy rosters. The baseline is dynamic V2 for 3–6 seats and simulation elsewhere. Lower is better throughout. ECE is the ten-bin calibration gap, in percentage points. Trials are per chosen action. Final one-card rounds are excluded because there are no later rounds to forecast.
+
+| Seats and method at 384 trials | Games | Brier | Paired Brier change ± 95% margin | Log loss | ECE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3–6 live | 8,192 | .530946 | — | .978292 | .794 |
+| Live softened | 8,192 | .530579 | −.000367 ± .000234 | .977799 | .723 |
+| Three-way | 8,192 | .531066 | +.000120 ± .000427 | .978897 | .629 |
+| Three-way softened | 8,192 | .531000 | +.000054 ± .000456 | .978821 | .631 |
+| 2 and 7–10 simulation | 2,000 | .601976 | — | 1.226262 | .639 |
+| Simulation softened | 2,000 | .601734 | −.000242 ± .000458 | 1.225420 | .745 |
+| Three-way | 2,000 | .597846 | −.004130 ± .002272 | 1.221554 | .886 |
+| Three-way softened | 2,000 | .597862 | −.004114 ± .002289 | 1.221632 | .923 |
+
+At 3–6 seats average weights were 16.19% simulation, 44.13% V2 and 39.68% V3. The softened ensemble helped all-Medium (−.000762) but hurt mixed (+.000870). It lowered acting-seat Brier by .000133 overall while slightly worsening whole-table Brier and log loss. The simpler live probability adjustment lowered whole-table Brier in each seat count, bidding, play and each stage, but results split between all-Medium (−.000831) and mixed (+.000096). These descriptive subgroups overlap and do not imply separate statistically significant gains. In the expansion sample the softened ensemble benefited heads-up most (−.015681), with worse Brier for 9 and 10 seats and in late rounds. No general release from this trial budget.
+
+Reproduce from scripts/forecast-study.js with each group and workers 0–3. Run scripts/stack-study.js fit after generating fit, wide, confirm and check. Compare experiments/stack.json against research/stack.json. Run `node scripts/stack-study.js ensemble` and `node scripts/stack-study.js expansion` to print all comparisons. Independent deep group reserved for 1,024 new 3–6 seat games at 100,000 trials each. Run `node scripts/stack-study.js deep` after all snapshots exist. Compare frozen rules with live V2 before considering changes to game or review.

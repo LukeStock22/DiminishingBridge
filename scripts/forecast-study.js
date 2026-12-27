@@ -11,6 +11,9 @@ import counts from '../public/table-counts.js'
 import { style } from '../public/opponents.js'
 
 const groups = {
+  deep: [6300000, 1024, 100000],
+  ensemble: [6100000, 8192, 384],
+  expansion: [6200000, 2000, 384],
   fit: [5100000, 4096, 384],
   check: [5200000, 4096, 384],
   wide: [5300000, 2000, 384],
@@ -26,7 +29,7 @@ for (let j = shard; j < n; j += 4) {
   const i = j - shard + ((shard + Math.floor(j / 4)) % 4)
   const file = dir + '/' + i + '.json'
   if (existsSync(file)) continue
-  const wide = group === 'wide'
+  const wide = group === 'wide' || group === 'expansion'
   const count = wide ? [2, 7, 8, 9, 10][i % 5] : 3 + (i % 4)
   const block = Math.floor(i / (wide ? 5 : 4))
   const balanced = !!(block & 1),
