@@ -13,7 +13,7 @@ export function focus(hand, pile, { seat, calls, won, info }, scores, size, a, b
   const gap = scores[seat] - Math.max(...rivals)
   const unseen = [0, 0, 0, 0]
   for (let c = 0; c < 52; c++) if (!info.seen[c] && !hand.includes(c)) unseen[suit(c)]++
-  const live = 2 * (n - 1) - pile.length
+  const live = hand.length * (n - 1) - pile.length
   const unknown = unseen.reduce((x, y) => x + y)
   function features(card) {
     const s = suit(card)

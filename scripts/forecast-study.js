@@ -25,10 +25,16 @@ const dir = 'experiments/odds-' + group
 mkdirSync(dir, { recursive: true })
 const shard = Number(worker)
 assert([0, 1, 2, 3].includes(shard))
-for (let j = shard; j < n; j += 4) {
+// Backfill from the far end while earlier workers finish their current blocks.
+const reverse = process.argv.includes('--reverse')
+for (let offset = 0; offset < n; offset += 4) {
+  const j = (reverse ? n - 4 - offset : offset) + shard
   const i = j - shard + ((shard + Math.floor(j / 4)) % 4)
   const file = dir + '/' + i + '.json'
   if (existsSync(file)) continue
+  // Each block rotates seat counts, so i - 4 belongs to a different worker.
+  const previous = j - shard - 4 + ((shard + Math.floor(j / 4) - 1) % 4)
+  if (reverse && j >= 4 && existsSync(dir + '/' + previous + '.json')) break
   const wide = group === 'wide' || group === 'expansion'
   const count = wide ? [2, 7, 8, 9, 10][i % 5] : 3 + (i % 4)
   const block = Math.floor(i / (wide ? 5 : 4))
@@ -86,9 +92,10 @@ for (let j = shard; j < n; j += 4) {
       (profile.exact + 2) / (profile.rounds + 4) - 0.5,
     ]
   })
+  const tmp = file + '.' + process.pid + '.tmp'
   writeFileSync(
-    file + '.tmp',
+    tmp,
     JSON.stringify({ id, size, bid, balanced, p, winningSeat, history, snapshots }),
   )
-  renameSync(file + '.tmp', file)
+  renameSync(tmp, file)
 }

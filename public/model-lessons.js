@@ -229,6 +229,57 @@ const signed = (x, n) => (x > 0 ? '+' : '') + x.toFixed(n)
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  <details><summary>Dec 26 · Three, four or five cards left</summary>
+    <p><b>Research only</b> · The best way to save a trump can depend on how many people still have to play. We trained 27 separate models, one for each combination of 2–10 players and 3–5 cards left.</p>
+    <p><b>Four players</b> · The tested player won 25.20% of games with Generation 6 and 26.80% with the specialists. That’s 1,022 extra wins in 64,000 matched games. The new rule improved win rates at every table size in two separate tests.</p>
+    <details><summary>Compare all nine table sizes</summary>
+      <p>Same deals, same bids, same opponents. We changed only one player’s card choices. The first test used the first seat. The repeat rotated seats. Each row combines 32,000 pairs from each test.</p>
+      <ul>
+        <li>2 players · 49.98% → 62.07%</li>
+        <li>3 players · 33.42% → 37.33%</li>
+        <li>4 players · 25.20% → 26.80%</li>
+        <li>5 players · 20.25% → 21.31%</li>
+        <li>6 players · 16.68% → 17.48%</li>
+        <li>7 players · 14.44% → 14.93%</li>
+        <li>8 players · 12.63% → 13.33%</li>
+        <li>9 players · 11.21% → 11.73%</li>
+        <li>10 players · 10.24% → 10.85%</li>
+      </ul>
+      <p>All rivals used Generation 6. That matters especially heads-up, where the live simulator normally skips that network. These are simulated game wins. They do not measure the accuracy of the live odds.</p>
+      <p>Against a mix of Generation 6, Medium and Easy card strategies the average gain was 1.53 percentage points. Against other specialists it was 2.29. Both tests used the learned bidder for everyone and gave each table size equal weight.</p>
+    </details>
+    <details><summary>Which decisions helped most?</summary>
+      <p>On the same 108,000 deals, we enabled one hand size at a time. Three cards left added 910 wins, four added 1,060 and five added 930. Four cards had the largest measured gain. Effects overlap because an earlier play changes the next choice.</p>
+      <p>All three hand sizes helped on average. Only 14 of 27 individual combinations cleared the stricter statistical test for many comparisons. No move is guaranteed to work on every deal.</p>
+    </details>
+    <details><summary>How can a play help if you earn the same points?</summary>
+      <p>You have J♠ Q♠ A♣ 2♦. You need two more tricks to hit your bid. You play last after 10♥, 5♥ and 6♥. You have no hearts. Discard the ace or win with a spade?</p>
+      <details><summary>Replay both options</summary>
+        <p>Generation 6 discards A♣. The four-player specialist wins with J♠ instead. It estimates a gain of 2.68 percentage points in game-win chance. That estimate uses only information available when you play.</p>
+        <ul>
+          <li><b>Discard A♣</b> · You earn 2 points. Rivals earn 13, 10 and 12. The first rival wins the game.</li>
+          <li><b>Play J♠</b> · You still earn 2. Rivals earn 2, 1 and 12. Two rivals miss their bonuses. You win the game.</li>
+        </ul>
+        <p>We chose this example to show how a win can flip. Replaying one actual deal shows what happened here. Only a comparison across fresh games tells us how often the strategy helps.</p>
+      </details>
+      <details><summary>Inspect all 60 inputs for this decision</summary>
+        <p>Numbers follow the model’s order, starting at 0. For yes/no questions 1 means yes. Adding 26, 50, 52 or 160 lets us store negative differences as positive numbers.</p>
+        <ul>
+          <li><b>0–7</b> · Starting cards, players, cards on table, wins needed +26, trick started, options share suit, unseen spades, fraction of unseen cards in rival hands ×32.<br><code>7, 4, 3, 28, 1, 0, 11, 9</code></li>
+          <li><b>8–15</b> · Current trick leader’s need +26, spade winning, your lead over best rival +50, trick leader’s lead over you +50, counts needing zero, one and two, options differ on taking the lead. Score gaps stop at ±50.<br><code>28, 0, 51, 41, 1, 1, 2, 1</code></li>
+          <li><b>16–37</b> · For each option, takes lead now, spade, rank, unseen higher and lower in suit, rivals known to lack the suit, how many of those might hold spades, estimated higher cards in rival hands ×32, same including possible trumps, times suit led, unseen in suit.<br>A♣ <code>0, 0, 14, 0, 8, 0, 0, 0, 96, 1, 8</code><br>J♠ <code>1, 1, 11, 2, 9, 0, 0, 17, 17, 0, 11</code></li>
+          <li><b>38–43</b> · Cards left now, total bids minus round size +52, players already over, players needing at least all remaining tricks, highest-scoring rival’s need +26, absolute difference in Generation 6 card scores ×256 (capped at 1,023).<br><code>4, 53, 0, 0, 27, 4</code></li>
+          <li><b>44–59</b> · After each option, cards kept in its suit, spades kept, different suits kept, total strength ×32, trump strength ×32, surplus ×32 +160, takes lead when already exact, fails to take lead when every trick is needed.<br>After A♣ <code>0, 2, 2, 36, 34, 132, 0, 0</code><br>After J♠ <code>1, 1, 3, 51, 17, 179, 0, 0</code></li>
+        </ul>
+        <p>There are 9 cards with rivals and 24 out of play. We multiply unseen counts by 9/33 to estimate how many are held. For each kept card we approximate strength as (1 − 9/33) raised to the number of unseen higher cards in its suit. This shortcut ignores trumps and treats locations as independent. It is a clue, not a win probability.</p>
+        <p>Surplus adds 1 to total kept strength if the play takes the lead, then subtracts the number still needed before playing, limited to 0–4 here. Round scaled values to the nearest integer.</p>
+      </details>
+    </details>
+    <details><summary>What did the models learn from?</summary>
+      <p>In 72,000 training games we compared Generation 6 with one randomly chosen legal alternative at each eligible decision. We kept ties, giving 5,167,613 comparisons. Both plays face the same cards and up to 32 matching sets of later rounds. The target is how often switching changes a loss to a win minus how often it does the opposite.</p>
+      <p>Each specialist adds the corrections of 80 small decision trees. In a test game it scores every legal alternative against Generation 6 and switches only if the largest estimated gain exceeds one percentage point. It cannot see hidden hands or the actual outcome. The two-card experiment stays separate.</p>
+    </details>
+  </details>
   <details><summary>Dec 26 · Can changing one card win more games?</summary>
     <p><b>Research only.</b> With two cards left and both legal, the card you play also decides what you keep. We trained a second opinion for Generation 6 on 1,257,882 such decisions.</p>
     <p>In 32,000 four-player games, we replayed the same deals with one seat using the new rule. It gained 98 wins and gave up 48. That’s 50 extra wins, from 24.78% to 24.93% (+0.156 percentage points).</p>
@@ -255,6 +306,17 @@ export function historyLesson() {
   <details><summary>Dec 26 · Can three forecasts beat two?</summary>
     <p>Live Personal odds use simulation and V2 at tables of 3–6 with future rounds. We tested adding V3, then separately tested softening overconfident percentages.</p>
     <p><b>8,192 new games · 384 trials each</b> · Lower Brier scores mean smaller probability errors. At 3–6 seats the live forecast scored 0.53095. Softening it scored 0.53058. Adding V3 and softening scored 0.53100. The three-way mix did better at all-Medium tables and worse against mixed opponents. We kept live odds unchanged.</p>
+    <p><b>100,000 trials per choice · complete</b> · On 1,024 fresh games, live V2 had the smallest average probability error. Adding V3 did not earn a release. The 27 card specialists above were tested on whether they win more games. This test measures how closely forecasts match outcomes.</p>
+    <details><summary>Why did the calibration result change?</summary>
+      <p>On these same games the live rule also beat the softened rule after just 384 trials. Changing which games we tested mattered. We cannot attribute the reversal to running more simulations.</p>
+      <ul>
+        <li>Live V2 plus simulation · Brier 0.50917</li>
+        <li>V2, V3 and simulation · 0.50998</li>
+        <li>Softened live V2 · 0.51002</li>
+        <li>Softened three-way blend · 0.51020</li>
+      </ul>
+      <p>We simulated 102.4 million possible continuations, but only 1,024 games supplied actual winners. More trials refine an estimate for one position. More games test whether the estimates hold up across positions.</p>
+    </details>
     <details><summary>Follow one forecast from three numbers to one</summary>
       <p>Imagine four players with six later rounds, 384 trials and no clear evidence of mixed playing styles. During card play the three forecasts for you are 40%, 50% and 45%. Their learned weights here are about 15.34%, 44.67% and 39.98%.</p>
       <p><b>40% × .1534 + 50% × .4467 + 45% × .3998 ≈ 46.47%</b></p>

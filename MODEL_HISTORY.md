@@ -724,3 +724,49 @@ One seat-zero action per game, equally split bids and card plays, all-Medium and
 At 3–6 seats average weights were 16.19% simulation, 44.13% V2 and 39.68% V3. The softened ensemble helped all-Medium (−.000762) but hurt mixed (+.000870). It lowered acting-seat Brier by .000133 overall while slightly worsening whole-table Brier and log loss. The simpler live probability adjustment lowered whole-table Brier in each seat count, bidding, play and each stage, but results split between all-Medium (−.000831) and mixed (+.000096). These descriptive subgroups overlap and do not imply separate statistically significant gains. In the expansion sample the softened ensemble benefited heads-up most (−.015681), with worse Brier for 9 and 10 seats and in late rounds. No general release from this trial budget.
 
 Reproduce from scripts/forecast-study.js with each group and workers 0–3. Run scripts/stack-study.js fit after generating fit, wide, confirm and check. Compare experiments/stack.json against research/stack.json. Run `node scripts/stack-study.js ensemble` and `node scripts/stack-study.js expansion` to print all comparisons. Independent deep group reserved for 1,024 new 3–6 seat games at 100,000 trials each. Run `node scripts/stack-study.js deep` after all snapshots exist. Compare frozen rules with live V2 before considering changes to game or review.
+
+### Dec 26 · Separate game-win specialists for 3, 4 and 5 cards remaining
+
+**Result.** The combined strategy improved win rates at all nine table sizes against the Generation 6 card policy in the initial and rotating-seat tests. It is the stronger research policy for this comparison. This does not establish that replacing the rollout policy improves advice, displayed odds or a search CPU. Live game and review settings stay unchanged. In particular the usual two-player rollout does not use Generation 6.
+
+**Training.** 8,000 games per player count, 72,000 games total. At each eligible decision compare Generation 6 with a uniformly sampled different legal card. Use the two-card study’s shared game-win target with up to 32 continuations, retain ties and fit separate trees for every (seats, cards remaining) pair. There were 5,167,613 training comparisons. No table size shares weights. We generalized the live rival card count to cards left × (seats − 1) less cards already on the table. Training and play see only the acting hand and public observations. The 38 original inputs gain 6 context features and 8 per choice describing the hand kept, likely controls, target pressure and a possible void. The learning section gives a full example. Strength estimates use an independence approximation for unseen higher ranks, not an exact distribution.
+
+Each model has 80 least-squares residual trees with depth up to 6, 40% row subsampling each step, minimum 65 per leaf, learning rate .16 and leaf shrinkage n/(n+30). At evaluation score every legal alternative against Generation 6 and switch only above +.01 estimated game-win gain. One fixed threshold for all 27 models. No two-card override in this study. Models and sample counts are archived with checksums in [specialists/results.json](research/specialists/results.json).
+
+**Validation.** Each pair used the same shuffled deals, learned bids, lead randomness and playoff seed. Only the tested seat changed. Each game was played to completion. Primary comparison used seat zero, then fresh games rotating the tested seat. Both tested 32,000 pairs per table size. Separate tests used 16,000 pairs per size against mixed rivals (independent uniform choice of Generation 6, Medium or Easy card play per rival, keyed random draws per seat and trick) and against rivals all playing the specialist strategy. Neither study changes rival bidding.
+
+| Players | Gen 6 → specialists, both primary runs | First Δ pp | Repeat Δ pp | Mixed Δ pp | Specialist rivals Δ pp |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | 49.981% → 62.070% | +11.928 ± 0.416 | +12.250 ± 0.423 | +5.087 ± 0.495 | +11.744 ± 0.595 |
+| 3 | 33.420% → 37.325% | +4.059 ± 0.340 | +3.750 ± 0.337 | +2.906 ± 0.461 | +3.506 ± 0.487 |
+| 4 | 25.198% → 26.795% | +1.753 ± 0.273 | +1.441 ± 0.270 | +1.825 ± 0.442 | +1.512 ± 0.399 |
+| 5 | 20.253% → 21.314% | +1.078 ± 0.252 | +1.044 ± 0.252 | +0.844 ± 0.408 | +0.694 ± 0.366 |
+| 6 | 16.680% → 17.483% | +0.816 ± 0.224 | +0.791 ± 0.223 | +0.388 ± 0.358 | +0.656 ± 0.333 |
+| 7 | 14.442% → 14.927% | +0.378 ± 0.201 | +0.591 ± 0.199 | +0.688 ± 0.315 | +0.775 ± 0.292 |
+| 8 | 12.627% → 13.330% | +0.681 ± 0.193 | +0.725 ± 0.192 | +0.775 ± 0.283 | +0.625 ± 0.274 |
+| 9 | 11.208% → 11.733% | +0.500 ± 0.181 | +0.550 ± 0.182 | +0.581 ± 0.263 | +0.438 ± 0.255 |
+| 10 | 10.239% → 10.848% | +0.581 ± 0.175 | +0.637 ± 0.189 | +0.675 ± 0.260 | +0.688 ± 0.251 |
+| Equal weight | 21.561% → 23.981% | +2.419 ± 0.088 | +2.420 ± 0.089 | +1.530 ± 0.125 | +2.293 ± 0.127 |
+
+Changes are absolute percentage points with approximate paired 95% half-widths. The pooled estimate weights table sizes equally, so the large two-player gain has substantial influence. Significance checks use the exact two-sided binomial test on the direction of changed results with a Bonferroni cutoff .05/9 for each study. All nine cleared this in each primary run and against specialist rivals. Eight cleared it against mixed rivals, with six seats the exception. These are simulated opponents. No human or search CPU claim follows.
+
+**Individual specialist tests.** Same 108,000 fresh pairs per depth (12,000 per size). The three-card override alone gained 910 wins (+.843 ± .079 pp), four gained 1,060 (+.981 ± .097), five gained 930 (+.861 ± .101). These tests share the same baseline games, so their gains cannot be added. Only 14 of 27 individual cells passed .05/27. Combining the specialists is the primary result. The studies do not isolate which specific feature caused the gain.
+
+**Replay check.** Seed 6712, four seats, seven-card round. Switching only A♣ to J♠ at four cards kept the actor’s round score at 2 while changing rivals’ points from 13/10/12 to 2/1/12. The eventual winner flipped. This is a selected illustration. A separate test checks action sequences and finalists against the application’s Game engine across all nine counts.
+
+**Reproduction.** Use Node 22. For N from 2 to 10 run `node scripts/multi-data.js N`, then `node scripts/train-focus.js N K` for K from 3 to 5. Compare experiments/multi-N/K.json with research/specialists/N-K.json. For each of combined, repeat, mixed, mirror and isolated run `node scripts/multi-eval.js STUDY SHARD` for shards 0–3, then `node scripts/multi-eval.js STUDY report`. Use a fresh experiments directory when changing the method. The report checks model digests, table size and batch completeness. Run `node scripts/specialist-results.js` to rebuild the archive.
+
+### Dec 26 · Completed independent 100,000-trial confirmation
+
+All 1,024 snapshots from game IDs 6300000–6301023 completed, 256 per table size from 3 through 6. Each is one played choice per game, 512 bids and 512 plays. The 102.4 million trials share 1,024 observed winners. Models and calibration exponents were frozen before testing. Forecasts used the existing rollout policy throughout. The new strategic specialists did not participate.
+
+| Forecast | Brier | Change vs live ± paired 95% margin | Log loss | Ten-bin calibration gap (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| Live simulation + dynamic V2 | .509167 | — | .952075 | 1.453 |
+| Softened live | .510016 | +.000849 ± .000651 | .953017 | 1.477 |
+| Simulation + V2 + V3 | .509981 | +.000814 ± .001041 | .952683 | 1.444 |
+| Softened three-way | .510200 | +.001033 ± .001121 | .952945 | 1.471 |
+
+**Decision.** Keep live odds and review unchanged. The three-way weights averaged 16.26%, 44.27%, 39.47% respectively. Its small calibration gap advantage did not carry through to Brier, log loss or acting-seat Brier. Both three-way paired Brier intervals include zero. The frozen live adjustment made Brier worse on this sample. The same games at their first 384 trials also favored the live rule (.509916 vs .510732 softened). The sign change from the earlier 8,192-game study cannot be explained solely by simulation count. This comparison uses the first 384 trials of the longer search and its warmup.
+
+Recompute with `node scripts/stack-study.js deep` and `node scripts/stack-study.js deep-preview`. [Archived results](research/stack-confirmation.json) include table size, bid, play, stage and lineup comparisons. A second set of workers processed the same fixed IDs in reverse order to fill missing snapshots. The loader requires every unique expected ID and the exact trial budget.

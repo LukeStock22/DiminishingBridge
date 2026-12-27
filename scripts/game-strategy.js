@@ -98,7 +98,10 @@ function branch(hands, pile, ctx, card, lineup, path) {
 
 // With frozen score-independent Gen 6 policies, later deals have identical
 // outcomes in every training branch. Reuse their points, replay any playoff.
-export function game(seed, count, candidate = null, collect = null, bank = null, self = null) {
+export function game(
+  seed, count, candidate = null, collect = null, bank = null, self = null, opponents = null, actor = 0,
+) {
+  if (opponents && collect) throw Error('Alternate opponents are evaluation-only')
   const rng = seeded(seed)
   const sample = seeded(seed ^ 0x324152)
   const scores = Array(count).fill(0)
@@ -126,12 +129,15 @@ export function game(seed, count, candidate = null, collect = null, bank = null,
       const ctx = { seat, calls, won, info }
       const play = path
         ? path.choose(hand, pile, ctx)
-        : candidate && seat === 0
+        : candidate && seat === actor
           ? typeof candidate === 'function'
             ? candidate(hand, pile, ctx, scores, size)
             : choose(hand, pile, ctx, scores, size, candidate)
-          : neuralPlay(hand, pile, ctx, champion)
-      if (collect && (bank?.focus ? hand.length === 2 : sample() < 0.1)) {
+          : opponents && seat !== actor
+            ? opponents(hand, pile, ctx, scores, size)
+            : neuralPlay(hand, pile, ctx, champion)
+      const eligible = bank?.focus ? (bank.accept?.(hand.length) ?? hand.length === 2) : collect && sample() < 0.1
+      if (collect && eligible) {
         const other = legal(hand, pile).filter((c) => c !== play)
         if (other.length) {
           const card = other[Math.floor(sample() * other.length)]

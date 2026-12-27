@@ -36,7 +36,9 @@ if (mode === 'fit') {
   console.log(result)
 } else {
   const { gate, liveBeta, stackBeta } = JSON.parse(readFileSync('research/stack.json'))
-  const rows = mode === 'deep' ? load(mode, 1024, 100000) : load(mode, mode === 'ensemble' ? 8192 : 2000)
+  const rows = mode === 'deep' || mode === 'deep-preview'
+    ? load('deep', 1024, mode === 'deep' ? 100000 : 384)
+    : load(mode, mode === 'ensemble' ? 8192 : 2000)
   for (const r of rows) {
     const { weights, odds } = ensemble(r, gate)
     r.mix = weights
