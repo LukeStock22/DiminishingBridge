@@ -461,7 +461,8 @@ export function openDaily(mode = 'daily') {
   async function checkScoring() {
     if (!active()) return
     // A missed check, such as after a locked phone wakes, is simply tried again.
-    if (document.hidden || busy || !(await sync())) {
+    // An unused page stops asking, so the database can sleep, and carries on at the next touch.
+    if (document.hidden || reconnect.idle() || busy || !(await sync())) {
       if (active()) scoringTimer = setTimeout(checkScoring, 3000)
       return
     }
