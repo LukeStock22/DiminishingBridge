@@ -831,3 +831,35 @@ Only three top-choice matches changed, all in favor of the candidate (two-sided 
 Screen 10,000 independent positions from Medium games (IDs starting at 43100000). Trial budget 2,000 per action and 1,024 warmups for active trees. Each position has 2,048 held-out Medium finishes per choice with shared later score draws and playoffs. If any top actions differ, the same position gets an independent 100,000-trial rerank for every action. The rerank reuses the original evaluation outcomes. It measures sensitivity to search noise in a selected subset, not independent replication on new positions. Calibration uses 50,000 separate game IDs starting at 47100000, scored at 384 trials on the actual action. Compare full displayed V2 forecasts, acting seat and whole table, log loss, ten-bin calibration, exact-call Brier and round points MSE. The unit for paired uncertainty is a position or a calibration game. No release from interim or subgroup results.
 
 Run with Node 22 from the project root using `node scripts/trio-manage.js resume`. Check with `node scripts/trio-manage.js status`. The default data folder is experiments/trio-v1, or set TRIO_DATA to a dedicated path. Reuse only the same code and weights for a given data folder. Data writes use flushed temporary files followed by atomic rename. Completed positions and games are skipped. Confirmations save raw weighted scores every 2,000 trials and rebuild their fixed-seed tree warmup before continuing. A separate-process test exits midway, reloads from disk and compares all action estimates and picks with an uninterrupted search. The final report requires all positions and writes results.json. The automated gate can qualify a model for further runtime review only. It cannot deploy a change.
+
+### Dec 27 · Completed calibration gate for all three policies
+
+**No release.** All 50,000 fresh games completed. Each supplied one seat-zero action at 384 trials. Half were bids, half first plays. Half used all Medium, half independently sampled Learned, Medium and Easy. These are simulated players, not human sessions. [Frozen calibration results](research/trio-calibration.json) include stage, seat-count and opponent breakdowns. The actor-only strategy overestimated exact calls on both all-Medium (52.65% vs 46.60% observed) and mixed tables (54.83% vs 50.79%).
+
+| Metric | Live | All seats | Actor only |
+| --- | ---: | ---: | ---: |
+| Mean exact forecast (48.692% observed) | 50.963% | 51.523% | 53.742% |
+| Mean actor win forecast (24.072% observed) | 24.432% | 24.395% | 24.898% |
+| Exact Brier | .199934 | .204611 | .205384 |
+| Actor win Brier | .115501 | .115650 | .115674 |
+| Whole-table Brier | .517864 | .518150 | .518099 |
+| Winner log loss | .969883 | .970581 | .970316 |
+| Ten-bin table calibration gap (pp) | .372 | .315 | .395 |
+
+For whole-table Brier, positive changes favor live. Paired 97.5% intervals were +.000039 to +.000532 for all seats and +.000043 to +.000427 for actor only. Actor-only exact Brier rose by .005451 (interval +.004832 to +.006069). A lower binned table gap for all seats did not translate into improved Brier or log loss. This fails the preregistered calibration condition independently of the separate recommendation results. The 384-trial calibration check does not estimate prediction errors at 100,000 trials.
+
+### Dec 27 · Full 10,000-position screen and connected-rank audit
+
+[Screen and sensitivity report](research/trio-screen.json). At 2,000 trials per choice and 2,048 matched evaluation finishes, live moves achieved 25.1887% average replay win share. Everyone achieved 24.9166% (−.2722 pp, paired 97.5% interval −.3956 to −.1487) and actor-only 25.0150% (−.1737 pp, interval −.2812 to −.0662). Best-or-tied replay action rates were 67.89%, 66.74% and 67.03%, respectively. This benchmark scores one real hidden deal per position and Medium follow-up. Both candidates missed the screen and calibration criteria independently.
+
+**Post hoc audit.** The original screen compares card IDs. All studied card positions are first plays, so all owned cards in the chosen suit are legal and there are no completed tricks. Map each recommendation to the lowest card of its uninterrupted same-suit run. The rules preserve every matchup under a rank swap within that run. Opponents may infer a signal and rank-sensitive controllers can still behave differently. For later positions, ranks from completed tricks or certainly dead cards can be skipped, never automatically bridge unseen ranks or ranks in the active trick. Equal replay totals alone are not evidence of interchangeability.
+
+Of 7,500 card positions, 3,865 had at least two different IDs. In 584 (15.11% of 3,865) all picks were within a single run. Of the remaining 3,281, 169 included a connected pair plus a third distinct choice. Across 2,500 bids there were 506 differences. Thus 3,787 of the original 4,371 flagged positions involved different bids or different groups. The preregistered confirmation queue is preserved. Its report now includes this separate audit. Production and grades are unchanged.
+
+| Pair | Different card IDs | Same run | Different runs | Same run with unequal replay wins |
+| --- | ---: | ---: | ---: | ---: |
+| Live vs everyone | 3,153 | 454 | 2,699 | 13 |
+| Live vs actor only | 2,489 | 442 | 2,047 | 16 |
+| Everyone vs actor only | 2,753 | 450 | 2,303 | 11 |
+
+The sensitivity check assigns a zero paired win difference whenever the two picks share a run. Adjusted changes were −.2722 pp and −.1738 pp vs live. This does not rerank or combine simulations. In the earlier 160-position test, six of the 15 live vs extended card differences were connected and all six already had equal replay win counts. Screen position 9579 reproduces the exact 6♥ vs 7♥ example (241 wins each out of 2,048). Run `node scripts/trio-report.js --screen` with the completed screen data.

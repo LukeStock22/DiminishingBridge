@@ -230,12 +230,28 @@ export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
   <details><summary>Dec 27 · Should the coach play differently for you?</summary>
-    <p><b>Research in progress.</b> Imagine you can save a spade for the last trick. The coach must predict both what you’ll do with it and how opponents will respond.</p>
+    <p><b>Release decision · Keep the live model.</b> Imagine you can save a spade for the last trick. The coach must predict both what you’ll do with it and how opponents will respond.</p>
     <ul>
       <li><b>Live</b> · Use the usual mix of strategies and public clues for every player.</li>
       <li><b>Specialists for everyone</b> · Use the stronger card models for each eligible player, even if that player typically plays differently.</li>
       <li><b>Specialists for you</b> · Use the stronger models for your later decisions. Predict rivals from their public bids and plays as usual. No opponent difficulty settings or hidden cards enter your advice.</li>
     </ul>
+    <details><summary>What happened in 50,000 fresh games?</summary>
+      <p>Players made their bids exactly <b>48.69%</b> of the time. Here’s what the three methods predicted on average.</p>
+      <ul>
+        <li>Live · 50.96%, too high by 2.27 percentage points.</li>
+        <li>Specialists for everyone · 51.52%, too high by 2.83 points.</li>
+        <li>Specialists for you · 53.74%, too high by 5.05 points.</li>
+      </ul>
+      <p>When we assumed you would use the specialist’s strategy, the forecast was too optimistic for these simulated players. We also checked each prediction against its outcome. Exact-call Brier scores were 0.19993, 0.20461 and 0.20538 respectively. Lower is better.</p>
+      <p>At 384 trials per action, both alternatives also made larger game-win errors across the table. These differences exceeded sampling uncertainty. We kept the live model. The separate 100,000-trial study tests which moves the coach recommends.</p>
+    </details>
+    <details><summary>Does playing 6♥ instead of 7♥ count as a different strategy?</summary>
+      <p>If you hold both, no opponent can play a heart between them. Swap the two now and later and the same cards beat them. A rival could still read the rank as a signal.</p>
+      <p>In one test you held 6♥, 7♥, 8♥ and K♥. The live model picked 6♥ and both challengers picked 7♥. Each won the game in 241 of 2,048 replays.</p>
+      <p>We found 3,865 card decisions where the models named different cards. In 584, every choice came from the same run. That leaves 3,281 disagreements across runs. Bids are always compared by number.</p>
+      <p>We keep the original results and also count equivalent plays as ties. Neither comparison supported changing the live model. Cards that merely lost the same trick count separately if saving one could matter later.</p>
+    </details>
     <details><summary>How do we decide whether to release a change?</summary>
       <p>We compare all three methods on 10,000 positions with 2,000 trials per legal choice. When the recommended bids or cards differ, we repeat the comparison with 100,000 fresh trials per choice. The recommendations use only what you could know at the time.</p>
       <p>To grade the decisions we restore the actual deal and replay each option 2,048 times. We compare how often the player wins with each recommendation. That tells us how the choices fared on those deals. It cannot identify a guaranteed best move.</p>

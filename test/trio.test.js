@@ -115,3 +115,13 @@ test('the promotion gate blocks uncertainty, a subgroup reversal or worse calibr
     false,
   )
 })
+
+test('the completed calibration gate blocks both research approaches', () => {
+  const result = JSON.parse(readFileSync(new URL('../research/trio-calibration.json', import.meta.url)))
+  assert.equal(result.all.n, 50000)
+  assert.equal(result.trials, 384)
+  for (const metric of ['actor', 'exact', 'brier']) {
+    assert.ok(result.all[metric].changes.every((change) => change.lower > 0))
+  }
+  assert.ok(result.all.predictedHit[2] - result.all.observedHit > 0.05)
+})

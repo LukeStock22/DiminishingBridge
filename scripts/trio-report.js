@@ -1,3 +1,4 @@
+import { connectedAudit, groupPicks } from './connected-actions.js'
 import { config, load, root } from './trio.js'
 import { pathToFileURL } from 'node:url'
 import { renameSync, writeFileSync } from 'node:fs'
@@ -27,6 +28,10 @@ export function recommendations(rows) {
   return groups(rows, (g) => {
     const score = (r, k) => r.referenceRows.find((x) => x.action === r.picks[k])
     const win = paired(g, (r, k) => score(r, k).wins / r.replays)
+    const adjustedWin = paired(g, (r, k) => {
+      const groups = groupPicks(r)
+      return score(r, groups[k] === groups[0] ? 0 : k).wins / r.replays
+    })
     const top = paired(g, (r, k) =>
       Number(score(r, k).wins === Math.max(...r.referenceRows.map((x) => x.wins))),
     )
@@ -43,6 +48,8 @@ export function recommendations(rows) {
     return {
       n: g.length,
       win,
+      adjustedWin,
+      connected: connectedAudit(g),
       top,
       changes,
       points: paired(g, (r, k) => score(r, k).points / r.replays),
@@ -67,6 +74,12 @@ export function calibration(rows) {
   return groups(rows, (g) => {
     const result = {
       n: g.length,
+      observedHit: g.reduce((s, r) => s + r.hit, 0) / g.length,
+      predictedHit: names.map(
+        (_, k) => g.reduce((s, r) => s + r.metrics[k].hitProbability, 0) / g.length,
+      ),
+      observedWin: g.reduce((s, r) => s + Number(r.winner === 0), 0) / g.length,
+      predictedWin: names.map((_, k) => g.reduce((s, r) => s + r.metrics[k].eq[0], 0) / g.length),
       tableGap: names.map((_, k) => gap(g, k, 'table')),
       exactGap: names.map((_, k) => gap(g, k, 'exact')),
     }
@@ -91,6 +104,9 @@ function read(kind, i) {
   const row = load(kind, i)
   assert(row?.complete, 'Incomplete ' + kind + ' ' + i)
   return row
+}
+export function screenRows() {
+  return Array.from({ length: config.screen }, (_, i) => read('screen', i))
 }
 export function report() {
   const result = { names, config }
@@ -120,8 +136,9 @@ export function report() {
   return result
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const result = report()
-  const file = root + '/results.json'
+  const screenOnly = process.argv.includes('--screen')
+  const result = screenOnly ? { names, screen: recommendations(screenRows()) } : report()
+  const file = root + (screenOnly ? '/screen-results.json' : '/results.json')
   writeFileSync(file + '.tmp', JSON.stringify(result, null, 2) + '\n', { flush: true })
   renameSync(file + '.tmp', file)
   console.log('Saved', file)
