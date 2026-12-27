@@ -3602,3 +3602,69 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
     width: min(9cqw, 66px, calc(100% / var(--count) - 6px));
   }
 }
+
+/* Room for a six-letter name beside a three-digit total: the name takes the bubble's whole top line,
+   with the player's tricks and points sharing the line below it. */
+.stage .seat .badge {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: 0;
+}
+.seat .badge .avatar {
+  grid-row: 1 / 3;
+}
+.seat .badge > div {
+  display: contents;
+}
+.seat .badge strong {
+  grid-column: 2 / 4;
+}
+.seat .badge > div small {
+  grid-column: 2;
+}
+.stage .seat .badge .points {
+  padding-left: 0;
+  border: 0;
+  line-height: 1;
+}
+.seat .badge .points small {
+  display: none;
+}
+@media (max-width: 960px) {
+  .stage .seat .badge {
+    column-gap: 5px;
+  }
+}
+@media (min-width: 961px) and (max-width: 1240px) {
+  .seat {
+    width: 22%;
+  }
+}
+/* Names under the played cards use the gap between cards, and shrink only as the cards do. */
+.played {
+  container-type: inline-size;
+}
+.stage .played small {
+  margin-inline: -3px;
+  font-size: min(13px, calc((100cqw + 5px) / 4.7));
+}
+/* Eight or more cards in one row leave no room to read a name on small laptops and sideways iPads. */
+@media (min-width: 961px) and (max-width: 1300px) and (max-height: 959px) {
+  .stage.two-rows:not(.reviewing) .plays {
+    top: 43%;
+  }
+  .stage.two-rows .pile {
+    --card: min(56px, 8cqw, 6.2dvh);
+    flex-wrap: wrap;
+    gap: 3px 6px;
+    margin: 6px auto;
+    max-width: calc(var(--across) * (var(--card) + 6px));
+  }
+  .stage.two-rows .played {
+    width: var(--card);
+  }
+  .stage.two-rows .played small {
+    margin-top: 2px;
+  }
+}

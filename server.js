@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws'
 import { Worker } from 'node:worker_threads'
 import { Game, hidePast } from './game.js'
 import { cpuProfiles, resolveProfile } from './public/opponents.js'
+import { cpuName } from './cpu-names.js'
 import { botMove } from './public/model.js'
 import { SearchStats } from './search-stats.js'
 
@@ -207,7 +208,7 @@ async function save(room) {
   }
 }
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const cpuNames = ['Atlas', 'Felix', 'Olive', 'Bruno', 'Pip', 'Luna', 'Jasper', 'Otis', 'Nora', 'Oscar']
+const icons = 10
 const levels = Object.keys(cpuProfiles)
 function startGame(room) {
   for (const p of room.players) {
@@ -236,11 +237,8 @@ async function createRoom() {
 
 function add(room, name, ws, level, user) {
   if (room.game || room.players.length >= 10) throw Error('This table is full or in play.')
-  const avatar = cpuNames.findIndex((_, i) => !room.players.some((p) => p.avatar === i))
-  if (level)
-    name = room.players.some((p) => p.name === cpuNames[avatar])
-      ? cpuNames.find((n) => !room.players.some((p) => p.name === n))
-      : cpuNames[avatar]
+  const avatar = Array.from({ length: icons }, (_, i) => i).find((i) => !room.players.some((p) => p.avatar === i))
+  if (level) name = cpuName(level, room.players, randomInt)
   if (typeof name !== 'string' || !name.trim()) throw Error('Enter a player name.')
   const player = {
     name: name.trim().slice(0, 18),
@@ -512,7 +510,7 @@ sockets.on('connection', (ws, request) => {
       if (!room || player.ws !== ws) throw Error('Join a table first.')
       if (player.userId && player.userId !== user?.id) throw Error('Please sign in again to continue.')
       const { players, game } = room
-      if (type === 'avatar' && Number.isInteger(value) && value >= 0 && value < cpuNames.length) {
+      if (type === 'avatar' && Number.isInteger(value) && value >= 0 && value < icons) {
         const other = players.find((p) => p.avatar === value)
         if (other && !other.level && other !== player) throw Error('Another player uses this icon.')
         if (other) other.avatar = player.avatar
