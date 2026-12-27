@@ -460,14 +460,14 @@ function sideSpot(j, n) {
   return j < left ? { side: 0, level: left - 1 - j } : { side: 1, level: j - left }
 }
 function phoneSpot(j, n) {
-  if (n < 4) return { x: [[50], [27, 73], [17.5, 50, 82.5]][n - 1][j], row: 0 }
+  if (n < 4) return { x: [[50], [27, 73], [20.5, 50, 79.5]][n - 1][j], row: 0 }
   // Nine fill a square. Each column starts beside the end of the last, so turns stay adjacent.
   if (n === 9) {
     const column = Math.floor(j / 3)
-    return { x: [17.5, 50, 82.5][column], row: column === 1 ? j - 3 : 2 - (j % 3) }
+    return { x: [17, 50, 83][column], row: column === 1 ? j - 3 : 2 - (j % 3) }
   }
   const rows = Math.floor(n / 2)
-  const side = n % 2 ? 17.5 : 26.5
+  const side = n % 2 ? 17 : 26.5
   if (n % 2 && j === rows) return { x: 50, row: 0 }
   return j < rows ? { x: side, row: rows - 1 - j } : { x: 100 - side, row: j - (n - rows) }
 }

@@ -3603,42 +3603,86 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
   }
 }
 
-/* Room for a six-letter name beside a three-digit total: the name takes the bubble's whole top line,
-   with the player's tricks and points sharing the line below it. */
-.stage .seat .badge {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  row-gap: 0;
+/* Room for a six-letter name beside a three-digit total, with space before the bubble's round end. */
+@media (min-width: 681px) and (max-width: 960px) {
+  .stage .seat {
+    width: 25%;
+  }
 }
-.seat .badge .avatar {
-  grid-row: 1 / 3;
+@media (max-width: 680px) {
+  .stage .seat {
+    width: 46%;
+  }
+  .stage.narrow-seats .seat {
+    width: 32.7%;
+  }
+  /* Three bubbles sit at two heights, so they can be wider than a third of the table. */
+  .stage.narrow-seats:not(.crowd) .seat {
+    width: 39%;
+  }
+  .stage.narrow-seats .seat .badge {
+    padding-right: 9px;
+  }
+  .stage.narrow-seats.crowd .seat .badge strong {
+    font-size: 12px;
+  }
 }
-.seat .badge > div {
-  display: contents;
+@media (max-width: 400px) {
+  .stage.narrow-seats.crowd .seat .badge strong {
+    font-size: 11.5px;
+    letter-spacing: -0.2px;
+  }
 }
-.seat .badge strong {
-  grid-column: 2 / 4;
+@media (max-width: 374px) {
+  .stage.narrow-seats.crowd .seat .badge strong {
+    font-size: 11px;
+    letter-spacing: -0.3px;
+  }
 }
-.seat .badge > div small {
-  grid-column: 2;
+@media (max-width: 350px) {
+  .stage:not(.narrow-seats) .seat .badge {
+    padding-right: 9px;
+  }
+  .stage:not(.narrow-seats) .badge .avatar {
+    width: 21px;
+  }
 }
-.stage .seat .badge .points {
-  padding-left: 0;
-  border: 0;
-  line-height: 1;
-}
-.seat .badge .points small {
-  display: none;
-}
-@media (max-width: 960px) {
-  .stage .seat .badge {
-    column-gap: 5px;
+@media (min-width: 961px) {
+  .stage.reviewing:not(.many) .seat {
+    width: 28%;
   }
 }
 @media (min-width: 961px) and (max-width: 1240px) {
   .seat {
     width: 22%;
+  }
+  /* A review shows points here too. With this many bubbles they fit only below the name. */
+  .stage.reviewing.many .seat .badge {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 0;
+    padding-right: 11px;
+  }
+  .reviewing.many .seat .avatar {
+    grid-row: 1 / 3;
+  }
+  .reviewing.many .seat .badge > div {
+    display: contents;
+  }
+  .reviewing.many .seat strong {
+    grid-column: 2 / 4;
+  }
+  .reviewing.many .seat .badge > div small {
+    grid-column: 2;
+  }
+  .reviewing.many .seat .badge .points {
+    padding-left: 0;
+    border: 0;
+    line-height: 1;
+  }
+  .reviewing.many .seat .points small {
+    display: none;
   }
 }
 /* Names under the played cards use the gap between cards, and shrink only as the cards do. */
