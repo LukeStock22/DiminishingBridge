@@ -770,3 +770,56 @@ All 1,024 snapshots from game IDs 6300000–6301023 completed, 256 per table siz
 **Decision.** Keep live odds and review unchanged. The three-way weights averaged 16.26%, 44.27%, 39.47% respectively. Its small calibration gap advantage did not carry through to Brier, log loss or acting-seat Brier. Both three-way paired Brier intervals include zero. The frozen live adjustment made Brier worse on this sample. The same games at their first 384 trials also favored the live rule (.509916 vs .510732 softened). The sign change from the earlier 8,192-game study cannot be explained solely by simulation count. This comparison uses the first 384 trials of the longer search and its warmup.
 
 Recompute with `node scripts/stack-study.js deep` and `node scripts/stack-study.js deep-preview`. [Archived results](research/stack-confirmation.json) include table size, bid, play, stage and lineup comparisons. A second set of workers processed the same fixed IDs in reverse order to fill missing snapshots. The loader requires every unique expected ID and the exact trial budget.
+
+### Dec 26 · Six, seven and eight remaining cards
+
+**Candidate.** Trained 18 additional specialists from 56,000 games and 2,837,928 comparisons. At six cards there are 7 table sizes (2–8 players, 1,128,711 comparisons), at seven there are 6 (2–7 players, 933,334 comparisons) and at eight there are 5 (2–6 players, 775,883 comparisons). The 52-card deck rules out all other combinations. The original 27 artifacts remain frozen. All 45 models stay in research. No data from the recommendation study went into training.
+
+Each longer model uses the same 60 inputs and training procedure as the short models. Surplus features at indices 49 and 57 use an offset of 256 instead of 160 to represent deficits of up to eight tricks. Example with eight cards, needing all eight, a losing card and zero estimated retained strength, gives 256 + 32 × (0 + 0 − 8) = 0. Every comparison keeps the same deal and up to 32 later score sequences, finishing both branches with Generation 6. The target measures game wins. We scored the best challenger above a one percentage point switch threshold.
+
+**Direct play.** Compare 3–8 versus 3–5 overrides on the same deals. Only the rotating tested player changes. All players bid with the learned network. Rivals play Generation 6 except in the varied study, which assigns Medium, Easy or Generation 6 per rival. Each pair includes playoffs. Equal pairs per table size, so heads-up has an outsized effect on the pooled change. The ± figures below are paired approximate 95% margins in percentage points.
+
+| Players | Initial 16,000 pairs per size | Confirmation 64,000 per size | Varied 24,000 per size |
+| --- | ---: | ---: | ---: |
+| 2 | +6.013 ± 0.586 | +6.403 ± 0.292 | +2.525 ± 0.430 |
+| 3 | +2.106 ± 0.566 | +1.716 ± 0.282 | +1.058 ± 0.474 |
+| 4 | +0.950 ± 0.493 | +0.975 ± 0.247 | +0.533 ± 0.437 |
+| 5 | +0.356 ± 0.430 | +0.105 ± 0.214 | +0.046 ± 0.380 |
+| 6 | -0.019 ± 0.341 | +0.216 ± 0.166 | +0.071 ± 0.291 |
+| 7 | +0.406 ± 0.263 | +0.163 ± 0.129 | +0.008 ± 0.228 |
+| 8 | +0.131 ± 0.174 | +0.133 ± 0.088 | +0.125 ± 0.151 |
+| All | +1.421 ± 0.164 | +1.387 ± 0.082 | +0.624 ± 0.136 |
+
+The extension gained 1,591 wins in 112,000 initial pairs, 6,214 in 448,000 confirmation pairs and 1,048 in 168,000 varied pairs. The exact two-sided paired test with .05/7 per comparison cleared for 2, 3, 4 and 8 players in confirmation, and 2 and 3 with varied opponents. For four players confirmation rose from 17,246 to 17,870 wins. This is direct policy evidence. The program that estimates outcomes for a human move has a different job.
+
+With only one additional depth activated at a time, on 8,000 fresh matched pairs per eligible size, six gained 310 wins in 56,000 (+.554 ± .158 pp), seven gained 242 in 48,000 (+.504 ± .180 pp), and eight gained 147 in 40,000 (+.368 ± .217 pp). The studies share baseline games within each size. Only 3 of 18 individual cells cleared .05/18. [Results and model hashes](research/specialists/extended.json).
+
+**Reproduce.** For N from 2 through 8 use `node scripts/multi-data.js N --extended`, then `node scripts/train-focus.js N K` for K from 6 through 8 with N × K ≤ 52. Compare experiments/multi-N/K.json with research/specialists/N-K.json. For each of extended, confirmation, varied and depth run `node scripts/multi-eval.js STUDY SHARD` with shards 0–3. Run `node scripts/specialist-results.js --extended` to verify the batches and rebuild the report.
+
+### Dec 26 · Testing specialist continuations for recommendations
+
+An offline policy callback replaces just the usual Generation 6 fallback inside the current simulated round. Every decision sees only its acting hand, public cards and scores at the start of this round. Future points, dead cards, rivals’ hands and their true policies stay hidden. We preserve role sampling, public behavior adjustments, the information tree, solved endings and common future score samples. Later rounds stay on the shared neutral policy. Giving the specialist pre-sampled future points would leak the future. No production settings or user controls select a research model.
+
+**Forecast check.** 4,800 fresh games at 384 trials for the actual chosen action, evenly split calls vs first plays and all-Medium vs mixed tables. Equal representation for 3–6 players and 4–8 cards. The same 384 warmups for eligible card searches, full V2 display blend, one observed winner per game and paired errors. Lower is better. [Results](research/continuation-check.json). Run `node scripts/continuation-check.js SHARD` on shards 0–3 then replace SHARD with report.
+
+| Metric | Live | 3–5 | 3–8 | 3–8 minus live, paired 95% margin |
+| --- | ---: | ---: | ---: | ---: |
+| Table Brier | 0.519571 | 0.519569 | 0.519555 | -0.000016 ± 0.000251 |
+| Actor Brier | 0.112460 | 0.112466 | 0.112474 | +0.000014 ± 0.000106 |
+| Exact-call Brier | 0.198681 | 0.198482 | 0.198462 | -0.000219 ± 0.000566 |
+| Winner log loss | 0.976032 | 0.976053 | 0.975929 | -0.000103 ± 0.000551 |
+| Round points MSE | 20.616171 | 20.589891 | 20.593034 | -0.023137 ± 0.056805 |
+
+**Recommendation benchmark.** 160 fresh Personal positions (40 bids, 120 first card plays with multiple legal options, 3–6 seats, 4–8 cards, 777 total choices). Generated by Medium play, retrying forced first plays. Live and candidate searches had matching seeds, initial deals and later score samples. Each legal choice received 100,000 scored trials, plus 1,024 warmups for eligible information trees. When the round starts below six cards the two candidates are identical and share results. Rank by simulated game win, then points and exact-call probability as in live analysis. The V2 display blend does not rank moves.
+
+For evaluation only, restore the actual hidden cards. Every legal choice gets 2,048 paired finishes under Medium play for the rest of the round with fresh matched later scores and playoff seeds. Count any tie for highest replay win frequency as a top choice. This measures hindsight agreement under that continuation strategy, not a mathematical optimum. Positions, not replays, are independent units. 57 positions had identical win frequencies for every legal action and 78 had a unique top choice.
+
+| Strategy | Top overall | Bids | Card plays | Changed vs live | Better / worse / tied | Mean win Δ pp ± approximate 95% margin |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Live | 114/160 | 26/40 | 88/120 | — | — | — |
+| 3–5 | 117/160 | 27/40 | 90/120 | 15 | 3 / 1 / 11 | +.232 ± .380 |
+| 3–8 | 117/160 | 27/40 | 90/120 | 16 | 3 / 1 / 12 | +.232 ± .380 |
+
+Only three top-choice matches changed, all in favor of the candidate (two-sided exact paired p = .25). Only one recommendation differed between the two specialist ranges. It tied in replay. Among the four changes with different replay win rates, the two-sided exact paired test gives p = .625. One bid supplies 501 of the net 761 additional replay wins. More simulations on these deals cannot fix the small number of informative positions. [Results including each action and replay](research/rollout-report.json). Run `node scripts/rollout-study.js SHARD` for shards 0–7 and then `node scripts/rollout-report.js`.
+
+**Decision.** No release. The new strategy is a better direct player on the measured aggregate, but neither improved advice nor improved prediction error is established. Existing live and review behavior remains on Generation 6 and dynamic V2. No production model selector. The research scripts supply the candidate for offline comparisons only.

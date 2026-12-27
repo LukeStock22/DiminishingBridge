@@ -32,7 +32,7 @@ export function comparison(hand, pile, ctx, scores, size, a, b) {
       new Set(rest.map(suit)).size,
       Math.round(32 * potential),
       Math.round(32 * trumps.reduce((s, c) => s + strength[hand.indexOf(c)], 0)),
-      Math.round(32 * (potential + takes - Math.max(0, Math.min(left, need))) + 160),
+      Math.round(32 * (potential + takes - Math.max(0, Math.min(left, need))) + (left > 5 ? 256 : 160)),
       Number(takes && need === 0),
       Number(!takes && need === left),
     ]

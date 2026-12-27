@@ -4,14 +4,17 @@ import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const seats = Number(process.argv[2])
 assert(Number.isInteger(seats) && seats >= 2 && seats <= 10)
+const extended = process.argv.includes('--extended')
+if (extended) assert(seats <= 8)
 const dir = 'experiments/multi-' + seats + '/'
 mkdirSync(dir, { recursive: true })
-const bank = Object.assign([], { focus: comparison, accept: (k) => k >= 3 && k <= 5, capacity: 31 })
-const lines = { 3: [], 4: [], 5: [] }
+const depths = (extended ? [6, 7, 8] : [3, 4, 5]).filter((k) => seats * k <= 52)
+const bank = Object.assign([], { focus: comparison, accept: (k) => depths.includes(k), capacity: 31 })
+const lines = Object.fromEntries(depths.map((k) => [k, []]))
 for (const k in lines) writeFileSync(dir + k + '.jsonl', '')
 for (let i = 0; i < 8000; i++) {
   game(
-    Math.imul(9100000 + seats * 100000 + i, 159733) + 735193,
+    Math.imul((extended ? 21000000 : 9100000) + seats * 100000 + i, 159733) + 735193,
     seats,
     null,
     (x, b, target) => {

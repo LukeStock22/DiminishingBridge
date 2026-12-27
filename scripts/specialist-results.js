@@ -20,10 +20,10 @@ export function pairedLog10(gained, lost) {
   return Math.min(0, (logMass + Math.log(2 * tail)) / Math.LN10)
 }
 
-export function summary() {
+export function summary(extended = false) {
   const models = []
   for (let seats = 2; seats <= 10; seats++)
-    for (let left = 3; left <= 5; left++) {
+    for (let left = extended ? 6 : 3; left <= (extended ? 8 : 5) && seats * left <= 52; left++) {
       const bytes = readFileSync('research/specialists/' + seats + '-' + left + '.json')
       const m = JSON.parse(bytes)
       assert(m.seats === seats && m.left === left && m.trees.length === 80)
@@ -35,7 +35,9 @@ export function summary() {
       })
     }
   const studies = {}
-  for (const name of ['combined', 'repeat', 'isolated', 'mixed', 'mirror']) {
+  for (const name of extended
+    ? ['extended', 'depth', 'confirmation', 'varied']
+    : ['combined', 'repeat', 'isolated', 'mixed', 'mirror']) {
     const groups = execFileSync(process.execPath, ['scripts/multi-eval.js', name, 'report'], {
       encoding: 'utf8',
     })
@@ -52,5 +54,10 @@ export function summary() {
   return { models, threshold: 0.01, studies }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  writeFileSync('research/specialists/results.json', JSON.stringify(summary(), null, 2) + '\n')
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const extended = process.argv.includes('--extended')
+  writeFileSync(
+    'research/specialists/' + (extended ? 'extended' : 'results') + '.json',
+    JSON.stringify(summary(extended), null, 2) + '\n',
+  )
+}

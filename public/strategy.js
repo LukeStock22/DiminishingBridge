@@ -167,7 +167,7 @@ export function finish(
         }
       }
       if (count >= 3 && policy && (levels[turn] === 'Hard' || (human && policy.strong[turn])))
-        return neuralPlay(hand, trick, ctx, playModel)
+        return policy.continuation?.(hand, trick, ctx) ?? neuralPlay(hand, trick, ctx, playModel)
       return chooseCard(hand, trick, need, count, random, levels[turn] === 'Easy', ctx)
     }
     const card = policy?.path ? policy.path.choose(hand, trick, ctx, choose) : choose()

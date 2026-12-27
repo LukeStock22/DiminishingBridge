@@ -6,7 +6,16 @@ import assert from 'node:assert/strict'
 const seats = Number(process.argv[2])
 const left = Number(process.argv[3])
 const multi = process.argv.length > 2
-if (multi) assert(Number.isInteger(seats) && seats >= 2 && seats <= 10 && [3, 4, 5].includes(left))
+if (multi)
+  assert(
+    Number.isInteger(seats) &&
+      seats >= 2 &&
+      seats <= 10 &&
+      Number.isInteger(left) &&
+      left >= 3 &&
+      left <= 8 &&
+      seats * left <= 52,
+  )
 const root = multi ? 'experiments/multi-' + seats + '/' : 'experiments/focus/'
 const rng = seeded(495821)
 const p = multi ? 60 : 38

@@ -126,7 +126,7 @@ export function liveLesson() {
   return `<h3>Which models are live?</h3>
   <table class="live-table"><thead><tr><th>Part</th><th>Live now</th><th>Also tested</th></tr></thead><tbody>
   <tr><td><b>Calls</b><small>Bid network</small></td><td>Second version</td><td>A longer-trained bidder. No clear gain in wins.</td></tr>
-  <tr><td><b>Card play</b><small>Card network</small></td><td>Generation 6</td><td>Generations 7 to 12. No clear gain.</td></tr>
+  <tr><td><b>Card play</b><small>Card network</small></td><td>Generation 6</td><td>Generations 7–12 and 45 specialist models. No proven improvement in advice.</td></tr>
   <tr><td><b>Game win</b><small>Scoreboard network</small></td><td>V2</td><td>V3. Within the margin of V2.</td></tr>
   <tr><td><b>Final odds</b><small>Mix of simulation and V2</small></td><td>Dynamic weight</td><td>A fixed weight. Slightly larger errors.</td></tr>
   <tr><td><b>Small endings</b><small>Exact search</small></td><td>Solver</td><td>–</td></tr>
@@ -229,6 +229,41 @@ const signed = (x, n) => (x > 0 ? '+' : '') + x.toFixed(n)
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  <details><summary>Dec 26 · Do stronger players give better predictions?</summary>
+    <p><b>Release decision · Keep Generation 6 and dynamic V2.</b> The new card models won more games when they played. We also tested them inside the simulations that recommend your next move. That test did not establish better advice.</p>
+    <details><summary>What changed with six to eight cards left?</summary>
+      <p>We added 18 specialists to the original 27. Each specialist looks at a particular table size and number of cards left. With a 52-card deck, six cards each can fit up to eight players, seven up to seven, and eight up to six.</p>
+      <p>We trained on 2,837,928 comparisons from 56,000 games. The models reuse the 60 inputs in the three-to-five-card lesson. For inputs 49 and 57 we add 256 instead of 160, so the numbers can represent a shortage of eight tricks.</p>
+      <p><b>Direct play</b> · We gave one player the earlier specialists in one game and added the new ones in a replay with the same deals. Everyone else kept playing Generation 6. In 448,000 fresh pairs, the new models added 6,214 wins (+1.39 percentage points).</p>
+      <ul>
+        <li>Two players · +6.40 percentage points</li>
+        <li>Three · +1.72</li>
+        <li>Four · +0.98, or 624 extra wins in 64,000 pairs</li>
+        <li>Five through eight · +0.10 to +0.22</li>
+      </ul>
+      <p>After accounting for seven comparisons, the confirmation test showed clear gains at two, three, four and eight seats. Against a mix of card strategies only two and three seats cleared that test.</p>
+    </details>
+    <details><summary>100,000 simulations per choice · How we graded advice</summary>
+      <p>Imagine the simulation recommends the ace and the specialist recommends the jack. We put the real hidden cards back and try both. We repeat the finish 2,048 times, giving both plays the same later deals. Whichever wins more often earns credit. A tie gives both credit.</p>
+      <p>We tested 40 bids and 120 card plays at tables of three to six, with four to eight cards each. The recommendations used Personal information. Only the replay check saw the real deal. Medium players finished the current round. Later rounds used the usual shared simulations.</p>
+      <ul>
+        <li>Live strategy · 114 of 160 recommendations tied for best or won outright.</li>
+        <li>Specialists with three to five cards · 117 of 160.</li>
+        <li>Specialists with three to eight cards · 117 of 160.</li>
+      </ul>
+      <p>The full set changed 16 recommendations. Three did better, one did worse and 12 tied. The estimated average gain was 0.23 percentage points. The approximate 95% range went from a loss of 0.15 to a gain of 0.61.</p>
+      <p>More simulations sharpen the estimate for one choice. They cannot turn 160 positions into more independent tests. In 57 positions every legal action had the same replay win rate. The replay is a check against a particular deal and strategy, not proof of the best move in every possible deal.</p>
+    </details>
+    <details><summary>Did the displayed percentages get more accurate?</summary>
+      <p>We separately checked 4,800 new games at 384 trials per played choice. Lower Brier scores mean less prediction error.</p>
+      <ul>
+        <li>Whole table · 0.519571 live, 0.519555 with all specialists.</li>
+        <li>Your game win · 0.112460 live, 0.112474 with all specialists.</li>
+        <li>Your exact call · 0.198681 live, 0.198462 with all specialists.</li>
+      </ul>
+      <p>All three differences were within sampling uncertainty. Live analysis and game review keep the same prediction models.</p>
+    </details>
+  </details>
   <details><summary>Dec 26 · Three, four or five cards left</summary>
     <p><b>Research only</b> · The best way to save a trump can depend on how many people still have to play. We trained 27 separate models, one for each combination of 2–10 players and 3–5 cards left.</p>
     <p><b>Four players</b> · The tested player won 25.20% of games with Generation 6 and 26.80% with the specialists. That’s 1,022 extra wins in 64,000 matched games. The new rule improved win rates at every table size in two separate tests.</p>

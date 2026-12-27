@@ -9,7 +9,10 @@ import { mixedChance, displayShares } from './table-evidence.js'
 // Only the display layer receives the blend. Paired margins, grades and CPU
 // decisions still compare simulated wins on identical deals.
 export function forecastSearch(view, levels, random) {
-  const search = createSearch(view, levels, random)
+  return withForecast(view, levels, createSearch(view, levels, random))
+}
+
+export function withForecast(view, levels, search) {
   const { profiles, size, me } = view
   const n = levels.length
   if (view.known || size <= 1 || n < 3 || n > 6 || profiles?.length !== n) return search
