@@ -115,9 +115,10 @@ export function blendLesson(creator) {
 export function blendResearch() {
   return `<details><summary>Why give V3 a different rule?</summary>
   <p>V3 can make different errors from V2. A rule trained to correct V2’s errors may trust V3 too much or too little. We kept V3 frozen and relearned the nine multipliers above.</p>
-  <p>4,096 games each contribute two estimates, after 32 and 384 trials. Each gets half a vote. Another 1,024 earlier games contribute one estimate at 100,000 trials. Those games now count as training data. We test on new games.</p></details>
+  <p>4,096 games each contribute two estimates, after 32 and 384 trials. Each gets half a vote. Another 1,024 earlier games contribute one estimate at 100,000 trials. Those games now count as training data. We tested on 1,024 new games.</p></details>
   <details><summary>Why use V2 at 100,000 trials?</summary>
-  <p>On 896 fresh games the average V2 weight was 74.6%. Whole-table Brier fell from 0.50538 with simulation to 0.49939 with the blend. The calibration gap fell from 1.84 to 0.99 percentage points. See Model history for V3 and the full comparison.</p></details>
+  <p>On the latest 1,024 games V2 had lower squared error and log loss than V3. V3 had a smaller calibration gap. Neither established a clear advantage. See Model history for the Dec 26 results.</p>
+  <p>In the earlier release test on 896 games the average V2 weight was 74.6%. Whole-table Brier fell from 0.50538 with simulation to 0.49939 with the blend. The calibration gap fell from 1.84 to 0.99 percentage points.</p></details>
   <details><summary>Did changing the weight help?</summary>
   <h4>8,192 new games · 1,024 trials each</h4>
   <p>Yes, by a small amount. We predicted the winner after one recorded bid or play per game. Lower Brier means the odds were closer to the result. A smaller calibration gap means groups of similar predictions matched how often those players won.</p>

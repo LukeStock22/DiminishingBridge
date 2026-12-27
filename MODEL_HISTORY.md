@@ -661,3 +661,25 @@ Run `node scripts/score-forecasts.js confirm --checkpoint 96`. Omit the number f
 Refit V3 minus inherited Brier +.000758 ± .001492. Refit V3 minus live −.000341 ± .005764. V2 plus history minus live +.000516 ± .002404. Approximate paired 95% margins are descriptive at interim looks. In the first 80 games refit V3 minus live was +.000097. Its sign changed with one more block. Mean network shares V3 88.41%, V2 74.66%. Keep the current estimator and seat limits. No tuning on these results.
 
 Run `node scripts/choice-study.js report 100000 200`. Five scenarios lacked an eligible choice. In 195 comparisons the recommended action changed 12 times. The tested player won the same 54 games under both strategies. Zero observed outcome changes do not establish equivalence, so the report omits the normal margin when none occur. Continue the 512-scenario test. Separately the preexisting dynamic-ranking run at 25/500 paired games had 23 vs 19 wins, +16.0 ± 18.5 pp, inconclusive. No CPU changes.
+
+### Dec 26 · Final V3 confirmation and release decision
+
+All 64 blocks finished, 1,024 fresh simulated games at 100,000 trials for one recorded choice each (102.4 million trials total). Equal mix of bids and plays, 3–6 seats and two roster types. The 1,024 games used to fit the new weighting rule are separate. Ran `node scripts/score-forecasts.js confirm --checkpoint` and verified every metric against the original worker report and the archived coefficients. This supersedes the 96-game checkpoint.
+
+| Forecast | Whole-table Brier | Log loss | Ten-bin ECE (pp) |
+| --- | ---: | ---: | ---: |
+| Simulation | .518412 | .955654 | 1.214 |
+| Dynamic V2 | .514383 | .947366 | 1.803 |
+| V3 with inherited rule | .515645 | .949630 | 1.194 |
+| V3 with dedicated rule | .515867 | .949823 | 1.102 |
+| V2 with extra history adjustment | .514563 | .947430 | 1.646 |
+
+Primary paired comparison, dedicated V3 minus inherited V3 Brier +.000221 ± .000460. Versus live V2 +.001484 ± .001927. Extra history adjustment minus live +.000180 ± .000836. V2 minus simulation −.004029 ± .004287. Approximate paired 95% margins. Lower is better. Mean network weights 88.28% for refit V3 and 74.83% for live V2. V3's lower calibration gap is promising, but the fit did not improve Brier or log loss over either comparison. Keep live V2 in the existing Personal range and keep review consistent.
+
+Additional checks with `node scripts/score-forecasts.js confirm --sensitivity`. Acting-seat binary Brier .117372 for live V2 and .117590 for refit V3, paired change +.000218 ± .000831. Calibration gap in pp for V2 vs V3 using 5 bins 1.496 vs .949, 10 bins 1.803 vs 1.102, 20 bins 2.101 vs 2.034. Resampled whole games with replacement 10,000 times within each of the 16 design cells using seed 29731051. The central 95% of paired ten-bin ECE differences spanned −1.037 to +.294 pp. Treat this as a sensitivity check. The apparent size of the calibration benefit depends on grouping.
+
+### Dec 26 · Completed move selection studies
+
+`node scripts/choice-study.js report` covered 512 scenarios, 11 skipped and 501 eligible. At 100,000 trials the blend changed 38 recommendations. Only one changed whether the tested seat won. Simulation won 121 vs dynamic V2 122, +.20 pp. The normal approximation is unreliable with one discordant pair. No recommendation or grading change.
+
+The separate full-game dynamic-ranking research run (seed 78205121) finished 500 matched pairs. Dynamic V2 won 427 vs 415 for control, 82 discordant pairs, +2.40 ± 3.55 pp. This comparison used the search policy at the time of launch, before subsequent CPU changes. It cannot establish the strength of current CPU variants. No CPU changes or new benchmarks.

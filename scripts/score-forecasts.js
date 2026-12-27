@@ -77,6 +77,14 @@ if (group === 'fit') {
       assert.equal(r.bid, Boolean(i & 8))
     })
   }
+  if (group === 'confirm' && process.argv[3] === '--sensitivity') {
+    assert.deepEqual(model, JSON.parse(readFileSync('research/odds-frozen.json')))
+    const { sensitivity } = await import('./forecast-sensitivity.js')
+    console.log(JSON.stringify(sensitivity(rows)))
+  } else report(rows, model, n, trials, targetGames)
+}
+
+function report(rows, model, n, trials, targetGames) {
   for (const r of rows) r.personal = personal(r, model.history)
   for (const size of group === 'wide' ? [0, 2, 7, 8, 9, 10] : [0]) {
     const subset = rows.filter((r) => !size || r.live.length === size)
