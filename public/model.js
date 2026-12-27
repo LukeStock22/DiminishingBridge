@@ -184,7 +184,7 @@ export function simulateRounds(maximumSize, minimumSize, seatCount, random, onRo
 // Incremental, paired Monte Carlo. Candidates share deals, sampled future
 // scores, and random seeds. Never show a simulated actor the other hands.
 export function createSearch(
-  view, seats, random = Math.random, onlyAction, evidenceFor = playEvidence, profileFor = style, continuation,
+  view, seats, random = Math.random, onlyAction, evidenceFor = playEvidence, profileFor = style, continuation, simulateCard,
 ) {
   // This round may use public history, never the actual policy behind a seat.
   const levels = Array(seats.length).fill(null)
@@ -258,6 +258,7 @@ export function createSearch(
     const policy = policyFor(styles, random)
     // Only the public scores at round start may inform score-aware play.
     // Future points are sampled separately and never enter the card policy.
+    if (simulateCard) policy.simulateCard = (hand, pile, ctx) => simulateCard(hand, pile, ctx, view.scores, size)
     if (continuation) {
       policy.continuation = (hand, pile, ctx) => continuation(hand, pile, ctx, view.scores, size)
     }

@@ -18,13 +18,13 @@ export function specialist(seats, limit = 8) {
 }
 
 // Sample a real reachable position before inspecting any recommendation.
-function position(index) {
+export function position(index, start = 27000000) {
   const seats = 3 + (index % 4)
   const size = 4 + (Math.floor(index / 4) % 5)
   const bid = Math.floor(index / 20) % 4 === 0
   const levels = Array(seats).fill('Medium')
   for (let attempt = 0; attempt < 100; attempt++) {
-    const seed = Math.imul(27000000 + index * 100 + attempt, 159733) + 735193
+    const seed = Math.imul(start + index * 100 + attempt, 159733) + 735193
     const g = new Game(seats, seeded(seed))
     while (g.size >= size) {
       if (g.phase === 'round') {
@@ -52,7 +52,7 @@ function position(index) {
 
 // Evaluation only. Fix the real hidden cards and test every legal action
 // against independent Medium continuations. Share later points and tie seeds.
-function reference(g, v, actions, seed, replays) {
+export function reference(g, v, actions, seed, replays) {
   const seats = v.calls.map(() => null),
     levels = seats.map(() => 'Medium')
   const random = seeded(seed ^ 0x724233)

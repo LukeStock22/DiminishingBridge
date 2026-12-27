@@ -229,6 +229,19 @@ const signed = (x, n) => (x > 0 ? '+' : '') + x.toFixed(n)
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  <details><summary>Dec 27 · Should the coach play differently for you?</summary>
+    <p><b>Research in progress.</b> Imagine you can save a spade for the last trick. The coach must predict both what you’ll do with it and how opponents will respond.</p>
+    <ul>
+      <li><b>Live</b> · Use the usual mix of strategies and public clues for every player.</li>
+      <li><b>Specialists for everyone</b> · Use the stronger card models for each eligible player, even if that player typically plays differently.</li>
+      <li><b>Specialists for you</b> · Use the stronger models for your later decisions. Predict rivals from their public bids and plays as usual. No opponent difficulty settings or hidden cards enter your advice.</li>
+    </ul>
+    <details><summary>How do we decide whether to release a change?</summary>
+      <p>We compare all three methods on 10,000 positions with 2,000 trials per legal choice. When the recommended bids or cards differ, we repeat the comparison with 100,000 fresh trials per choice. The recommendations use only what you could know at the time.</p>
+      <p>To grade the decisions we restore the actual deal and replay each option 2,048 times. We compare how often the player wins with each recommendation. That tells us how the choices fared on those deals. It cannot identify a guaranteed best move.</p>
+      <p>Separately, 50,000 fresh games check whether predicted probabilities match outcomes. An update has to improve decisions and prediction errors beyond sampling uncertainty. We also check each table size, both bidding and play, and how long the calculation takes.</p>
+    </details>
+  </details>
   <details><summary>Dec 26 · Do stronger players give better predictions?</summary>
     <p><b>Release decision · Keep Generation 6 and dynamic V2.</b> The new card models won more games when they played. We also tested them inside the simulations that recommend your next move. That test did not establish better advice.</p>
     <details><summary>What changed with six to eight cards left?</summary>
