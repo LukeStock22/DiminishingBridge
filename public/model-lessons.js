@@ -261,7 +261,7 @@ function observationLesson() {
   ], [1,.4,2/26,.5,2/14,0,0,0,0,1,0,0,0,.9230183612603006,.35294117647058826,.3,.15384615384615385])
   const gaps = [0,5,10,0,0,0,0,0,0].map(x => Math.tanh(x/12))
   const board = inputs([...names, ...gaps.map((_, i) => 'Score gap to rival ranked ' + (i+1))], [...xs[0], ...gaps])
-  return `<details><summary>Dec 27 · Five experiments in progress</summary>
+  return `<details><summary>Dec 27 · Five research questions</summary>
     <p><b>Research only.</b> A strong player might save a spade. A rival may spend it early. We test choosing a move separately from predicting somebody else’s move. All games here are simulated.</p>
     <details><summary>1 · Can we analyze 6♥ and 7♥ just once?</summary>
       <p>When you hold both, no other heart falls between them. We try the lower card as a stand-in. With 6♥ and 8♥ we can skip a 7♥ from a completed trick. A 7♥ still on the table can change who wins.</p>
@@ -270,6 +270,7 @@ function observationLesson() {
     <details><summary>2 · Does each table size need its own bidder?</summary>
       <p>Try one network for everyone, a shared network with a different final layer per table size, and nine independent networks. Train on 450,000 deals, then test on 90,000 fresh deals with 2–10 players.</p>
       <p>Each predicts the chance of hitting a bid within three of Medium’s estimate. Compare the most likely exact bid with the live bidder, which aims for points. Measure both hits and points.</p>
+      <p><b>90,000 test deals.</b> Live bids hit 70.14%. The shared model hit 69.98%, separate final layers 70.28% and independent bidders 69.30%. The small lead over live could be chance. Live bids earned the most points on average.</p>
       <details><summary>35 inputs · Bid zero with 9♣ and 7♥ at a four-player table</summary>
         <p>Side suits are all suits except spades. Strength adds (rank − 2) ÷ 12 for each card. Yes is 1, no is 0. Examples round to five decimal places.</p>${bidder}</details>
     </details>
@@ -282,11 +283,13 @@ function observationLesson() {
     <details><summary>4 · What should I play? What will they play?</summary>
       <p><b>Choose.</b> Replay 1,200 pairs of games with 3–6 players. Compare Hard’s full search budget with using specialists at 3–8 cards left. Bidding stays with Hard. Count actual game wins and time spent deciding.</p>
       <p><b>Predict.</b> Guess a rival’s next card using public context, then see whether their observed habits help. Their settings, hand and legal options stay hidden.</p>
+      <p><b>Result across 18,000 replies.</b> Adding four habits raised prediction error slightly. Brier rose from 0.93655 to 0.93734. Lower is better. We kept the live system unchanged. Predicting the exact card is harder than predicting whether someone will try to win.</p>
       <details><summary>13 + 4 inputs · Could the next player discard 2♦?</summary>
         <p>10♥ leads and you play 7♥. The next player bid zero. They could play 2♦ if out of hearts. Score each possible reply. Only the second network sees the last four inputs.</p>${reply}</details>
     </details>
     <details><summary>5 · Who can still catch the leader?</summary>
       <p>Test the same three ways of sharing weights as the bidder. Each learns an adjustment to V2’s prediction at a round boundary. We compare the odds with the eventual winner. The live blend with simulation needs its own test.</p>
+      <p><b>18,000 test games.</b> V2 scored 0.44274 on Brier. With the new adjustment, one shared model scored 0.43726, separate final layers 0.43804 and independent models 0.43838. Lower is better. The shared adjustment reduced error by 1.24% relative to V2 alone. We’re testing it with simulation on 4,800 new games.</p>
       <details><summary>21 inputs · Scores 60, 60, 55, 50 with four rounds left</summary>
         <p>The first 12 inputs follow the V2 lesson. Sort rivals by score, divide each gap by 6 times the square root of rounds left, then use tanh to keep it between −1 and 1. Missing rivals get zero.</p>${board}</details>
     </details>

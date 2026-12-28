@@ -14,6 +14,7 @@ const columns = {
   ],
   hidden: ['live', 'model', 'brierDelta', 'lossDelta'],
   behavior: ['contextBrier', 'personalBrier', 'brierDelta', 'lossDelta'],
+  blend: ['live', 'model', 'brierDelta', 'lossDelta', 'actorDelta'],
   strategy: ['hard', 'specialist', 'winDelta', 'hardMs', 'specialistMs'],
   value: [
     'v2Brier',

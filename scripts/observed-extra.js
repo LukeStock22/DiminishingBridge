@@ -79,6 +79,16 @@ export function behavior(state, n, seed, rate) {
   }
 }
 
+export function boardInputs(scores, profiles, left) {
+  return features(scores, profiles, left).map((x, j) => {
+    const rivals = scores.filter((_, k) => k !== j).sort((a, b) => b - a)
+    const gaps = Array.from({ length: 9 }, (_, k) =>
+      k < rivals.length ? Math.tanh((scores[j] - rivals[k]) / (6 * Math.sqrt(left))) : 0,
+    )
+    return [...x, ...gaps]
+  })
+}
+
 export function value(state, n, seed, rate, i, start) {
   const left = 1 + Math.floor(seeded(seed)() * (Math.floor(52 / n) - 1))
   let rows, baseline
@@ -87,13 +97,7 @@ export function value(state, n, seed, rate, i, start) {
     (scores, profiles, remaining) => {
       if (left !== remaining) return
       baseline = equity(scores, profiles, left, v2.weights)
-      rows = features(scores, profiles, left).map((x, j) => {
-        const rivals = scores.filter((_, k) => k !== j).sort((a, b) => b - a)
-        const gaps = Array.from({ length: 9 }, (_, k) =>
-          k < rivals.length ? Math.tanh((scores[j] - rivals[k]) / (6 * Math.sqrt(left))) : 0,
-        )
-        return [...x, ...gaps]
-      })
+      rows = boardInputs(scores, profiles, left)
     },
     undefined,
     'behavior',

@@ -5,7 +5,7 @@ export OBSERVED_DIR="${OBSERVED_DIR:-$PWD/experiments/observed-v1}"
 mkdir -p "$OBSERVED_DIR"
 for task in "$@"; do
  case "$task" in
- groups|bids|hidden|behavior|strategy|value) ;;
+ groups|bids|hidden|behavior|strategy|value|blend) ;;
  *) echo "Unknown study $task"; exit 1 ;;
  esac
  if [ -f "$OBSERVED_DIR/$task-report.json" ]; then continue; fi

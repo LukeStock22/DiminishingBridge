@@ -102,3 +102,17 @@ test('research lesson examples match the bidding, inference, response and scoreb
     expected,
   )
 })
+
+import { blend } from '../scripts/observed-blend.js'
+test('substituting V2 in the paired study reproduces live odds on both bids and plays', () => {
+  for (const i of [0, 21, 42, 63]) {
+    const args = [{}, 3 + (i % 4), 3724, 0, i, 123456, 32]
+    const control = blend(...args, true)
+    assert.equal(control.brierDelta, 0)
+    assert.equal(control.lossDelta, 0)
+    assert.equal(control.actorDelta, 0)
+    const candidate = blend(...args)
+    assert.equal(candidate.live, control.live)
+    assert(Number.isFinite(candidate.model))
+  }
+})
