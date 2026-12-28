@@ -226,9 +226,82 @@ const generations = [
   [12, 6, -0.0076, 0.0263, -0.16],
 ]
 const signed = (x, n) => (x > 0 ? '+' : '') + x.toFixed(n)
+function observationLesson() {
+  function inputs(labels, values) {
+    return '<ul>' + labels.map((label, i) =>
+      `<li>${label} · <code>x[${i}] = ${Number(values[i].toFixed(5))}</code></li>`
+    ).join('') + '</ul>'
+  }
+  const { xs } = valueExample()
+  const bidder = inputs([
+    'Constant', 'Players ÷ 5', 'Hand size ÷ 10', 'Fraction of deck dealt', 'Hand size ÷ players ÷ 5',
+    'Spades ÷ 4', 'Spade strength ÷ 3', 'Spades Q or higher ÷ 2', 'Side-suit ranks above 10, excess ÷ 10',
+    'Side cards 2–5 ÷ 5', 'Side aces', 'Side kings', 'Side A–K pairs', 'Side suits with 0 or 1 card',
+    'Longest side suit ÷ 5', 'Side kings with company', 'Has A♠', 'Has K♠', 'One card',
+    'Empty side suits', 'Single-card side suits', 'Smaller of spades and short side suits',
+    'Cards in runs from aces ÷ 2', 'Cards in long side suits led by an ace', 'Side strength ÷ 4',
+    'Short side suits (up to two cards) with Q or higher', 'No spades', 'Two cards', 'Whole deck dealt',
+    'Spade fraction', 'Bid ÷ 5', 'Difference from Medium bid ÷ 3', 'Absolute difference ÷ 3',
+    'Bid zero', 'Bid one',
+  ], [1,.8,.2,8/52,.1,0,0,0,0,0,0,0,0,3,.2,0,0,0,0,1,2,0,0,0,.25,0,1,1,0,0,0,0,0,1,0])
+  const deal = inputs([
+    'Constant', 'Players ÷ 10', 'Initial hand size ÷ 26', 'Fraction of hand left',
+    'Log bid weight ÷ 4', 'Log play weight ÷ 4', 'Absolute Medium bid error',
+    'Absolute learned bid error', 'Medium bid difference × past bid tendency',
+    'Absolute learned error × learned similarity', 'Absolute Medium error × remaining similarity',
+    'Remaining spades × observed trump tendency', 'Absolute gap between tricks needed and spades',
+    'Absolute gap between tricks needed and cards Q or higher',
+  ], [1,.4,2/26,1,-.12304646606429889,0,.375,.125,-.02205882352941177,.0356259013361101,
+    .11065382000518835,.019230769230769232,.25,.25])
+  const reply = inputs([
+    'Constant', 'Players ÷ 10', 'Starting cards ÷ 26', 'Fraction of trick played', 'Rank ÷ 14',
+    'Spade', 'Beats current high card', 'Follows suit', 'Tricks needed ÷ 5', 'At target', 'Above target',
+    'Bid ÷ 5', 'Fraction of tricks completed', 'Similarity to learned bids', 'Tendency to bid high',
+    'Overtakes at target', 'Uses trump when out of suit',
+  ], [1,.4,2/26,.5,2/14,0,0,0,0,1,0,0,0,.9230183612603006,.35294117647058826,.3,.15384615384615385])
+  const gaps = [0,5,10,0,0,0,0,0,0].map(x => Math.tanh(x/12))
+  const board = inputs([...names, ...gaps.map((_, i) => 'Score gap to rival ranked ' + (i+1))], [...xs[0], ...gaps])
+  return `<details><summary>Dec 27 · Five experiments in progress</summary>
+    <p><b>Research only.</b> A strong player might save a spade. A rival may spend it early. We test choosing a move separately from predicting somebody else’s move. All games here are simulated.</p>
+    <details><summary>1 · Can we analyze 6♥ and 7♥ just once?</summary>
+      <p>When you hold both, no other heart falls between them. We try the lower card as a stand-in. With 6♥ and 8♥ we can skip a 7♥ from a completed trick. A 7♥ still on the table can change who wins.</p>
+      <p>Across 9,000 positions we time both methods, count changes of plan and replay changed choices. A rival might respond differently to the card you show.</p>
+    </details>
+    <details><summary>2 · Does each table size need its own bidder?</summary>
+      <p>Try one network for everyone, a shared network with a different final layer per table size, and nine independent networks. Train on 450,000 deals, then test on 90,000 fresh deals with 2–10 players.</p>
+      <p>Each predicts the chance of hitting a bid within three of Medium’s estimate. Compare the most likely exact bid with the live bidder, which aims for points. Measure both hits and points.</p>
+      <details><summary>35 inputs · Bid zero with 9♣ and 7♥ at a four-player table</summary>
+        <p>Side suits are all suits except spades. Strength adds (rank − 2) ÷ 12 for each card. Yes is 1, no is 0. Examples round to five decimal places.</p>${bidder}</details>
+    </details>
+    <details><summary>3 · Where could the unseen cards be?</summary>
+      <p>Imagine a rival fails to follow hearts. Every deal we draw leaves them without hearts. Among legal deals, a network learns which ones better explain public actions. In training it looks for the true deal among 15 alternatives.</p>
+      <p>On each new test hand it reweights 256 possible deals. If a rival holds A♣ in deals carrying 70% of the total weight, we predict a 70% chance they hold it. We score every unseen card, including cards left out of play.</p>
+      <details><summary>14 inputs · One possible deal after 10♥ leads</summary>
+        <p>You hold 9♣ and 7♥. Calls in seat order are 0, 0, 0, 1. Imagine the other hands are 2♠ J♣, A♣ 4♣ and 3♦ after the lead. Rebuild their starting hands to compare bids. For the last eight inputs, add the rivals’ values and divide by twice the player count. Bid difference means actual minus estimated.</p>${deal}</details>
+    </details>
+    <details><summary>4 · What should I play? What will they play?</summary>
+      <p><b>Choose.</b> Replay 1,200 pairs of games with 3–6 players. Compare Hard’s full search budget with using specialists at 3–8 cards left. Bidding stays with Hard. Count actual game wins and time spent deciding.</p>
+      <p><b>Predict.</b> Guess a rival’s next card using public context, then see whether their observed habits help. Their settings, hand and legal options stay hidden.</p>
+      <details><summary>13 + 4 inputs · Could the next player discard 2♦?</summary>
+        <p>10♥ leads and you play 7♥. The next player bid zero. They could play 2♦ if out of hearts. Score each possible reply. Only the second network sees the last four inputs.</p>${reply}</details>
+    </details>
+    <details><summary>5 · Who can still catch the leader?</summary>
+      <p>Test the same three ways of sharing weights as the bidder. Each learns an adjustment to V2’s prediction at a round boundary. We compare the odds with the eventual winner. The live blend with simulation needs its own test.</p>
+      <details><summary>21 inputs · Scores 60, 60, 55, 50 with four rounds left</summary>
+        <p>The first 12 inputs follow the V2 lesson. Sort rivals by score, divide each gap by 6 times the square root of rounds left, then use tanh to keep it between −1 and 1. Missing rivals get zero.</p>${board}</details>
+    </details>
+    <details><summary>How the research networks learn</summary>
+      <p>Each input list feeds 24 neurons. Each neuron multiplies inputs by learned weights, adds the products and applies tanh. A weighted sum of the 24 outputs gives a score. For hidden deals and game winners we add the natural log of the existing weight or probability.</p>
+      <p>Softmax turns scores into probabilities by dividing each exponential by their sum. For bids, compare the score with zero for missing the bid. After each training example, adjust the weights to reduce the negative log probability of the actual result. The learning rate falls from 0.012 toward 0.0012.</p>
+      <p>Hidden deals, replies and winners each use 90,000 training games and 18,000 separate tests. Lower Brier score and log loss mean better predictions. No test result trains the network.</p>
+    </details>
+  </details>`
+}
+
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  ${observationLesson()}
   <details><summary>Dec 27 · Should the coach play differently for you?</summary>
     <p><b>Release decision · Keep the live model.</b> Imagine you can save a spade for the last trick. The coach must predict both what you’ll do with it and how opponents will respond.</p>
     <ul>
