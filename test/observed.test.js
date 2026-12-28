@@ -116,3 +116,23 @@ test('substituting V2 in the paired study reproduces live odds on both bids and 
     assert(Number.isFinite(candidate.model))
   }
 })
+
+import { plan, qualifies } from '../scripts/observed-run.js'
+test('high-budget trial waits for a complete positive screen with both safeguards', () => {
+  const metric = { n: 4800, mean: -0.0005, margin95: 0.0002 }
+  const r = {
+    task: 'blend',
+    config: plan.blend,
+    results: { all: { brierDelta: metric, actorDelta: metric, lossDelta: metric } },
+  }
+  assert(qualifies(r))
+  for (const k of Object.keys(r.results.all)) {
+    const bad = structuredClone(r)
+    bad.results.all[k] = { ...metric, mean: 0.0003 }
+    assert(!qualifies(bad))
+  }
+  r.results.all.brierDelta = { ...metric, mean: -0.0001 }
+  assert(!qualifies(r))
+  r.results.all.brierDelta.n = 4799
+  assert.throws(() => qualifies(r))
+})

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { plan } from './observed-run.js'
+import { plan, qualifies } from './observed-run.js'
 import assert from 'node:assert/strict'
 
 const dir = resolve(process.env.OBSERVED_DIR || 'experiments/observed-v1')
@@ -14,6 +14,7 @@ const columns = {
   ],
   hidden: ['live', 'model', 'brierDelta', 'lossDelta'],
   behavior: ['contextBrier', 'personalBrier', 'brierDelta', 'lossDelta'],
+  deep: ['live', 'model', 'brierDelta', 'lossDelta', 'actorDelta'],
   blend: ['live', 'model', 'brierDelta', 'lossDelta', 'actorDelta'],
   strategy: ['hard', 'specialist', 'winDelta', 'hardMs', 'specialistMs'],
   value: [
@@ -22,6 +23,17 @@ const columns = {
   ],
 }
 for (const [task, config] of Object.entries(plan)) {
+  if (task === 'deep') {
+    const report = resolve(dir, 'blend-report.json')
+    if (!existsSync(report)) {
+      console.log('deep awaiting blend')
+      continue
+    }
+    if (!qualifies(load(report))) {
+      console.log('deep skipped after screen')
+      continue
+    }
+  }
   const path = resolve(dir, task)
   const s = existsSync(path + '.json') ? load(path + '.json') : null
   if (s) assert.deepEqual(s.config, config)

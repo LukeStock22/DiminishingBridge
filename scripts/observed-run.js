@@ -10,6 +10,7 @@ export const plan = {
   hidden: [90000, 18000, 100, 57100000],
   behavior: [90000, 18000, 100, 59100000],
   value: [90000, 18000, 100, 61100000],
+  deep: [0, 1600, 1, 67100000],
   blend: [0, 4800, 10, 65100000],
   strategy: [0, 1200, 1, 63100000],
 }
@@ -48,6 +49,16 @@ function save(path, obj) {
   writeFileSync(tmp, JSON.stringify(obj), { flush: true })
   renameSync(tmp, path)
 }
+export function qualifies(r) {
+  assert.equal(r.task, 'blend')
+  assert.deepEqual(r.config, plan.blend)
+  const { brierDelta, lossDelta, actorDelta } = r.results.all
+  for (const metric of [brierDelta, lossDelta, actorDelta]) {
+    assert.equal(metric.n, plan.blend[1])
+    assert(Number.isFinite(metric.mean) && Number.isFinite(metric.margin95) && metric.margin95 >= 0)
+  }
+  return brierDelta.mean + brierDelta.margin95 < 0 && lossDelta.mean <= 0 && actorDelta.mean <= 0
+}
 export async function run(task, root, config = plan[task], stop = Infinity) {
   const [train, test, batch, start] = config
   const total = train + test
@@ -66,20 +77,33 @@ export async function run(task, root, config = plan[task], stop = Infinity) {
   }
   writeFileSync(lock, String(process.pid), { flag: 'wx' })
   try {
+    const forecast = task === 'blend' || task === 'deep'
+    if (task === 'deep') {
+      const report = resolve(root, 'blend-report.json')
+      const { setTimeout: pause } = await import('node:timers/promises')
+      while (!existsSync(report)) {
+        await pause(10000)
+        if (!existsSync(report) && !existsSync(resolve(root, 'blend.pid')))
+          throw Error('Resume the blend study first')
+      }
+      if (!qualifies(JSON.parse(readFileSync(report)))) {
+        console.log('Screen failed. No high-budget run.')
+        return
+      }
+    }
     const path = file + '.json'
     const state = existsSync(path)
       ? JSON.parse(readFileSync(path))
       : { task, config, done: 0, net: {}, stats: {} }
     assert.equal(task, state.task)
     assert.deepEqual(state.config, config)
-    const extra =
-      task === 'blend'
-        ? await import('./observed-blend.js')
-        : ['value', 'behavior', 'strategy'].includes(task)
-          ? await import('./observed-extra.js')
-          : null
+    const extra = forecast
+      ? await import('./observed-blend.js')
+      : ['value', 'behavior', 'strategy'].includes(task)
+        ? await import('./observed-extra.js')
+        : null
     for (let i = state.done; i < Math.min(stop, total); i++) {
-      const n = task === 'strategy' || task === 'blend' ? 3 + (i % 4) : 2 + (i % 9)
+      const n = task === 'strategy' || forecast ? 3 + (i % 4) : 2 + (i % 9)
       const seed = Math.imul(start + i, 159733) + 735193
       const rate = i < train ? 0.012 * (1 - (0.9 * i) / train) : 0
       const result =
@@ -93,7 +117,7 @@ export async function run(task, root, config = plan[task], stop = Infinity) {
       if (!rate) {
         add(state.stats, 'all', result)
         add(state.stats, n, result)
-        if (task === 'blend') {
+        if (forecast) {
           add(state.stats, Math.floor(i / 20) % 2 ? 'bid' : 'play', result)
           add(state.stats, Math.floor(i / 40) % 2 ? 'medium' : 'mixed', result)
         }

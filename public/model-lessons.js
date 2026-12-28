@@ -289,7 +289,7 @@ function observationLesson() {
     </details>
     <details><summary>5 · Who can still catch the leader?</summary>
       <p>Test the same three ways of sharing weights as the bidder. Each learns an adjustment to V2’s prediction at a round boundary. We compare the odds with the eventual winner. The live blend with simulation needs its own test.</p>
-      <p><b>18,000 test games.</b> V2 scored 0.44274 on Brier. With the new adjustment, one shared model scored 0.43726, separate final layers 0.43804 and independent models 0.43838. Lower is better. The shared adjustment reduced error by 1.24% relative to V2 alone. We’re testing it with simulation on 4,800 new games.</p>
+      <p><b>18,000 test games.</b> V2 scored 0.44274 on Brier. With the new adjustment, one shared model scored 0.43726, separate final layers 0.43804 and independent models 0.43838. Lower is better. The shared adjustment reduced error by 1.24% relative to V2 alone. We’re testing it with simulation on 4,800 new games. If the Brier gain clears sampling uncertainty and neither winner log loss nor the acting player’s Brier rises, the next test uses 100,000 trials per decision in 1,600 more games.</p>
       <details><summary>21 inputs · Scores 60, 60, 55, 50 with four rounds left</summary>
         <p>The first 12 inputs follow the V2 lesson. Sort rivals by score, divide each gap by 6 times the square root of rounds left, then use tanh to keep it between −1 and 1. Missing rivals get zero.</p>${board}</details>
     </details>

@@ -62,7 +62,7 @@ export function blend(state, n, seed, rate, i, start, budget = 384, identity = f
     },
   })
   const random = seeded(seed ^ 81245)
-  if (both.warmup) for (let t = 0; t < budget; t++) both.warmup()
+  if (both.warmup) for (let t = 0; t < Math.min(1024, budget); t++) both.warmup()
   for (let t = 0; t < budget; t++) both.add(futureScores(size, seats, random))
   const row = both.results().rows[0]
   const second = scores.map((x) => x / mass)
@@ -81,4 +81,8 @@ export function blend(state, n, seed, rate, i, start, budget = 384, identity = f
     lossDelta: loss(alt, y) - loss(base, y),
     actorDelta: (alt[0] - Number(y === 0)) ** 2 - (base[0] - Number(y === 0)) ** 2,
   }
+}
+
+export function deep(state, n, seed, rate, i, start) {
+  return blend(state, n, seed, rate, i, start, 100000)
 }
