@@ -261,11 +261,11 @@ function observationLesson() {
   ], [1,.4,2/26,.5,2/14,0,0,0,0,1,0,0,0,.9230183612603006,.35294117647058826,.3,.15384615384615385])
   const gaps = [0,5,10,0,0,0,0,0,0].map(x => Math.tanh(x/12))
   const board = inputs([...names, ...gaps.map((_, i) => 'Score gap to rival ranked ' + (i+1))], [...xs[0], ...gaps])
-  return `<details><summary>Dec 27 · Five research questions</summary>
+  return `<details><summary>Dec 28 · Five research questions and results</summary>
     <p><b>Research only.</b> A strong player might save a spade. A rival may spend it early. We test choosing a move separately from predicting somebody else’s move. All games here are simulated.</p>
     <details><summary>1 · Can we analyze 6♥ and 7♥ just once?</summary>
       <p>When you hold both, no other heart falls between them. We try the lower card as a stand-in. With 6♥ and 8♥ we can skip a 7♥ from a completed trick. A 7♥ still on the table can change who wins.</p>
-      <p>Across 9,000 positions we time both methods, count changes of plan and replay changed choices. A rival might respond differently to the card you show.</p>
+      <p>Of 9,000 positions, 6,313 offered a choice. Grouping saved about 9% of the time in a test that analyzed cards separately. Only 15 recommendations switched to a different group. The live coach shares work between cards, so its speedup still needs testing.</p>
     </details>
     <details><summary>2 · Does each table size need its own bidder?</summary>
       <p>Try one network for everyone, a shared network with a different final layer per table size, and nine independent networks. Train on 450,000 deals, then test on 90,000 fresh deals with 2–10 players.</p>
@@ -277,19 +277,29 @@ function observationLesson() {
     <details><summary>3 · Where could the unseen cards be?</summary>
       <p>Imagine a rival fails to follow hearts. Every deal we draw leaves them without hearts. Among legal deals, a network learns which ones better explain public actions. In training it looks for the true deal among 15 alternatives.</p>
       <p>On each new test hand it reweights 256 possible deals. If a rival holds A♣ in deals carrying 70% of the total weight, we predict a 70% chance they hold it. We score every unseen card, including cards left out of play.</p>
+      <p><b>18,000 test games.</b> Card-location error rose from 0.53824 to 0.54036 on the Brier scale. Two-player tables showed a promising exception. Error fell from 0.26833 to 0.26514. We need a fresh two-player test to confirm it.</p>
       <details><summary>14 inputs · One possible deal after 10♥ leads</summary>
         <p>You hold 9♣ and 7♥. Calls in seat order are 0, 0, 0, 1. Imagine the other hands are 2♠ J♣, A♣ 4♣ and 3♦ after the lead. Rebuild their starting hands to compare bids. For the last eight inputs, add the rivals’ values and divide by twice the player count. Bid difference means actual minus estimated.</p>${deal}</details>
     </details>
     <details><summary>4 · What should I play? What will they play?</summary>
-      <p><b>Choose.</b> Replay 1,200 pairs of games with 3–6 players. Compare Hard’s full search budget with using specialists at 3–8 cards left. Bidding stays with Hard. Count actual game wins and time spent deciding.</p>
+      <p><b>Choose.</b> Replay 1,200 pairs of games with 3–6 players. Compare Hard’s full search budget with using specialists at 3–8 cards left. Bidding stays with Hard. In the first 533 pairs, Hard won 399 games and the specialist version won 343. Each plays a separate copy of the same game, so both can win. The study is still running.</p>
       <p><b>Predict.</b> Guess a rival’s next card using public context, then see whether their observed habits help. Their settings, hand and legal options stay hidden.</p>
-      <p><b>Result across 18,000 replies.</b> Adding four habits raised prediction error slightly. Brier rose from 0.93655 to 0.93734. Lower is better. We kept the live system unchanged. Predicting the exact card is harder than predicting whether someone will try to win.</p>
+      <p><b>Result across 18,000 replies.</b> Adding four habits raised prediction error slightly. Brier rose from 0.93655 to 0.93734. Lower is better. We kept the live system unchanged. These tests used simulated opponents.</p>
+      <details><summary>Can one person have several habits?</summary>
+        <p>Imagine someone often trumps when they need two more tricks and saves spades once they reach their bid. A single label would miss that pattern.</p>
+        <p>What you see matters. Someone who discarded a club might have had no spades. We would want to estimate how often they had a choice, then see whether their earlier actions help predict the next similar situation. This idea still needs testing with human play.</p>
+      </details>
       <details><summary>13 + 4 inputs · Could the next player discard 2♦?</summary>
         <p>10♥ leads and you play 7♥. The next player bid zero. They could play 2♦ if out of hearts. Score each possible reply. Only the second network sees the last four inputs.</p>${reply}</details>
     </details>
     <details><summary>5 · Who can still catch the leader?</summary>
-      <p>Test the same three ways of sharing weights as the bidder. Each learns an adjustment to V2’s prediction at a round boundary. We compare the odds with the eventual winner. The live blend with simulation needs its own test.</p>
-      <p><b>18,000 test games.</b> V2 scored 0.44274 on Brier. With the new adjustment, one shared model scored 0.43726, separate final layers 0.43804 and independent models 0.43838. Lower is better. The shared adjustment reduced error by 1.24% relative to V2 alone. We’re testing it with simulation on 4,800 new games. If the Brier gain clears sampling uncertainty and neither winner log loss nor the acting player’s Brier rises, the next test uses 100,000 trials per decision in 1,600 more games.</p>
+      <p>Test the same three ways of sharing weights as the bidder. Each learns an adjustment to V2’s prediction at a round boundary. We compare the odds with the eventual winner. The coach must also predict which scores the round might produce.</p>
+      <p><b>18,000 test games.</b> V2 scored 0.44274 on Brier. With the new adjustment, one shared model scored 0.43726, separate final layers 0.43804 and independent models 0.43838. Lower is better. The shared adjustment reduced error by 1.24% relative to V2 alone.</p>
+      <p><b>Decision · Keep the live blend.</b> In 4,800 fresh games at 384 trials per action, the current blend scored 0.52245. The challenger scored 0.52570. Errors also rose for the acting player and on winner log loss. The planned 100,000-trial follow-up did not qualify.</p>
+      <details><summary>How can a better network make the coach worse?</summary>
+        <p>The first test gives the network an actual scoreboard. During play, the coach averages predictions across possible scoreboards and combines them with simulations. If both estimates make the same mistakes, mixing them can make those mistakes larger.</p>
+        <p>The two tests also used different table sizes and opponent mixes. We know which blend performed better here. We haven’t isolated the reason.</p>
+      </details>
       <details><summary>21 inputs · Scores 60, 60, 55, 50 with four rounds left</summary>
         <p>The first 12 inputs follow the V2 lesson. Sort rivals by score, divide each gap by 6 times the square root of rounds left, then use tanh to keep it between −1 and 1. Missing rivals get zero.</p>${board}</details>
     </details>

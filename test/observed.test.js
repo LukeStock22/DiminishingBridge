@@ -136,3 +136,17 @@ test('high-budget trial waits for a complete positive screen with both safeguard
   r.results.all.brierDelta.n = 4799
   assert.throws(() => qualifies(r))
 })
+
+test('the research lesson reports the completed blend, grouping and hidden-card checks', () => {
+  const read = (file) => JSON.parse(readFileSync(new URL('../research/observed-v1/' + file + '-report.json', import.meta.url)))
+  const blendReport = read('blend')
+  assert.equal(qualifies(blendReport), false)
+  const html = historyLesson()
+  const hiddenReport = read('hidden').results
+  for (const row of [blendReport.results.all, hiddenReport.all, hiddenReport[2]]) {
+    for (const key of ['live', 'model']) assert.ok(html.includes(row[key].mean.toFixed(5)))
+  }
+  const { distinct } = read('groups').results.all
+  assert.ok(html.includes('Only ' + Math.round(distinct.mean * distinct.n) + ' recommendations'))
+  assert.match(html, /Keep the live blend/)
+})
