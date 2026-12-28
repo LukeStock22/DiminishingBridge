@@ -444,8 +444,15 @@ export function createSearch(
     }
   }
   // Stop simulating all but the best few choices. The ones left keep all their results.
-  function keep(count) {
-    const best = new Set(results().rows.slice(0, count).map((r) => r.action))
+  function keep(count, reserved = []) {
+    // Offline studies can reserve a candidate before filling the remaining slots.
+    const best = new Set(reserved)
+    if (best.size < count) {
+      for (const row of results().rows) {
+        best.add(row.action)
+        if (best.size === count) break
+      }
+    }
     for (const row of sum) if (!best.has(row.action)) row.dropped = true
   }
   return {

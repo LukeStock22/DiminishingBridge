@@ -59,7 +59,7 @@ export function qualifies(r) {
   }
   return brierDelta.mean + brierDelta.margin95 < 0 && lossDelta.mean <= 0 && actorDelta.mean <= 0
 }
-export async function run(task, root, config = plan[task], stop = Infinity) {
+export async function run(task, root, config = plan[task], stop = Infinity, study) {
   const [train, test, batch, start] = config
   const total = train + test
   mkdirSync(root, { recursive: true })
@@ -103,11 +103,12 @@ export async function run(task, root, config = plan[task], stop = Infinity) {
         ? await import('./observed-extra.js')
         : null
     for (let i = state.done; i < Math.min(stop, total); i++) {
-      const n = task === 'strategy' || forecast ? 3 + (i % 4) : 2 + (i % 9)
+      const n = study ? study.seats(i) : task === 'strategy' || forecast ? 3 + (i % 4) : 2 + (i % 9)
       const seed = Math.imul(start + i, 159733) + 735193
       const rate = i < train ? 0.012 * (1 - (0.9 * i) / train) : 0
-      const result =
-        task === 'groups'
+      const result = study
+        ? await study.step(state.net, n, seed, rate, i, start)
+        : task === 'groups'
           ? groups(sample(n, seed, true), seed)
           : task === 'bids'
             ? bids(state.net, n, seed, rate)
@@ -115,8 +116,10 @@ export async function run(task, root, config = plan[task], stop = Infinity) {
               ? hidden(state.net, sample(n, seed), seed, rate)
               : extra[task](state.net, n, seed, rate, i, start)
       if (!rate) {
-        add(state.stats, 'all', result)
-        add(state.stats, n, result)
+        const { strata = [], ...metrics } = result
+        for (const label of strata) add(state.stats, label, metrics)
+        add(state.stats, 'all', metrics)
+        add(state.stats, n, metrics)
         if (forecast) {
           add(state.stats, Math.floor(i / 20) % 2 ? 'bid' : 'play', result)
           add(state.stats, Math.floor(i / 40) % 2 ? 'medium' : 'mixed', result)

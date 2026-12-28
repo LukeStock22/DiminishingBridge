@@ -311,9 +311,67 @@ function observationLesson() {
   </details>`
 }
 
+function patternLesson() {
+  const inspect = (name, labels, xs) => '<ul>' + labels.map((label, i) =>
+    `<li>${label} · <code>${name}[${i}] = ${Number(xs[i].toFixed(5))}</code></li>`
+  ).join('') + '</ul>'
+  const correction = inspect('forecast', [
+    'Constant', 'Players ÷ 10', 'Starting hand size ÷ 26', 'Bidding now', 'Fraction of tricks completed',
+    'Acting seat', 'Simulated win share', 'Currently displayed chance', 'Displayed minus simulated',
+    'Weight on V2', 'Score gap from average, scaled', 'Simulated exact-call rate',
+    'Sampling noise √(32 ÷ trials)', 'Effective fraction of trials', 'Highest simulated chance',
+    'Simulated share × (1 − share)',
+  ], [1,.4,6/26,1,0,1,.4,.34,-.06,.6,0,.65,Math.sqrt(32/384),.75,.4,.24])
+  const reply = inspect('reply', [
+    'Constant', 'Players ÷ 10', 'Tricks still needed ÷ 8', 'At target', 'Already over target',
+    'Fraction of trick played', 'Current top rank ÷ 14', 'Spade winning', 'Fraction of tricks completed',
+    'Last to play', 'Estimated chance of having to overtake', 'Estimated chance of a choice',
+    'Earlier tendency to overtake', 'Estimated optional replies ÷ 12', 'Recent tendency',
+    'Recent tendency at the same target status', 'Weight of those comparable replies ÷ 12',
+  ], [1,.4,0,1,0,.25,10/14,0,0,0,8/48,11/48,.07541,.23426,.01526,-.04244,.04233])
+  return `<details><summary>Dec 28 · How the coach combines its predictions</summary>
+    <p><b>Live today</b> · In Personal view with 3–6 players and more than one card dealt this round, the coach combines two estimates for each choice.</p>
+    <ol>
+      <li><b>Play this round.</b> Draw hands consistent with your cards and public clues. Try the choice. Players follow the rules. Depending on the position, the coach uses a solved ending, searches future decisions or simulates replies using a mix of the Generation 6 card network and simpler strategies.</li>
+      <li><b>Estimate who wins in two ways.</b> From the resulting scores, add simulated points from later rounds and count wins, sharing ties. Separately, V2 reads those same round-end scores, rounds left and prior public tendencies to predict the winner.</li>
+      <li><b>Combine the averages.</b> Give greater weight to deals that fit the evidence. The displayed blend depends on trial count, disagreement, table size, round, bidding and public history. Ranking still uses matched simulations.</li>
+    </ol>
+    <p>Example · Simulation gives you 40%. V2 gives you 30%. If V2 gets 60% weight, the display shows 0.4 × 40% + 0.6 × 30% = <b>34%</b>. The actual weight varies. Other table sizes and one-card rounds use simulation or solved results directly.</p>
+    <details><summary>Study 1 · Can a network learn the remaining error?</summary>
+      <p>A residual is the difference between a forecast and the outcome. With 34% displayed, a win leaves +0.66 and a loss leaves −0.34. Over many games, consistent errors can reveal which predictions need adjusting.</p>
+      <p>One model starts from simulation. Three start from the live estimate and compare shared weights, separate output layers and separate networks for each player count. A shared network can learn common patterns from every game. An independent four-player network only trains on four-player games.</p>
+      <p>Each seat gets 24 tanh neurons and a correction to its log probability. Softmax divides the adjusted weights by their sum so chances add to 100%. We train on 36,072 simulated games and test on 9,072 new ones.</p>
+      <details><summary>16 inputs · The 34% example</summary>
+        <p>Four players tied at 20 points, bidding on six cards. The simulated chances are 40%, 30%, 20% and 10%. Assume 384 trials with an effective sample size of 288. Score gaps use tanh of the gap divided by six times the square root of the round size.</p>${correction}
+      </details>
+    </details>
+    <details><summary>Study 2 · Will this person overtake?</summary>
+      <p>Consider someone who takes the lead when below their bid and ducks when on target. We compare predictions with and without their last 12 replies. Older observations lose 15% of their weight per step in the recent measures.</p>
+      <p>For the current reply, draw 48 possible deals to estimate whether the player could choose. For each earlier reply draw 12, using only information available then. A forced play says little about preference. We use the real hand for scoring and generating the actual play only.</p>
+      <p><b>Results after 72,000 training games.</b> Across 18,000 new replies, adding history lowered Brier error from 0.13159 to 0.13124. A shared model performed best overall. Separate output layers scored 0.13246 and independent networks 0.14176.</p>
+      <p>Would that help against unfamiliar players? In 9,000 more games, each synthetic player had independent tendencies below, at and above target. Without retraining, history lowered error from 0.14091 to 0.14026. This small gain still needs testing with human play and in the coach.</p>
+      <details><summary>What if the player had a choice?</summary>
+        <p>Of the first 18,000 replies, 3,762 allowed either direction. In those cases, history lowered error from 0.26755 to 0.26655. We checked actual cards only to sort the test results. During prediction the model had to estimate whether both options were possible.</p>
+      </details>
+      <details><summary>17 inputs · You led 10♥ and have 10♠ left</summary>
+        <p>The next player bid zero. Eight of 48 possible deals forced them to beat 10♥. Eleven allowed a choice. The last five numbers describe earlier behavior. Positive tendencies favor overtaking. Sparse evidence pulls estimates toward zero.</p>${reply}
+      </details>
+    </details>
+    <details><summary>Studies 3–5 · Speed, hidden cards and search</summary>
+      <ul>
+        <li><b>Connected cards.</b> Time both versions of the browser worker in Chrome across 600 pairs. Check first results, total time and changes of plan.</li>
+        <li><b>Two players.</b> Test the frozen hidden-card model on 6,000 new games. Compare 1,024 possible deals per position and measure whether better card estimates help predict exact calls.</li>
+        <li><b>Guided search.</b> At 2,400 decisions let a specialist protect one choice from the first cut. Hard still searches the remaining choices and makes the final decision.</li>
+      </ul>
+    </details>
+    <p>All five studies run offline. They have no effect on current games or review grades.</p>
+  </details>`
+}
+
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  ${patternLesson()}
   ${observationLesson()}
   <details><summary>Dec 27 · Should the coach play differently for you?</summary>
     <p><b>Release decision · Keep the live model.</b> Imagine you can save a spade for the last trick. The coach must predict both what you’ll do with it and how opponents will respond.</p>
