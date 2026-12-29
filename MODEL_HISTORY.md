@@ -977,3 +977,35 @@ Table Brier rose from .522445 to .525700. The mean difference favored live on bo
 These slices overlap and are exploratory. In the optional subset the model with separate output heads had a lower sample Brier (.265812) than the shared history model (.266552). The forecaster cannot sort real decisions by true options without seeing a rival’s cards. A valid deployment study must use only estimated opportunities. Preserve the existing policy until downstream probability and decision tests succeed.
 
 **Independent synthetic transfer.** The [9,000-game transfer check](research/patterns-v1/transfer-report.json) used the frozen models. Shared history reduced Brier from .140912 to .140261 (−.000652 ± .000216) and log loss by .001674 ± .000544. On 1,829 replies where either direction was possible the Brier change was −.001680 ± .000730. Independent models were much better on optional replies (−.029307 vs baseline) but much worse on forced replies (+.011019), worsening the overall result (+.002824). Test conditioning on estimated option probability on fresh games before using this observation. These results support measuring repeated situational behavior on synthetic tables. They do not show a gain in game wins, real human forecasts or live advice.
+
+### Dec 28 · Final residual, heads-up and specialist screens
+
+[Residual forecasts](research/patterns-v1/residual-report.json) at 384 trials per action on 9,072 held-out games (1,008 per size). Lower is better. Paired differences versus live with descriptive 95% margins.
+
+| Correction | Brier | Brier change | Winner log loss change | Acting seat Brier change |
+| --- | ---: | ---: | ---: | ---: |
+| Live baseline | .555266 | — | — | — |
+| From simulation | .558159 | +.002893 ± .001073 | +.002005 ± .005811 | +.001080 ± .000432 |
+| From live, shared | .555023 | −.000243 ± .000331 | −.005127 ± .005221 | +.000032 ± .000164 |
+| Separate output heads | .555068 | −.000197 ± .000131 | −.004995 ± .005196 | −.000041 ± .000055 |
+| Separate networks | .555071 | −.000195 ± .000130 | −.004990 ± .005196 | −.000041 ± .000055 |
+
+Keep live. The primary shared correction had the lowest mean, with an interval crossing zero. The exploratory independent model reduced Brier about 0.035% relative to live. The point estimate worsened at 5–7 seats. Log loss and acting-seat differences were uncertain. The previous report has no direct paired interval between architectures. These results do not establish superiority for independent networks or accuracy at 100,000 trials.
+
+- [Two players](research/patterns-v1/headsUp-report.json). In 6,000 fresh positions, 1,024 allocations replicated the ownership improvement (.266988 to .263547, −.003441 ± .000377). Ownership log loss improved by .004544 ± .000455. The 384-trial exact-call Brier difference was −.000150 ± .000651. Keep research-only pending evidence for actual choices.
+- [Guided search](research/patterns-v1/guided-report.json). Protected suggestions survived 594 extra first cuts. Of 2,400 decisions, 121 changed card and 108 changed group. Group-adjusted replay win difference −.0278 ± .0534 percentage points. No clear gain.
+- [Hard matches](research/observed-v1/strategy-report.json). In all 1,200 pairs Hard won 885 games vs 784 with replacements, a change of −8.417 ± 2.207 percentage points. The replacement spent 26.5% less decision time under load but lost more games. Retain focused Hard.
+- Chrome timed out after 116 of 600 pairs. Resumed at the saved index. The separate trio-v1 high-budget confirmation remains active. Neither partial run selects a release.
+
+### Dec 28 · Equal training data per network
+
+Run `bash scripts/equal-start.sh` and check `node scripts/equal-data.js status` outside the sandbox. Node 22, four local jobs under experiments/equal-v1. The frozen local launcher skips active and completed jobs. Use the same commands after interruption. Each batch atomically saves weights, index and paired moments. Seed ranges are separate from earlier studies.
+
+| Task | Starting ID | Training per independent network and matched shared control | Total training | Held out | Save every |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Residual correction | 85100000 | 36,072 | 324,648 | 18,144 | 20 |
+| Overtaking | 86100000 | 72,000 | 648,000 | 36,000 | 100 |
+| Round-end value | 87100000 | 90,000 | 810,000 | 36,000 | 100 |
+| Bidding | 89100000 | 450,000 | 4,050,000 | 90,000 | 500 |
+
+Each cycle gives one game or deal to each 2–10 player specialist. Select one per cycle for the shared control, rotating sizes in balanced blocks. Same encoders, hidden width, starting weights, learning schedule by cycle and test games. Equal counts refer to games or deals. The number of possible bids varies by hand. The larger pooled model and separate heads see all nine times the data. A smaller independent control sees only the selected subset. Compare specialist minus equal shared (vsEqual), versus pooled (vsPooled), versus smaller specialists (vsSmaller), and pooled heads versus equal shared (headsVsEqual). Primary endpoints are paired Brier differences except bidding where exact hits are primary and points a safeguard. For four primary tasks use two-sided 98.75% intervals (about 2.498 standard errors) before independent confirmation. By-count results are exploratory. No automatic promotion.

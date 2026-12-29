@@ -282,7 +282,7 @@ function observationLesson() {
         <p>You hold 9♣ and 7♥. Calls in seat order are 0, 0, 0, 1. Imagine the other hands are 2♠ J♣, A♣ 4♣ and 3♦ after the lead. Rebuild their starting hands to compare bids. For the last eight inputs, add the rivals’ values and divide by twice the player count. Bid difference means actual minus estimated.</p>${deal}</details>
     </details>
     <details><summary>4 · What should I play? What will they play?</summary>
-      <p><b>Choose.</b> Replay 1,200 pairs of games with 3–6 players. Compare Hard’s full search budget with using specialists at 3–8 cards left. Bidding stays with Hard. In the first 533 pairs, Hard won 399 games and the specialist version won 343. Each plays a separate copy of the same game, so both can win. The study is still running.</p>
+      <p><b>Choose.</b> Replay 1,200 pairs of games with 3–6 players. Compare Hard’s full search budget with using specialists at 3–8 cards left. Bidding stays with Hard. Hard won 885 games and the specialist version won 784. Each played its own copy of the same games, so both could win. We kept Hard unchanged.</p>
       <p><b>Predict.</b> Guess a rival’s next card using public context, then see whether their observed habits help. Their settings, hand and legal options stay hidden.</p>
       <p><b>Result across 18,000 replies.</b> Adding four habits raised prediction error slightly. Brier rose from 0.93655 to 0.93734. Lower is better. We kept the live system unchanged. These tests used simulated opponents.</p>
       <details><summary>Can one person have several habits?</summary>
@@ -340,7 +340,8 @@ function patternLesson() {
     <details><summary>Study 1 · Can a network learn the remaining error?</summary>
       <p>A residual is the difference between a forecast and the outcome. With 34% displayed, a win leaves +0.66 and a loss leaves −0.34. Over many games, consistent errors can reveal which predictions need adjusting.</p>
       <p>One model starts from simulation. Three start from the live estimate and compare shared weights, separate output layers and separate networks for each player count. A shared network can learn common patterns from every game. An independent four-player network only trains on four-player games.</p>
-      <p>Each seat gets 24 tanh neurons and a correction to its log probability. Softmax divides the adjusted weights by their sum so chances add to 100%. We train on 36,072 simulated games and test on 9,072 new ones.</p>
+      <p>Each seat gets 24 tanh neurons and a correction to its log probability. Softmax divides the adjusted weights by their sum so chances add to 100%. We trained on 36,072 simulated games and tested on 9,072 new ones.</p>
+      <p><b>Result at 384 trials per action.</b> Lower Brier means less prediction error. Live odds scored 0.555266. The shared correction scored 0.555023, separate output layers 0.555068 and independent networks 0.555071. The shared lead over live was within sampling uncertainty. No change to live odds.</p>
       <details><summary>16 inputs · The 34% example</summary>
         <p>Four players tied at 20 points, bidding on six cards. The simulated chances are 40%, 30%, 20% and 10%. Assume 384 trials with an effective sample size of 288. Score gaps use tanh of the gap divided by six times the square root of the round size.</p>${correction}
       </details>
@@ -360,8 +361,8 @@ function patternLesson() {
     <details><summary>Studies 3–5 · Speed, hidden cards and search</summary>
       <ul>
         <li><b>Connected cards.</b> Time both versions of the browser worker in Chrome across 600 pairs. Check first results, total time and changes of plan.</li>
-        <li><b>Two players.</b> Test the frozen hidden-card model on 6,000 new games. Compare 1,024 possible deals per position and measure whether better card estimates help predict exact calls.</li>
-        <li><b>Guided search.</b> At 2,400 decisions let a specialist protect one choice from the first cut. Hard still searches the remaining choices and makes the final decision.</li>
+        <li><b>Two players.</b> Across 6,000 games the model located unseen cards more accurately. Brier fell from 0.26699 to 0.26355. We could not establish that this improved exact-call forecasts.</li>
+        <li><b>Guided search.</b> Protecting one suggestion from the first cut changed the recommended group in 108 of 2,400 decisions. Replay wins showed no clear gain.</li>
       </ul>
     </details>
     <p>All five studies run offline. They have no effect on current games or review grades.</p>
@@ -371,6 +372,11 @@ function patternLesson() {
 export function historyLesson() {
   return `<h3>What changed in the game?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  <details><summary>Dec 28 · Can more training help table-size specialists?</summary>
+    <p>In the first test, the shared correction saw 36,072 games. Each independent network saw only 4,008. We are now giving every network 36,072 examples, then testing on the same fresh games.</p>
+    <p>Imagine the four-player model. It learns from four-player games only. Its shared rival studies the same number of games spread across 2–10 players. We also compare a shared model trained on the entire pool.</p>
+    <p>We’re testing this for bidding, overtaking, round-end winners and corrections to live odds. The models run offline.</p>
+  </details>
   ${patternLesson()}
   ${observationLesson()}
   <details><summary>Dec 27 · Should the coach play differently for you?</summary>
