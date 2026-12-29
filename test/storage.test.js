@@ -162,3 +162,43 @@ test('a database that drops an idle connection does not stop the server', async 
   await store.pool.query('SELECT 1')
   assert.equal(connections, 2)
 })
+
+test('a save is tried again after a short outage, and a save that did land is not mistaken for a conflict', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  let fail = () => false, released = []
+  const pool = { query: (...args) => db.query(...args), connect: async () => {
+    if (fail('connect')) throw Error('offline')
+    return { release: (broken) => released.push(Boolean(broken)), async query(...args) {
+      if (fail(args[0]) === 'before') throw Error('dropped')
+      const result = await db.query(...args)
+      if (fail(args[0]) === 'after') throw Error('dropped')
+      return result
+    } }
+  } }
+  const store = new GameStore({}, pool)
+  await store.initialize()
+  const table = room()
+  let left = 2
+  fail = (sql) => sql === 'connect' && left-- > 0
+  await store.save(table, [1, 1, 1])
+  assert.equal(table.persistenceRevision, 1)
+  // The database commits, then the connection drops before the reply.
+  let once = true, seen = 0
+  fail = (sql) => (sql === 'COMMIT' && once && ++seen === 2 ? ((once = false), 'after') : false)
+  released = []
+  await store.save(table, [1, 1])
+  assert.equal(table.persistenceRevision, 2)
+  assert.deepEqual(released, [true, false])
+  // A conflict with a newer save still stops at once.
+  const other = await store.load(table.code)
+  fail = () => false
+  await store.save(table)
+  await assert.rejects(store.save(other, [1, 1]), /Stale table revision/)
+  // An outage that outlasts every attempt is reported.
+  let tries = 0
+  fail = (sql) => sql === 'connect' && Boolean(++tries)
+  await assert.rejects(store.save(table, [1, 1]), /offline/)
+  assert.equal(tries, 3)
+  assert.equal(table.persistenceRevision, 3)
+})

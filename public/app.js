@@ -8,7 +8,7 @@ import { closeOverview, renderOverview } from './overview.js'
 import { openGuide } from './guide.js'
 import { openRecords } from './records.js'
 import { openRetry, retryList } from './retry.js'
-import { whyNote, whyPanel } from './why.js'
+import { shownExample, whyNote, whyPanel } from './why.js'
 import { deckStyle, setDeck } from './deck.js'
 import { motionLeft, playMotion, queueMotion } from './motion.js'
 import {
@@ -1158,7 +1158,7 @@ document.addEventListener('click', async (event) => {
     case 'guide':
       return openGuide((_, html) => help('guide', html), { creator: isCreator(), playing: Boolean($('.stage')) && !lesson })
     case 'learn':
-      return openGuide((_, html) => help('guide', html), { creator: isCreator(), topic: button.dataset.topic, playing: true })
+      return openGuide((_, html) => help('guide', html), { creator: isCreator(), topic: button.dataset.topic, playing: true, example: button.closest('.why') ? shownExample() : '' })
     case 'map':
       return dialog('Bids &amp; plays by round', mapPanel(nav), mapNote)
     case 'map-jump':
@@ -1369,7 +1369,8 @@ document.addEventListener('click', async (event) => {
       if (!score?.why) return
       const bidding = view.phase === 'call'
       return dialog(`Why ${bidding ? 'calling ' + score.best : label(score.best)} was better`,
-        whyPanel(score.why, { bidding, names: view.active.map((_, i) => selfName(i)), mine: nav.seat === data.seat }), whyNote)
+        whyPanel(score.why, { bidding, names: view.active.map((_, i) => selfName(i)), mine: nav.seat === data.seat,
+          hand: view.hand, title: `${nav.seat === data.seat ? 'Your' : escape(data.players[nav.seat].name) + '’s'} hand · ${nav.current.round}${nav.current.trick ? ' · Trick ' + nav.current.trick : ''}` }), whyNote)
     }
     case 'replay-mistakes': {
       const list = retryList(byPlayer[data.seat], grades)

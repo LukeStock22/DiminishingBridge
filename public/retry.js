@@ -43,7 +43,7 @@ export function openRetry(list, { dialog, players, seat: own, avatar, escape }) 
     const high = score.choices[0].win || 1
     return `<h3 class="${verdict.found ? 'found' : ''}" tabindex="-1">${verdict.found ? icon('check') : ''}${verdict.text}</h3>
       <div class="retry-rows">${rows.map(({ action, win }) => `<div class="${action === score.best ? 'best' : ''} ${action === pick ? 'pick' : ''}"><b>${bidding ? action : label(action)}</b><i><i style="--p:${(100 * win) / high}%"></i></i><span>${pct(win)}</span><small>${[action === pick && 'Your pick', action === played && 'In the game', action === score.best && 'Best'].filter(Boolean).join(' · ')}</small></div>`).join('')}</div>
-      <details><summary>Why ${bidding ? 'calling ' + played : label(played)} cost ${(100 * score.gap).toFixed(1)} points of win chance</summary>${whyPanel(score.why, { bidding, names: names(item), mine: true })}</details>
+      <details><summary>Why ${bidding ? 'calling ' + played : label(played)} cost ${(100 * score.gap).toFixed(1)} points of win chance</summary>${whyPanel(score.why, { bidding, names: names(item), mine: true, hand: item.move.before.hand, title: `Your hand · ${item.round}${item.trick ? ' · Trick ' + item.trick : ''}` })}</details>
       <button class="gold full" data-retry="next">${at + 1 < list.length ? 'Next' : 'Finish'}</button>`
   }
   const names = ({ move: { before } }) => before.active.map((id) => (id === own ? 'You' : escape(players[id].name)))

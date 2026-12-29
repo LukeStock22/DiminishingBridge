@@ -276,7 +276,7 @@ export const lesson = (name, asCreator = creator) => {
 // Where each number beside the table is explained.
 export const topics = { win: 'learn-win', exact: 'learn-exact', tricks: 'learn-tricks', marks: 'learn-marks' }
 
-export function openGuide(dialog, { topic, playing, creator: asCreator } = {}) {
+export function openGuide(dialog, { topic, playing, example, creator: asCreator } = {}) {
   creator = Boolean(asCreator)
   dialog('How analysis works', '<div id="guide"></div>')
   const root = document.querySelector('#guide')
@@ -336,6 +336,7 @@ export function openGuide(dialog, { topic, playing, creator: asCreator } = {}) {
     const target = anchor && root.querySelector('#' + anchor)
     if (target) {
       target.open = true
+      if (example) target.querySelector('summary').insertAdjacentHTML('afterend', example)
       target.classList.add('found')
       scroller.scrollTop = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 90
     }

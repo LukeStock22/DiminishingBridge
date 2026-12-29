@@ -3758,7 +3758,10 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 #about p + p { margin-top: 8px; }
 
 /* Why one choice was better */
-.why-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.why-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.why-example > div:not([class]) { display: grid; grid-template-columns: 34px 1fr 74px; align-items: center; gap: 10px; font-size: 13px; }
+.why-example .retry-hand { margin: 8px 0 14px; }
+#guide .why-example { margin: 12px 0 16px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .why-pair > div { display: grid; justify-items: center; gap: 2px; padding: 12px 10px; border: 1px solid var(--line); border-radius: 14px; background: #0d1919; }
 .why-pair .best { border-color: #75dab066; }
 .why-pair img { width: 56px; margin: 4px 0; border-radius: 4px; }
@@ -3857,3 +3860,4 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 @media (prefers-reduced-motion: reduce) {
   .why-split i, .retry-rows i i, .release-track::before, .release-track i, .release-stat i { animation: none; }
 }
+#about { margin-bottom: 14px; }

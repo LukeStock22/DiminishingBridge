@@ -66,13 +66,26 @@ export const lessonNames = { win: 'Game win', exact: 'Exact call', tricks: 'Tric
 
 const split = (x) => `<div class="why-split" role="img" aria-label="Under ${whole(x.under)}, exact ${whole(x.exact)}, over ${whole(x.over)}">${['under', 'exact', 'over'].map((k) => `<i class="${k}" style="flex-grow:${x[k].toFixed(4)}"></i>`).join('')}</div>`
 
-export function whyPanel(why, { bidding, names, mine }) {
+// The same move, shown inside the lesson it points to.
+let shown = ''
+export const shownExample = () => shown
+function whyExample(why, { bidding, names, mine, hand, title }) {
+  const { lines } = reasons(why, bidding, names, mine)
+  const row = (x) => `<div><b>${bidding ? x.action : label(x.action)}</b>${split(x)}<span>${whole(x.exact)} exact</span></div>`
+  return `<div class="why why-example"><h4>${title}</h4>
+    <div class="retry-hand" style="--n:${hand.length > 8 ? Math.ceil(hand.length / 2) : hand.length}">${[...hand].sort((a, b) => b - a).map((c) => `<img src="${file(c)}" alt="${label(c)}">`).join('')}</div>
+    ${row(why.played)}${row(why.best)}${key}<p>${lines[0]}</p></div>`
+}
+const key = '<div class="why-key"><span class="under">Under</span><span class="exact">Exact</span><span class="over">Over</span></div>'
+
+export function whyPanel(why, { bidding, names, mine, hand, title }) {
+  shown = whyExample(why, { bidding, names, mine, hand, title })
   const { lines, topic } = reasons(why, bidding, names, mine)
   const side = (x, title) => `<div class="${x === why.best ? 'best' : ''}">
     <small>${title}</small>${bidding ? `<output>${x.action}</output>` : `<img src="${file(x.action)}" alt="${label(x.action)}">`}
     <strong>${(100 * x.win).toFixed(1)}%</strong><span>Win chance</span>${split(x)}<b>${whole(x.exact)} exact</b></div>`
   return `<div class="why"><div class="why-pair">${side(why.played, bidding ? 'Called' : 'Played')}${side(why.best, 'Best')}</div>
-    <div class="why-key"><span class="under">Under</span><span class="exact">Exact</span><span class="over">Over</span></div>
+    ${key}
     ${lines.map((line) => `<p>${line}</p>`).join('')}
     <button class="outline full" data-do="learn" data-topic="${topic}">Learn about ${lessonNames[topic].toLowerCase()} ${icon('right')}</button></div>`
 }

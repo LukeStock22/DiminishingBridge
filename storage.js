@@ -195,6 +195,7 @@ export class GameStore {
 
   async write(room, bytes, revision, again) {
     const client = await this.pool.connect()
+    let broken
     try {
       await client.query('BEGIN')
       const written = await client.query(`INSERT INTO bridge_rooms (code, revision, snapshot)
@@ -227,10 +228,12 @@ export class GameStore {
       await client.query('COMMIT')
       room.persistenceRevision = revision
     } catch (error) {
+      // A fresh connection for the next attempt.
+      if (!error.stale) broken = true
       await client.query('ROLLBACK').catch(() => {})
       throw error
     } finally {
-      client.release()
+      client.release(broken)
     }
   }
 
