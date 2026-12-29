@@ -26,13 +26,15 @@ import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
 import { burst } from './celebrate.js'
+import { judge, ownChoice } from './judge.js'
+import { playReaction, stopReactions } from './reactions.js'
 import { reconnect, watchPage } from './reconnect.js'
 import { wakeFetch } from './wake.js'
 import { gameShareText } from './game-share.js'
 import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
-import { cpuChoices, cpuSetup, setupText } from './quick-start.js'
+import { advanced, cpuChoices, cpuSetup, setupText, wantsExtra } from './quick-start.js'
 import { file, label, legal, suit, winner } from './rules.js'
 import {
   markCards,
@@ -366,6 +368,7 @@ function connect() {
   socket.onmessage = ({ data: raw }) => {
     reconnect.use()
     const next = JSON.parse(raw)
+    if (next.reaction) return showReaction(next.reaction)
     if (next.error) {
       if (next.expired) {
         if (signedIn && getCode() && !sessionStorage['seat-' + getCode()]) {
@@ -410,6 +413,19 @@ function connect() {
     if (reconnect.closed() && !queued) toast('Connection lost. Reconnecting…')
   }
 }
+function showReaction({ code, player, kind, variant }) {
+  const here = () => data?.code === code && !data.archive && review < 0 && ['play', 'trick'].includes(data.view?.phase) && Boolean($('.stage'))
+  const person = data?.players[player]
+  if (!here() || !person) return
+  const own = player === data.seat
+  playReaction({ kind, variant, animal: animals[person.avatar], name: own ? '' : person.name }, Math.min(500, motionLeft()), here)
+}
+function judgeOwn(before, next) {
+  const choice = next.extra && ownChoice(before, next.view)
+  if (choice) judge(choice, (verdict) => {
+    if (data?.code === next.code && !data.archive && ready) send('judged', verdict)
+  })
+}
 function receive(next) {
   if (next.code !== data?.code || next.view?.round !== data?.view?.round) {
     bid = 0
@@ -430,6 +446,8 @@ function receive(next) {
   if (review < 0) playSound(soundFor(before, next.view, next.scores, next.seat))
   const ended = before && next.view?.phase === 'over' && before.phase !== 'over'
   const exact = before && next.view?.phase === 'round' && before.phase !== 'round' && next.view.me >= 0 && next.view.calls[next.view.me] === next.view.won[next.view.me]
+  judgeOwn(before, next)
+  if (['round', 'over'].includes(next.view?.phase) || next.code !== data?.code) stopReactions()
   data = next
   if (data.view?.phase !== 'over') setCoach(data.live)
   else if (!before) restoreReview()
@@ -865,6 +883,14 @@ function render() {
 // Phones and tablets have a share sheet that people already use for links.
 const canShare = () => Boolean(navigator.share && matchMedia('(pointer: coarse)').matches)
 
+let advancedOpen = false
+document.addEventListener('toggle', (event) => {
+  if (event.target.matches?.('.lobby .advanced')) advancedOpen = event.target.open
+}, true)
+// Opening it in the options can push the button that deals out of view.
+document.addEventListener('click', (event) => {
+  if (event.target.closest('#quick-setup summary')) setTimeout(() => $('[data-do=setup-start]')?.scrollIntoView({ block: 'nearest' }))
+})
 function accessPanel() {
   const toggle = (action, label, p, i, on, disabled) =>
     `<span><button role="switch" aria-label="${label} for ${escape(p.name)}" aria-checked="${on}" data-do="${action}" data-id="${i}" ${disabled ? 'disabled' : ''}><i></i></button></span>`
@@ -903,6 +929,7 @@ function lobby() {
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
+    ${host ? advanced(data.extra, advancedOpen) : data.extra ? '<p>Extra animations on</p>' : ''}
   </section>`
 }
 
@@ -1219,22 +1246,27 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), cpus: cpuSetup() }))
     case 'leave-game':
       modal.close()
       return leave?.()
     case 'setup':
       name = $('input[name=name]')?.value.trim() || name
-      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis()),
+      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), wantsExtra()),
         '<p>With live analysis off, it stays out of the whole game. When you are signed in, finished games without it count toward your accuracy and the record book. You can still review every move afterwards.</p>')
     case 'setup-analysis':
       localStorage.coach = wantsAnalysis() ? 'off' : 'on'
       button.setAttribute('aria-checked', String(wantsAnalysis()))
       if (!data) home()
       return
+    case 'extra': {
+      const on = button.getAttribute('aria-checked') !== 'true'
+      if (button.closest('.lobby')) return send('extra', on)
+      return button.setAttribute('aria-checked', String(wantsExtra(on)))
+    }
     case 'setup-start':
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), cpus: cpuSetup() }))
     case 'copy':
       if (canShare()) {
         try {

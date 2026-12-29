@@ -11,6 +11,16 @@ export function blunderLimit(count, size) {
   return 0.1 * Math.min(1, Math.sqrt(gains[size] / gains[1]))
 }
 
+// What extra animations show for a choice, if anything. Points alone are not enough, because the
+// best move for winning often gives some up. Finding the only good move counts as great when there
+// were at least three to pick from.
+function reactionFor(name, points, stats, action, limit) {
+  if (name === 'Blunder') return 'blunder'
+  if (name === 'Mistake' || (name === 'Inaccuracy' && points >= 1)) return 'mistake'
+  const { first, gap, margin } = stats.winGap ?? {}
+  return name === 'Top choice' && stats.rows.length > 2 && first === action && gap >= limit && gap > margin ? 'great' : null
+}
+
 // `view` is the position before the choice. With it, the grade can also say what each choice led to.
 export function grade(stats, action, view) {
   const limit = blunderLimit(stats.seatCount, stats.roundSize)
@@ -34,6 +44,7 @@ export function grade(stats, action, view) {
               : 'Inaccuracy'
   return {
     grade,
+    reaction: reactionFor(grade, points, stats, action, limit),
     limit,
     gap,
     margin,

@@ -9,6 +9,7 @@ import { cpuProfiles, resolveProfile } from './public/opponents.js'
 import { cpuName } from './cpu-names.js'
 import { botMove } from './public/model.js'
 import { SearchStats } from './search-stats.js'
+import { Referee, bustedSeat, movesMade } from './reactions.js'
 
 const fonts = {
   '/sans.woff2': 'manrope/files/manrope-latin-wght-normal.woff2',
@@ -332,12 +333,15 @@ const isCreator = (user) => Boolean(creatorEmail && user?.email?.toLowerCase() =
 const live = (p) => !p.level && p.analysis !== false && p.coach !== false
 function markAssisted(room) {
   room.players.forEach((p, seat) => {
-    if (live(p)) room.game?.assist(seat)
+    // Reactions hint at hidden cards, so a table with them counts as helped too.
+    if (live(p) || room.extra) room.game?.assist(seat)
   })
 }
-function playerView(game, seat, p) {
+function playerView(game, seat, p, extra) {
   const view = game?.view(game.active.indexOf(seat), live(p) && p.allHands)
-  return !view || live(p) || game.phase === 'over' ? view : hidePast(view)
+  if (!view || live(p) || game.phase === 'over') return view
+  // The browser needs the whole round to judge its own player's choice. It never shows it.
+  return { ...hidePast(view), ...(extra ? { past: view.played } : {}) }
 }
 
 function sendTable(room, p) {
@@ -363,7 +367,8 @@ function sendTable(room, p) {
     version: room.version,
     live: live(p),
     withoutAnalysis: Boolean(game && p.analysis === false),
-    view: playerView(game, seat, p),
+    view: playerView(game, seat, p, room.extra),
+    extra: Boolean(room.extra),
     scores: game?.scores,
     results: game?.results,
     finalists: game?.finalists,
@@ -388,6 +393,7 @@ async function update(room, cosmetic = false) {
   if (game?.phase === 'over' && room.gameId) recordBook?.finished(room)
   for (const p of players) sendTable(room, p)
   if (cosmetic) return
+  reactToTable(room)
   clearTimeout(room.timer)
   if (!game || !players.some((p) => p.ws)) return
   if (room.bidReveal) {
@@ -428,6 +434,37 @@ async function update(room, cosmetic = false) {
   )
 }
 
+// Extra animations, for people's choices only. Their own browsers judge them, because they already
+// know that hand.
+const bidding = (room) => room.game.phase === 'call' || Boolean(room.bidReveal)
+function react(room, { round, seat, move, kind }) {
+  const { game } = room
+  if (!room.extra || !['call', 'play', 'trick'].includes(game.phase) || round !== game.results.length + 1) return
+  room.referee ??= new Referee()
+  room.referee.start(round)
+  if (bidding(room)) return room.referee.hold({ seat, move, kind })
+  // A joke that arrives long after its card has missed its moment.
+  if (Math.floor(game.played.length / game.count) + 1 - move > 1) return
+  announce(room, room.referee.offer({ seat, move, kind }))
+}
+function announce(room, reaction) {
+  if (!reaction) return
+  const player = room.game.active[reaction.seat]
+  const payload = { reaction: { code: room.code, player, kind: reaction.kind, variant: randomInt(2) } }
+  for (const p of room.players) if (p.ws) send(p.ws, payload)
+}
+function reactToTable(room) {
+  const { game } = room
+  if (!room.extra || !game || !['play', 'trick'].includes(game.phase) || bidding(room)) return
+  const round = game.results.length + 1
+  room.referee ??= new Referee()
+  room.referee.start(round)
+  announce(room, room.referee.release())
+  if (game.phase !== 'trick') return
+  const seat = bustedSeat(game, (seat) => !room.players[game.active[seat]].level)
+  if (seat >= 0) react(room, { round, seat, move: game.played.length / game.count + 1, kind: 'bust' })
+}
+
 function submitCall(room, seat, value) {
   const game = room.game
   game.call(seat, value)
@@ -461,7 +498,7 @@ sockets.on('connection', (ws, request) => {
   ws.on('message', (bytes) => enqueue(async () => {
     ws.used = Date.now()
     try {
-      const { type, name, code, token, value, version, coach, cpus } = JSON.parse(bytes)
+      const { type, name, code, token, value, version, coach, cpus, extra } = JSON.parse(bytes)
       const user = identity ? await identity.user(request).catch(() => undefined) : null
       if (identity && user === undefined) return send(ws, { error: 'Sign-in is temporarily unavailable. Please reconnect.' })
       if (['create', 'join', 'practice', 'resume'].includes(type)) {
@@ -497,6 +534,7 @@ sockets.on('connection', (ws, request) => {
           member = add(next, name, ws, undefined, user)
           if (type === 'practice') {
             member.analysis = coach === true
+            next.extra = extra === true
             member.allHands = member.analysis && isCreator(user)
             for (const level of practiceLevels(cpus, levels)) add(next, null, null, level)
             startGame(next)
@@ -530,6 +568,12 @@ sockets.on('connection', (ws, request) => {
         return
       }
       const index = players.indexOf(player)
+      if (type === 'judged') {
+        const seat = game?.active.indexOf(index) ?? -1
+        const { round, move, kind } = value ?? {}
+        if (seat >= 0 && Number.isInteger(move) && move >= 0 && move < movesMade(game, seat)) react(room, { round, seat, move, kind })
+        return
+      }
       const me = game?.active.indexOf(index)
       if (
         type === 'call' &&
@@ -563,6 +607,8 @@ sockets.on('connection', (ws, request) => {
         !players[value].level
       ) {
         players[value].allHands = !players[value].allHands
+      } else if (type === 'extra' && !game && typeof value === 'boolean') {
+        room.extra = value
       } else if (type === 'cpu' && !game && levels.includes(value)) {
         add(room, null, null, value)
       } else if (

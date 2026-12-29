@@ -23,6 +23,7 @@ export function roomSnapshot(room) {
     gameOwnerCutoffs: room.gameOwnerCutoffs ?? null,
     game: room.game ? JSON.parse(JSON.stringify(room.game)) : null,
     bidReveal: room.bidReveal ?? null,
+    extra: Boolean(room.extra),
   }
 }
 
@@ -42,6 +43,7 @@ export function restoreRoom(snapshot) {
     gameOwnerCutoffs: snapshot.gameOwnerCutoffs,
     game: snapshot.game ? Game.restore(snapshot.game) : null,
     bidReveal: snapshot.bidReveal && snapshot.bidReveal.endsAt > Date.now() ? snapshot.bidReveal : null,
+    extra: Boolean(snapshot.extra),
   }
 }
 

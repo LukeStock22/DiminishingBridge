@@ -58,6 +58,7 @@ test('faster bids complete during one in-flight Hard search despite table update
   await cp(new URL('../daily-authority.js', import.meta.url), join(root, 'daily-authority.js'))
   await cp(new URL('../daily-analysis.js', import.meta.url), join(root, 'daily-analysis.js'))
   await cp(new URL('../search-stats.js', import.meta.url), join(root, 'search-stats.js'))
+  await cp(new URL('../reactions.js', import.meta.url), join(root, 'reactions.js'))
   await writeFile(join(root, 'package.json'), '{"type":"module"}')
   await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(root, 'node_modules'))
   const trace = join(root, 'worker.log')

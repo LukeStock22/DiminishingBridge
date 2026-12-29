@@ -19,7 +19,16 @@ export function cpuSetup(next) {
 export const setupText = ({ count, level }) =>
   `You against ${count} ${/^[A-Za-z]+$/.test(level) && level !== standard.level ? level + ' ' : ''}${count === 1 ? 'CPU' : 'CPUs'}`
 
-export function cpuChoices(profiles, analysis) {
+const extraKey = 'bridge.extra'
+export function wantsExtra(on) {
+  if (on !== undefined) localStorage.setItem(extraKey, on ? 'on' : 'off')
+  return localStorage.getItem(extraKey) === 'on'
+}
+// Less common choices stay folded away. The same block serves the options here and the lobby.
+export const advanced = (extra, open) => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
+    <div class="analysis-choice"><span><b id="extra-choice">Extra animations</b><small>Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.</small></span><button type="button" role="switch" aria-labelledby="extra-choice" aria-checked="${Boolean(extra)}" data-do="extra"><i></i></button></div></details>`
+
+export function cpuChoices(profiles, analysis, extra) {
   const { count, level } = cpuSetup()
   const levels = [standard.level, ...Object.keys(profiles)]
   return `<form id="quick-setup">
@@ -27,6 +36,7 @@ export function cpuChoices(profiles, analysis) {
     <fieldset class="chips"><legend>Playing style</legend>${levels.map((name) => `<label><input type="radio" name="level" value="${name}" ${name === level ? 'checked' : ''}><span>${name}</span></label>`).join('')}</fieldset>
     <p id="quick-hint">${profiles[level] ?? 'Medium, Hard and Easy in turn.'}</p>
     <div class="analysis-choice"><b id="analysis-choice">Live analysis</b><button type="button" role="switch" aria-labelledby="analysis-choice" aria-checked="${analysis}" data-do="setup-analysis"><i></i></button></div>
+    ${advanced(extra, extra)}
     <button type="button" class="gold full" data-do="setup-start">Deal</button>
   </form>`
 }
