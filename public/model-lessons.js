@@ -360,7 +360,7 @@ function patternLesson() {
     </details>
     <details><summary>Studies 3–5 · Speed, hidden cards and search</summary>
       <ul>
-        <li><b>Connected cards.</b> Time both versions of the browser worker in Chrome across 600 pairs. Check first results, total time and changes of plan.</li>
+        <li><b>Connected cards.</b> The Chrome comparison finished. See the Dec 29 results for timing and recommendations.</li>
         <li><b>Two players.</b> Across 6,000 games the model located unseen cards more accurately. Brier fell from 0.26699 to 0.26355. We could not establish that this improved exact-call forecasts.</li>
         <li><b>Guided search.</b> Protecting one suggestion from the first cut changed the recommended group in 108 of 2,400 decisions. Replay wins showed no clear gain.</li>
       </ul>
@@ -372,10 +372,26 @@ function patternLesson() {
 export function historyLesson() {
   return `<h3>What did each test show?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play.</p>
-  <details><summary>Dec 28 · Can more training help table-size specialists?</summary>
-    <p>In the first test, the shared correction saw 36,072 games. Each independent network saw only 4,008. We are now giving every network 36,072 examples, then testing on the same fresh games.</p>
-    <p>Imagine the four-player model. It learns from four-player games only. Its shared rival studies the same number of games spread across 2–10 players. We also compare a shared model trained on the entire pool.</p>
-    <p>We’re testing this for bidding, overtaking, round-end winners and corrections to live odds. The models run offline.</p>
+  <details><summary>Dec 29 · Does each table size need its own network?</summary>
+    <p><b>Separate networks won all four equal-data tests.</b> Take a four-player table. Its specialist studied 36,072 four-player games to correct win forecasts. The shared model studied 36,072 games spread across two to ten players. Both took the same test.</p>
+    <p>Each line shows the shared result first, then the specialist result. Higher is better for exact bids. Lower Brier scores mean smaller probability errors.</p>
+    <ul>
+      <li>Exact bids · 69.89% → 70.41% over 90,000 deals.</li>
+      <li>Predicting who overtakes · 0.129755 → 0.129199 over 36,000 replies.</li>
+      <li>Predicting the winner from round-end scores · 0.432265 → 0.429187 over 36,000 games.</li>
+      <li>Correcting game-win odds · 0.546486 → 0.545876 over 18,144 games.</li>
+    </ul>
+    <details><summary>What if we use all the training examples?</summary>
+      <p>Nine specialists together use nine times the examples of one specialist. We also gave the entire pool to one shared network and to a network with a separate output layer for each table size.</p>
+      <p>Separate output layers gave the best average bidding accuracy (70.61%) and round-end winner score (0.427795). A single shared model best predicted overtakes (0.127405). Independent models narrowly led on correcting odds (0.545876 versus 0.545884 with separate output layers).</p>
+    </details>
+    <details><summary>Why keep the current odds?</summary>
+      <p>At 384 trials per action, the correction lowered game-win error from 0.546396 to 0.545876. The improvement was small and varied by player count. We still need an independent test at the live budget. These measurements use synthetic games.</p>
+    </details>
+  </details>
+  <details><summary>Dec 29 · Does grouping connected cards speed up Chrome?</summary>
+    <p>In 600 paired tests, grouping never changed the recommended card group. On 127 hands with connected choices, grouping saved about 0.67 seconds on average. Across all 600, the average saving was 0.09 seconds, small enough to be chance.</p>
+    <p>We tested 540 pairs at 2,048 trials and 60 at 100,000. The timing includes worker startup and depends on other activity on the test computer.</p>
   </details>
   ${patternLesson()}
   ${observationLesson()}

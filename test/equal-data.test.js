@@ -30,3 +30,25 @@ test('equal-data experiment restores both pools and freezes them at evaluation',
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('the guide reflects the four completed comparisons and Chrome benchmark', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { historyLesson } = await import('../public/model-lessons.js')
+  const html = historyLesson()
+  const read = (name) => JSON.parse(readFileSync(new URL('../research/' + name + '-report.json', import.meta.url)))
+  for (const [name, [, count]] of Object.entries(plans)) {
+    const r = read('equal-v1/' + name).results.all
+    const bid = name === 'bids'
+    const metric = bid ? 'Hit' : 'Brier'
+    const delta = r['vsEqual' + metric]
+    assert.equal(delta.n, count)
+    assert((bid ? 1 : -1) * delta.mean > 2.498 * delta.margin95 / 1.96)
+    for (const key of ['equalShared', 'specialist']) {
+      const mean = r[key + metric].mean
+      assert(html.includes(bid ? (mean * 100).toFixed(2) + '%' : mean.toFixed(6)))
+    }
+  }
+  const chrome = read('patterns-v1/browser').results
+  assert.equal(chrome.all.distinct.mean, 0)
+  assert(html.includes(chrome.connected.deltaMs.n + ' hands'))
+})

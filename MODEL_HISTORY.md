@@ -1009,3 +1009,22 @@ Run `bash scripts/equal-start.sh` and check `node scripts/equal-data.js status` 
 | Bidding | 89100000 | 450,000 | 4,050,000 | 90,000 | 500 |
 
 Each cycle gives one game or deal to each 2–10 player specialist. Select one per cycle for the shared control, rotating sizes in balanced blocks. Same encoders, hidden width, starting weights, learning schedule by cycle and test games. Equal counts refer to games or deals. The number of possible bids varies by hand. The larger pooled model and separate heads see all nine times the data. A smaller independent control sees only the selected subset. Compare specialist minus equal shared (vsEqual), versus pooled (vsPooled), versus smaller specialists (vsSmaller), and pooled heads versus equal shared (headsVsEqual). Primary endpoints are paired Brier differences except bidding where exact hits are primary and points a safeguard. For four primary tasks use two-sided 98.75% intervals (about 2.498 standard errors) before independent confirmation. By-count results are exploratory. No automatic promotion.
+
+### Dec 29 · Equal-data results and release decision
+
+All four studies completed. Rebuilt each report from its saved paired sums and verified equality with the final report. The equal-budget control uses the training count of one specialist. The pooled controls use all nine times as many examples, the same total as the nine specialists together. The last column compares independent minus equal-budget shared with the planned two-sided 98.75% normal margin (2.498 standard errors). Higher exact bids and lower Brier are better.
+
+| Task | Tests | Equal shared | Independent | Pooled shared | Pooled with separate outputs | Paired change ± margin |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Exact bids](research/equal-v1/bids-report.json) | 90,000 | 69.893% | 70.411% | 70.203% | 70.607% | +0.518 ± 0.202 pp |
+| [Overtake Brier](research/equal-v1/context-report.json) | 36,000 | .129755 | .129199 | .127405 | .127859 | −.000556 ± .000346 |
+| [Round-end winner Brier](research/equal-v1/value-report.json) | 36,000 | .432265 | .429187 | .428896 | .427795 | −.003078 ± .000716 |
+| [Corrected odds Brier](research/equal-v1/residual-report.json) | 18,144 | .546486 | .545876 | .546408 | .545884 | −.000610 ± .000407 |
+
+All four primary comparisons cleared the threshold. Exact bidding also earned +.0708 points per deal against equal shared. The pooled models change the conclusion about the best architecture. Mean leaders vary by task and the report lacks direct paired uncertainty for every pair. These are simulated examples. The equal-budget control is a research model, not the shipped system.
+
+**Odds.** Against live on the same positions, independent correction reduced Brier from .546396 to .545876 (−.000520 ± .000477), about 0.095% relative. Log loss changed by −.005174 ± .004405. Acting-seat Brier changed by −.000148 ± .000166. Mean table Brier was worse at 3, 6 and 8 seats. This test used 384 trials per action. The original 100,000-trial continuation study tests other candidates and cannot confirm these corrections. Keep production unchanged until a fresh full-budget comparison. The strongest bidding and value candidates also need direct tests against the deployed objectives.
+
+**Browser.** [All 600 pairs](research/patterns-v1/browser-report.json) completed after resuming from 298 saved pairs. Zero recommendations changed groups. Mean paired time change was −85.7 ± 213.2 ms overall and −674.2 ± 351.5 ms among 127 positions with connected cards (95% margins). First output changed by +57.1 ± 252.6 ms. Of the 600 pairs only 60 used 100,000 trials. This is evidence for a targeted optimization. Broad latency improvement and mobile review behavior remain unverified. No release.
+
+**Health check.** All observed-v1, patterns-v1 and equal-v1 jobs have completed or were deliberately skipped by a gate. Only the original trio-v1 confirmation remains active. Its eight workers were writing partial checkpoints. No recovery needed.
