@@ -19,13 +19,14 @@ export function busiestSize(points) {
 export async function openRecords(dialog, escape) {
   dialog('Record book', '<div id="records"><p role="status">Loading records…</p></div>')
   const root = document.querySelector('#records')
-  let records, size, view = 'game', chosen = false, cpus = false, busy = false
+  let records, size, careerSize = 'all', view = 'game', chosen = false, cpus = false, busy = false
 
   const percent = (row) => row.value.toFixed(1) + '%'
+  const sizePicker = (choices, picked, filled) => `<div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${choices.map((n) =>
+    `<button data-size="${n}" aria-label="${n === 'all' ? 'All table sizes' : n + ' players'}" aria-pressed="${n === picked}" class="${filled(n) ? '' : 'none'}">${n === 'all' ? 'All' : n}</button>`).join('')}</div>`
   function singleGame() {
     const table = (row) => `${row.players} players · ${day(row.finished)}`
-    return `<div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${sizes.map((n) =>
-        `<button data-size="${n}" aria-label="${n} players" aria-pressed="${n === size}" class="${records.points[n] ? '' : 'none'}">${n}</button>`).join('')}</div>
+    return `${sizePicker(sizes, size, (n) => records.points[n])}
       <div class="record-pair">
         ${recordList('Points in a game', records.points[size], (row) => row.value, (row) => day(row.finished), escape)}
         ${recordList('Correct calls in a game', records.calls[size], (row) => `${row.value}<small> / ${row.rounds}</small>`, (row) => day(row.finished), escape)}
@@ -38,9 +39,12 @@ export async function openRecords(dialog, escape) {
   }
 
   function careerView() {
-    const { career } = records
+    const { minimum, sizes: bySize } = records.career
+    const of = (n) => n === 'all' ? records.career : bySize[n] ?? { games: 0 }
+    const career = of(careerSize)
     const games = (row) => row.games + ' games'
-    return `${career.games < career.minimum ? `<p class="record-progress">You have ${career.games} of the ${career.minimum} games needed</p>` : ''}
+    return `${sizePicker(['all', ...sizes], careerSize, (n) => of(n).points?.length)}
+      ${career.games < minimum ? `<p class="record-progress">You have ${career.games} of the ${minimum} games needed${careerSize === 'all' ? '' : ` with ${careerSize} players`}</p>` : ''}
       <div class="record-pair">
         ${recordList('All-time points', career.points, (row) => row.value.toLocaleString('en-US'), (row) => `${row.games} games · ${(row.value / row.games).toFixed(1)} per game`, escape)}
         ${recordList('Correct call rate', career.calls, percent, games, escape)}
@@ -56,7 +60,7 @@ export async function openRecords(dialog, escape) {
         <button role="switch" aria-labelledby="record-cpus" aria-checked="${cpus}"><i></i></button></div>
       ${view === 'career' ? careerView() : singleGame()}
       ${records.pending ? `<p class="record-pending">Accuracy is still being worked out for ${records.pending === 1 ? '1 result' : records.pending + ' results'}.</p>` : ''}
-      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games, and combine all table sizes.` : ''}</p></details>`
+      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' ? '' : ' at the chosen table size'}.` : ''}</p></details>`
   }
 
   async function load(next) {
@@ -95,10 +99,14 @@ export async function openRecords(dialog, escape) {
       return root.querySelector(`[data-view="${view}"]`).focus({ preventScroll: true })
     }
     if (button.dataset.size) {
-      size = Number(button.dataset.size)
-      chosen = true
+      const picked = button.dataset.size
+      if (view === 'career') careerSize = picked === 'all' ? picked : Number(picked)
+      else {
+        size = Number(picked)
+        chosen = true
+      }
       draw()
-      return root.querySelector(`[data-size="${size}"]`).focus({ preventScroll: true })
+      return root.querySelector(`[data-size="${picked}"]`).focus({ preventScroll: true })
     }
     await load(!cpus)
     root.querySelector('[role=switch]')?.focus({ preventScroll: true })

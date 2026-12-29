@@ -163,14 +163,17 @@ export class RecordBook {
       result[key] = bySize ? Object.groupBy(lines, (line) => line.players)
         : lines.sort((a, b) => a.rank - b.rank || new Date(a.finished) - new Date(b.finished))
     }
-    const careers = await this.pool.query(`SELECT player_id, max(name) AS name, count(*)::int AS games,
+    // One line per player for all table sizes together (size is null), and one for each size.
+    const careers = await this.pool.query(`SELECT players AS size, player_id, max(name) AS name, count(*)::int AS games,
         sum(points)::int AS points, sum(exact)::int AS exact, sum(rounds)::int AS rounds,
         avg(bidding)::float8 AS bidding, count(bidding)::int AS bidding_games,
         avg(card_play)::float8 AS card_play, count(card_play)::int AS card_play_games
-      FROM (SELECT r.player_id, r.points, r.exact, r.rounds, coalesce(n.name, r.seat_name) AS name,
+      FROM (SELECT r.player_id, r.players, r.points, r.exact, r.rounds, coalesce(n.name, r.seat_name) AS name,
           ${accuracy('call')} AS bidding, ${accuracy('play')} AS card_play FROM ${counted}) games
-      GROUP BY player_id`, [includeCpus])
-    result.career = careerBoards(careers.rows, viewer)
+      GROUP BY GROUPING SETS ((player_id), (player_id, players))`, [includeCpus])
+    const { null: total = [], ...bySize } = Object.groupBy(careers.rows, (row) => row.size)
+    result.career = careerBoards(total, viewer)
+    result.career.sizes = Object.fromEntries(Object.entries(bySize).map(([size, rows]) => [size, careerBoards(rows, viewer)]))
     return result
   }
 }

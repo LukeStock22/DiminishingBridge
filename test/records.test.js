@@ -85,11 +85,18 @@ test('records rank clean games by table size, and keep CPU games behind the togg
     [['ann.smith', 316, 7, true], ['Seat 1', 240, 6, false]])
   assert.deepEqual(humans.career.bidding.map((row) => [row.value, row.games]), [[90, 6], [90, 6]])
   assert.deepEqual(humans.career.cardPlay.map((row) => row.name), ['ann.smith'])
+  assert.deepEqual(humans.career.sizes[2].points, humans.career.points)
+  assert.equal(humans.career.sizes[3], undefined)
   const all = await book.top('bob', true)
   assert.deepEqual(all.points[3].map((row) => [row.value, row.you]), [[90, false]])
   assert.equal(all.bidding[0].value, 99)
   assert.equal(all.career.points[0].value, 406)
   assert.equal(all.career.bidding[0].value, 91.3)
+  // The one 3-player game joins the total but is too few for a record of its own.
+  assert.equal(all.career.sizes[2].points[0].value, 316)
+  assert.equal(all.career.sizes[2].bidding[0].value, 90)
+  assert.deepEqual([all.career.sizes[3].games, all.career.sizes[3].points], [0, []])
+  assert.equal((await book.top('ann', true)).career.sizes[3].games, 1)
   assert.equal((await db.query('SELECT count(*)::int AS n FROM bridge_game_records')).rows[0].n, 16)
 })
 
