@@ -1,3 +1,5 @@
+import { percentText } from './decision-map.js'
+import { about } from './explain.js'
 import { wakeFetch } from './wake.js'
 import { icon } from './icons.js'
 
@@ -21,7 +23,7 @@ export async function openRecords(dialog, escape) {
   const root = document.querySelector('#records')
   let records, size, view = 'game', chosen = false, cpus = false, busy = false
 
-  const percent = (row) => row.value.toFixed(1) + '%'
+  const percent = (row) => percentText(row.value)
   function singleGame() {
     const table = (row) => `${row.players} players · ${day(row.finished)}`
     return `<div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${sizes.map((n) =>
@@ -32,8 +34,8 @@ export async function openRecords(dialog, escape) {
       </div>
       <h4 class="record-all">All table sizes</h4>
       <div class="record-pair">
-        ${recordList('Bidding accuracy', records.bidding, percent, table, escape)}
-        ${recordList('Card play accuracy', records.cardPlay, percent, table, escape)}
+        ${recordList('Bidding accuracy' + about('bidding'), records.bidding, percent, table, escape)}
+        ${recordList('Card play accuracy' + about('cardPlay'), records.cardPlay, percent, table, escape)}
       </div>`
   }
 
@@ -44,8 +46,8 @@ export async function openRecords(dialog, escape) {
       <div class="record-pair">
         ${recordList('All-time points', career.points, (row) => row.value.toLocaleString('en-US'), (row) => `${row.games} games · ${(row.value / row.games).toFixed(1)} per game`, escape)}
         ${recordList('Correct call rate', career.calls, percent, games, escape)}
-        ${recordList('Average bidding accuracy', career.bidding, percent, games, escape)}
-        ${recordList('Average card play accuracy', career.cardPlay, percent, games, escape)}
+        ${recordList('Average bidding accuracy' + about('bidding'), career.bidding, percent, games, escape)}
+        ${recordList('Average card play accuracy' + about('cardPlay'), career.cardPlay, percent, games, escape)}
       </div>`
   }
 

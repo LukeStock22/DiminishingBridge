@@ -174,7 +174,7 @@ test('accuracy distinguishes pending, forced-only and cumulative losses greater 
   scores.set(0, { grade: 'Blunder', gap: 0.8 })
   assert.match(accuracyHighlights(nav, scores), /Bidding accuracy.*20.0%.*1 pending/)
   scores.set(2, { grade: 'Blunder', gap: 0.6 })
-  assert.match(accuracyHighlights(nav, scores), /Bidding accuracy.*<strong>0.0%.*140.0 pp drop/)
+  assert.match(accuracyHighlights(nav, scores), /Bidding accuracy.*<strong>−40.0%.*140.0 pp drop/)
 })
 
 test('map prioritizes points for dual optima and reserves blue for game win alone', () => {

@@ -5,6 +5,7 @@ import { liveScores, movement, standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
 import { analyzeEveryone, byPlayer, retryAnalysis, scores as grades, syncAnalysis } from './game-analysis.js'
 import { closeOverview, renderOverview } from './overview.js'
+import { showExplanation } from './explain.js'
 import { openGuide } from './guide.js'
 import { openRecords } from './records.js'
 import { openRetry, retryList } from './retry.js'
@@ -1145,6 +1146,8 @@ const rules = `<h3>Goal</h3>
 <p>Live analysis estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Details for more information. The numbers are estimates, so you can make a good decision and still miss your bid.</p>`
 
 document.addEventListener('click', async (event) => {
+  const explain = event.target.closest('[data-explain]')
+  if (explain) return showExplanation(explain)
   const button = event.target.closest('[data-do]')
   if (!button) {
     if (smallScreen.matches && event.target.closest('.stage .plays') && isTurn() && preview !== undefined) {
@@ -1185,7 +1188,7 @@ document.addEventListener('click', async (event) => {
     case 'guide':
       return openGuide((_, html) => help('guide', html), { creator: isCreator(), playing: Boolean($('.stage')) && !lesson })
     case 'learn':
-      return openGuide((_, html) => help('guide', html), { creator: isCreator(), topic: button.dataset.topic, playing: true, example: button.closest('.why') ? shownExample() : '' })
+      return openGuide((_, html) => help('guide', html), { creator: isCreator(), topic: button.dataset.topic, playing: Boolean(data), example: button.closest('.why') ? shownExample() : '' })
     case 'map':
       return dialog('Bids &amp; plays by round', mapPanel(nav), mapNote)
     case 'map-jump':

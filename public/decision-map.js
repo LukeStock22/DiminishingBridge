@@ -1,3 +1,4 @@
+import { about } from './explain.js'
 import { label } from './rules.js'
 
 // Each metric has its own best alternative. These gaps add across decisions,
@@ -18,7 +19,7 @@ export function roundMisses(moves, scores, round) {
   return { points, gap, pending, total: plays.length }
 }
 
-// One player's whole game. Accuracy is 100% minus the sum of the game win gaps, down to 0%.
+// One player's whole game. Accuracy is 100% minus the sum of the game win gaps, so it can go below zero.
 export function accuracy(moves, scores) {
   const bids = { count: 0, loss: 0, pending: 0 }
   const plays = { count: 0, loss: 0, pending: 0 }
@@ -33,23 +34,24 @@ export function accuracy(moves, scores) {
   }
   return { bids, plays }
 }
-export const accuracyText = ({ count, loss }) => (count ? Math.max(0, 100 - loss * 100).toFixed(1) + '%' : '—')
+export const percentText = (value) => (value.toFixed(1) + '%').replace(/^-0\.0%/, '0.0%').replace('-', '−')
+export const accuracyText = ({ count, loss }) => (count ? percentText(100 - loss * 100) : '—')
 
 export function accuracyHighlights(nav, scores, detailed = false) {
   // Use the selected player's entire game even when the timeline is filtered.
   const { bids, plays } = accuracy(nav.allMoves, scores)
 
-  function card(name, { count, loss, pending }) {
+  function card(id, name, { count, loss, pending }) {
     const total = loss * 100
     const summary = pending ? `${pending} pending` : count ? `${total.toFixed(1)} pp drop` : 'No choices'
     const average =
       detailed && count
         ? `<small>${(total / count).toFixed(2)} pp per decision · ${count} scored</small>`
         : ''
-    return `<div><span>${name} accuracy</span><strong>${accuracyText({ count, loss })}</strong><small>${summary}</small>${average}</div>`
+    return `<div><span>${name} accuracy${about(id)}</span><strong>${accuracyText({ count, loss })}</strong><small>${summary}</small>${average}</div>`
   }
-  return `<div class="review-accuracy" role="group" aria-label="Full game accuracy" title="100% minus the sum of game win gaps for each category, down to 0%. Forced plays excluded.">
-    ${card('Bidding', bids)}${card('Card play', plays)}
+  return `<div class="review-accuracy" role="group" aria-label="Full game accuracy">
+    ${card('bidding', 'Bidding', bids)}${card('cardPlay', 'Card play', plays)}
   </div>`
 }
 

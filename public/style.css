@@ -3888,3 +3888,10 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .reaction .line { left: 0; right: 0; padding: 0 16px; text-align: center; font: 800 clamp(34px, 8vw, 76px)/1.05 var(--serif); letter-spacing: -1.5px; color: #fff8e6; text-shadow: 0 4px 0 #0006, 0 0 30px #000a; overflow-wrap: anywhere; }
 .reaction .rays { left: 50%; top: 46%; width: 150vmax; height: 150vmax; margin: -75vmax; background: repeating-conic-gradient(#f3cb84 0 9deg, #e8a33f 9deg 18deg); }
 .reaction .glow { inset: 0; background: radial-gradient(circle at 50% 46%, transparent 20%, #0a1213cc 85%); }
+
+.explain-example { color: var(--muted); }
+.explain .plain { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin: 4px 0 -6px; padding: 0; color: var(--gold); font-size: 14px; }
+.explain .icon { width: 15px; }
+.review-accuracy > div { position: relative; }
+.review-accuracy span { display: block; padding-right: 18px; }
+.review-accuracy .learn { position: absolute; top: 9px; right: 8px; margin: 0; }

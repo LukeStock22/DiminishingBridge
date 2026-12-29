@@ -1,4 +1,5 @@
 import { accuracy, accuracyText } from './decision-map.js'
+import { about } from './explain.js'
 import { analyzeEveryone, byPlayer, failed, moments, odds, onAnalysis, scores } from './game-analysis.js'
 import { momentX } from './game-odds.js'
 import { onOpportunities, opportunityTotals } from './hand-opportunities.js'
@@ -71,8 +72,6 @@ export function renderOverview(root, data, { avatar, escape, tabs }) {
   const places = movement(data.scores, results)
   const { rounds } = data.history[0].before
   const winner = final[0]
-  const note = (id, text) => `<p class="overview-note" id="${id}" hidden>${text}</p>`
-  const info = (id, text) => `<button class="plain overview-info" data-note="${id}" aria-expanded="false" aria-controls="${id}" aria-label="${text}" title="${text}">${icon('info')}</button>`
   const person = (seat) => `${avatar(players[seat])}<b>${name(seat)}</b>`
   const style = (seat) => lineStyle(seat, own)
   const swatch = (seat) => {
@@ -87,16 +86,14 @@ export function renderOverview(root, data, { avatar, escape, tabs }) {
       <button class="gold" data-do="review-player" data-id="${own}">See your analysis ${icon('right')}</button>
     </div>
     <section class="panel overview-odds">
-      <div class="overview-title"><h3>Chance to win ${info('odds-note', 'About this chart')}</h3><span class="mistake-key"><i></i>Mistake <i class="blunder"></i>Blunder</span></div>
-      ${note('odds-note', 'Estimated with every hand face up, so the chances add up to 100%. A player’s own page uses only what they could see at the time, so its numbers differ. Red dots are judged that way too: a mistake can still turn out well.')}
+      <div class="overview-title"><h3>Chance to win ${about('odds', 'plain overview-info')}</h3><span class="mistake-key"><i></i>Mistake <i class="blunder"></i>Blunder</span></div>
       <div class="odds-chart" tabindex="0" role="slider" aria-label="Moment in the game" aria-valuemin="0" aria-valuemax="${moments.length}"></div>
       <div class="odds-moment"><strong></strong><div></div></div>
       <div class="odds-legend" role="group" aria-label="Highlight a player">${final.map(({ seat }) =>
         `<button data-line="${seat}" class="${seat === own ? 'own' : ''}" aria-pressed="false">${swatch(seat)}<span>${name(seat)}</span><b>…</b></button>`).join('')}</div>
     </section>
     <section class="panel overview-players">
-      <div class="overview-title"><h3>Players ${info('accuracy-note', 'About accuracy')}</h3><small role="status"></small></div>
-      ${note('accuracy-note', 'Accuracy is 100% minus the total win chance given up by those choices. Forced cards don’t count. Choose a player to see every move.')}
+      <div class="overview-title"><h3>Players ${about('accuracy', 'plain overview-info')}</h3><small role="status"></small></div>
       <table><thead><tr><th aria-label="Place"></th><th>Player</th><th>Points</th><th>Bidding</th><th>Card play</th><th>Mistakes</th><th aria-hidden="true"></th></tr></thead>
       <tbody>${final.map(({ seat, score }) => `<tr data-do="review-player" data-id="${seat}" class="${seat === own ? 'you' : ''}">
         <td>${places[seat].place}</td><td><button class="player-link" data-do="review-player" data-id="${seat}" aria-label="${seat === own ? 'See your analysis' : 'See ' + escape(players[seat].name) + '’s analysis'}">${person(seat)}</button></td>
@@ -104,10 +101,9 @@ export function renderOverview(root, data, { avatar, escape, tabs }) {
       <p class="overview-error" role="alert" hidden>Analysis stopped. <button class="plain" data-do="retry-analysis">Try again</button></p>
     </section>
     <div class="overview-pair">
-      <section class="panel overview-mistakes"><div class="overview-title"><h3>Biggest mistakes</h3><small>Win chance lost</small></div><div class="overview-moves"></div><button class="outline map-open" data-do="replay-mistakes" hidden></button></section>
+      <section class="panel overview-mistakes"><div class="overview-title"><h3>Biggest mistakes ${about('grades', 'plain overview-info')}</h3><small>Win chance lost</small></div><div class="overview-moves"></div><button class="outline map-open" data-do="replay-mistakes" hidden></button></section>
       <section class="panel overview-hands">
-        <div class="overview-title"><h3>Hand opportunities ${info('hands-note', 'About hand opportunities')}</h3></div>
-        ${note('hands-note', 'What each player’s starting hands were worth before any card was played. It shows how good the cards were, not how well they were used. Playoffs are left out.')}
+        <div class="overview-title"><h3>Hand opportunities ${about('hands', 'plain overview-info')}</h3></div>
         <table><thead><tr><th>Player</th><th>Best exact call</th><th>Expected points</th></tr></thead>
         <tbody>${final.map(({ seat }) => `<tr class="${seat === own ? 'you' : ''}"><td>${name(seat)}</td><td data-exact="${seat}">…</td><td data-expected="${seat}">…</td></tr>`).join('')}</tbody></table>
         <button class="outline map-open" data-do="opportunities">See every hand ${icon('right')}</button>
@@ -260,18 +256,12 @@ export function renderOverview(root, data, { avatar, escape, tabs }) {
     drawCursor()
   })
   page.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-note], [data-line]')
+    const button = event.target.closest('[data-line]')
     if (!button) return
-    if (button.dataset.note) {
-      const text = page.querySelector('#' + button.dataset.note)
-      text.hidden = !text.hidden
-      button.setAttribute('aria-expanded', String(!text.hidden))
-    } else {
-      const seat = Number(button.dataset.line)
-      line = line === seat ? null : seat
-      hovered = null
-      draw()
-    }
+    const seat = Number(button.dataset.line)
+    line = line === seat ? null : seat
+    hovered = null
+    draw()
   })
   for (const type of ['pointerover', 'pointerout'])
     page.querySelector('.odds-legend').addEventListener(type, (event) => {
