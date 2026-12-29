@@ -19,7 +19,7 @@ export function busiestSize(points) {
 export async function openRecords(dialog, escape) {
   dialog('Record book', '<div id="records"><p role="status">Loading records…</p></div>')
   const root = document.querySelector('#records')
-  let records, size, cpus = false, busy = false
+  let records, size, chosen = false, cpus = false, busy = false
 
   function draw() {
     const percent = (row) => row.value.toFixed(1) + '%'
@@ -55,7 +55,8 @@ export async function openRecords(dialog, escape) {
       records = await response.json()
       if (!root.isConnected) return
       cpus = next
-      size ??= busiestSize(records.points)
+      // Turning CPUs on can bring the first records, so stay on an empty size only if it was picked.
+      if (!chosen) size = busiestSize(records.points)
       draw()
     } catch {
       if (!root.isConnected) return
@@ -72,6 +73,7 @@ export async function openRecords(dialog, escape) {
     if (button.dataset.retry !== undefined) return load(cpus)
     if (button.dataset.size) {
       size = Number(button.dataset.size)
+      chosen = true
       draw()
       return root.querySelector(`[data-size="${size}"]`).focus({ preventScroll: true })
     }

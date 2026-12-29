@@ -65,7 +65,8 @@ test(
     async function waitFor(client, predicate) {
       while (!predicate(client.state)) await once(client.ws, 'message')
     }
-    await waitFor(host, (s) => s.players.length === 10)
+    // Everyone has to be up to date first, or the last joiner's update is mistaken for the reply below.
+    await Promise.all(clients.map((c) => waitFor(c, (s) => s.players.length === 10)))
     clients[2].send('analysis', 0)
     await once(clients[2].ws, 'message')
     assert.match(clients[2].error, /host/)

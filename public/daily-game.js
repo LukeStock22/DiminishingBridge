@@ -229,6 +229,12 @@ export function openDaily(mode = 'daily') {
       const place = body.querySelector('[data-daily-rank]')
       if (place) place.innerHTML = standing()
       updateShare()
+      // The History tab names today's place too, so it has to agree with the one just shown.
+      const past = body.querySelector('[data-panel=history]')
+      if (data.history?.played && past && JSON.stringify(data.history) !== JSON.stringify(history)) {
+        history = data.history
+        past.innerHTML = historyPanel(history, day, scoreColor)
+      }
       if (!board) drawBoard()
     } catch {}
   }

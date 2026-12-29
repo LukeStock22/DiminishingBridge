@@ -210,7 +210,7 @@ function homeActions() {
   const playing = room && Number.isInteger(room.round)
   const summary = !room || !Number.isInteger(room.players)
     ? 'Return to your table'
-    : `${room.players} players · ${!playing ? 'In lobby' : room.round > room.rounds ? 'Playoff' : `Round ${room.round} of ${room.rounds}`}`
+    : `${countText(room.players, 'player')} · ${!playing ? 'In lobby' : room.round > room.rounds ? 'Playoff' : `Round ${room.round} of ${room.rounds}`}`
   return `${room ? `<button class="gold home-main" data-do="continue"><span><b>Continue game</b><small>${escape(summary)}</small></span>${playing && room.round <= room.rounds ? roundSteps(room.round, room.rounds) : icon('right')}</button>` : ''}
     <div class="home-quick"><button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>${setupText(cpuSetup())} · <i>Live analysis ${wantsAnalysis() ? 'on' : 'off'}</i></small></span>${icon('right')}</button>
     <button class="home-setup" data-do="setup" aria-label="Quick start options" title="Quick start options">${icon('sliders')}</button></div>
@@ -382,8 +382,10 @@ function receive(next) {
     review = -1
     overall = false
     mobilePanel = 'coach'
-    // Help, records and sign-in have nothing to do with the round, so they stay open.
-    if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code')) modal.close()
+    // Help, records, sign-in and a new game being set up have nothing to do with the round, so they stay open.
+    // Arriving at another table is different, because these forms are how someone gets there.
+    const same = next.code === data?.code
+    if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code' + (same ? ', #roomform, #quick-setup' : ''))) modal.close()
   }
   if (next.view && $('#access')) modal.close()
   if (next.view) localStorage['bridge.played'] = '1'
@@ -447,7 +449,7 @@ function tableInfo() {
 }
 function fan(count) {
   const n = Math.min(7, count)
-  return `<div class="fan" aria-label="${count} cards">${Array.from({ length: n }, (_, i) => {
+  return `<div class="fan" role="img" aria-label="${count} cards">${Array.from({ length: n }, (_, i) => {
     const r = i - (n - 1) / 2
     return `<img alt="" src="/back.svg" style="--i:${r};--dy:${r * r * 0.85}px">`
   }).join('')}</div>`

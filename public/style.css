@@ -3205,8 +3205,11 @@ dialog:has(#guide) {
     width: 11px;
   }
   .results th {
-    font-size: 10px;
+    font-size: 9px;
     letter-spacing: 0;
+  }
+  .results .place + th {
+    width: 25%;
   }
 }
 
@@ -3259,6 +3262,11 @@ li.you {
 }
 .results .place + :is(td, th) {
   text-align: left;
+}
+@media (max-width: 350px) {
+  .results .place {
+    width: 40px;
+  }
 }
 .move {
   display: inline-block;
@@ -3596,10 +3604,30 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 @media (min-width: 961px) and (max-height: 870px) {
   .many:not(.reviewing) .plays {
     top: 44.5%;
-    width: 53%;
+    width: 49%;
   }
   .many:not(.reviewing) .played {
     width: min(9cqw, 66px, calc(100% / var(--count) - 6px));
+  }
+}
+
+@media (min-width: 961px) and (min-height: 871px) {
+  .many:not(.reviewing) .plays {
+    width: 53%;
+  }
+}
+/* Without live analysis below it, a long scoreboard can use the rest of the window. */
+@media (min-width: 961px) {
+  aside:not(:has(#coach)) .board:has(tr:nth-child(6)) table {
+    max-height: max(220px, calc(100dvh - 150px));
+  }
+}
+/* The end seats of a full table reach past the page with their empty space only. */
+@media (min-width: 681px) and (max-width: 960px) and (min-height: 501px) {
+  .layout {
+    margin-inline: -2vw;
+    padding-inline: 2vw;
+    overflow-x: clip;
   }
 }
 
