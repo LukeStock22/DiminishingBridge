@@ -372,6 +372,28 @@ function patternLesson() {
 export function historyLesson() {
   return `<h3>What did each test show?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play.</p>
+  <details><summary>Dec 29 · Can the new models beat the live game?</summary>
+    <p><b>Research only.</b> We froze the models before dealing fresh games. The same cards and opponents give each comparison a common starting point.</p>
+    <ol>
+      <li><b>Bids · 36,000 paired games.</b> A separate output layer per table size raised exact bids from 74.56% to 75.07%. The live bidder stays in place.</li>
+      <li><b>Game win · 9,600 games.</b> At 3–6 seats, replace the round-end estimate inside the live blend. Both forecasts see the same 384 simulated round endings per decision.</li>
+      <li><b>Odds correction · 2,160 games.</b> Run 100,000 simulations for one action in each game. Can a different network for each table size improve the resulting win percentages?</li>
+      <li><b>Opponent habits · 10,800 games.</b> Adjust the next reply during 384 simulations. Does that help predict whether you finish exactly on target?</li>
+      <li><b>Together · conditional.</b> If at least two tests pass, check the combination on 1,440 fresh games at 100,000 simulations per action.</li>
+    </ol>
+    <details><summary>Why keep the current bidder if more calls were right?</summary>
+      <p>Each game counts equally. The new bidder hit about one extra call per 200 rounds. The estimated gain was 0.50 percentage points, with a 95% interval of 0.43 to 0.58.</p>
+      <p>A correct bid of two earns 12 points. A correct bid of three earns 13. A bidder can hit its target more often yet give up tricks. Overall points and game wins showed no clear gain. At three-player tables the new bidder scored about 0.064 fewer points per round.</p>
+    </details>
+    <details><summary>Example · How can a habit change a simulation?</summary>
+      <p>Suppose Felix often takes the lead after reaching his bid. We estimate how often he had a choice using cards you could have seen. We compare two predictions for his next reply, one with this history and one without it.</p>
+      <p>If history raises his chance of overtaking from 30% to 34% and we estimate he has a choice half the time, we try the cheapest winning card in 4 ÷ 0.5 = 8% of flexible replies. The usual strategy handles the rest. The adjustment is capped at 25%. Forced plays stay forced.</p>
+    </details>
+    <details><summary>What counts as evidence?</summary>
+      <p>Each game contributes one comparison. For odds we score how far the predicted chances were from the actual result using squared error (Brier score). A candidate must improve its main measure by more than 2.5 standard errors, a stricter check because we test four ideas. We also check for harm by table size and on other measures.</p>
+      <p>These are simulated opponents. Passing a screen qualifies a model for more testing. No test automatically changes live play.</p>
+    </details>
+  </details>
   <details><summary>Dec 29 · Does each table size need its own network?</summary>
     <p><b>Separate networks won all four equal-data tests.</b> Take a four-player table. Its specialist studied 36,072 four-player games to correct win forecasts. The shared model studied 36,072 games spread across two to ten players. Both took the same test.</p>
     <p>Each line shows the shared result first, then the specialist result. Higher is better for exact bids. Lower Brier scores mean smaller probability errors.</p>

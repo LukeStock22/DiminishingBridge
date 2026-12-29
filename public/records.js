@@ -60,7 +60,7 @@ export async function openRecords(dialog, escape) {
         <button role="switch" aria-labelledby="record-cpus" aria-checked="${cpus}"><i></i></button></div>
       ${view === 'career' ? careerView() : singleGame()}
       ${records.pending ? `<p class="record-pending">Accuracy is still being worked out for ${records.pending === 1 ? '1 result' : records.pending + ' results'}.</p>` : ''}
-      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' ? '' : ' at the chosen table size'}.` : ''}</p></details>`
+      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round, at a table without extra animations. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' ? '' : ' at the chosen table size'}.` : ''}</p></details>`
   }
 
   async function load(next) {

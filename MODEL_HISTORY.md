@@ -1028,3 +1028,29 @@ All four primary comparisons cleared the threshold. Exact bidding also earned +.
 **Browser.** [All 600 pairs](research/patterns-v1/browser-report.json) completed after resuming from 298 saved pairs. Zero recommendations changed groups. Mean paired time change was −85.7 ± 213.2 ms overall and −674.2 ± 351.5 ms among 127 positions with connected cards (95% margins). First output changed by +57.1 ± 252.6 ms. Of the 600 pairs only 60 used 100,000 trials. This is evidence for a targeted optimization. Broad latency improvement and mobile review behavior remain unverified. No release.
 
 **Health check.** All observed-v1, patterns-v1 and equal-v1 jobs have completed or were deliberately skipped by a gate. Only the original trio-v1 confirmation remains active. Its eight workers were writing partial checkpoints. No recovery needed.
+
+## Dec 29 · Independent comparisons against live behavior (validation-v1)
+
+Research only. The existing trio-v1 confirmation continues separately. The four new workers use the [frozen full-pool models](research/validation-v1/frozen.json) from the completed equal-v1 checkpoints. Verified all four source reports against the archive. No further fitting or selection on these games. Reference code at 3dba609. [Protocol and gates](scripts/validate-models.js).
+
+| Test | Fresh sample | Primary comparison | Safeguards |
+| --- | ---: | --- | --- |
+| bidCheck | 36,000 pairs of full games | Mean within-game exact rate vs learnedCall, excluding playoffs | Points per round and final win rate including playoffs |
+| oddsCheck | 9,600 games, 384 trials | Whole-table winner Brier after replacing V2 with V2 plus the table-size output layer inside dynamic weighting | Log loss and acting seat Brier |
+| correction | 2,160 games, 100,000 trials | Whole-table winner Brier after independent per-count residual on displayed odds | Log loss and acting seat Brier |
+| replies | 10,800 games, 384 trials | Acting seat exact-call Brier after adjusting the immediate next rival reply | Whole-table winner Brier, log loss and acting seat Brier |
+| combined | Conditional 1,440 games, 100,000 trials | Whole-table winner Brier against current display on identical actions | Manual review of component effects and all strata required |
+
+**Sampling.** Independent index blocks starting at 101, 102, 103, 104 and 105 million. Equal representation of 2–10 seats, restricted to 3–6 when testing the live blend. Seat zero uses learned play. Rivals are Medium, a three-policy mix or a six-policy mix. Paired bidding reruns each game with the same round deals. Forecasts score one action in a randomly selected 2+ card round per game, half bids and half plays except replies (plays only). Final tricks excluded. Search warmup when available uses up to 1,024 extra draws. The outcome includes tiebreaks. The combined study uses the qualifying bidder for the acting seat in both forecast arms if eligible. That tests forecast quality under the new bidder, not its incremental win effect. Corrections follow any blend change.
+
+**Reply rule.** Before the real reply, reconstruct at most 12 previous public replies by seat one with seat zero's own hand at each point. Estimate choice from 48 possible current deals and 12 per past observation. With previous optional evidence, compare history and situation-only networks. On simulated flexible replies only, probability min(.25, |difference| / max(.15, estimated choice rate)) favors the lowest winning or highest losing card. Otherwise keep the incumbent policy. Include unchanged positions in the primary result. No actual rival hand or policy label enters the forecast.
+
+**Decision rule.** Require complete reports. For each primary paired gain require mean > 2.5 × standard error (approximate two-sided Bonferroni threshold across four screens), no table size worse beyond that margin, and no adverse average safeguard movement. Only qualifying components enter a combined run, with at least two required. No automatic promotion. A 384-trial screen alone cannot establish live-budget improvement. Subgroup power and transfer to human opponents remain limitations.
+
+**Recovery.** Run `bash scripts/validation-start.sh` or the local validation-v1 Resume experiments.command from the frozen snapshot. Check with `node scripts/validate-models.js status`. Saves are atomic after 10 bid pairs, five low-budget positions or one high-budget position. A partial batch replays from fixed seeds. The combination records its candidate list in its checkpoint. A split-run test reproduced uninterrupted statistics for all five paths at reduced cost.
+
+**[Bidding completed](research/validation-v1/bidCheck-report.json) · screen passed, release held.** Across 36,000 paired games (4,000 per count), mean exact rate rose from 74.5633% to 75.0671% (+0.5037 ± 0.0763 percentage points, paired 95% margin). The gain is 12.9 standard errors. All nine point estimates were positive, with inconclusive gains at 9 and 10. Average points per round changed by +0.00045 ± 0.00754 and game wins by +0.103 ± 0.327 percentage points. The aggregate guards pass, so the bidder can enter the conditional research combination.
+
+**Why hold?** Three-player points fell by 0.0643 ± 0.0301 per round and four-player points by 0.0334 ± 0.0257. Across the six-policy mixture, points fell by 0.0246 ± 0.0131 and wins by 0.609 ± 0.548 percentage points. These subgroup margins are descriptive, unadjusted for multiple comparisons. More exact calls can still surrender valuable tricks. Require independent confirmation of points and wins before changing the live bidder. Keep the frozen study protocol unchanged.
+
+**Operations.** All 257 project tests passed. The original trio-v1 manager and eight workers continue writing checkpoints. The separate automatic supervisor logs an error opening its Desktop command. Use trio-v1/Resume experiments.command for manual recovery if needed.
