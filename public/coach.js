@@ -232,6 +232,7 @@ export function inspect(action) {
   inspected = action
 }
 
+export const comparisonNote = '<p>Choices are sorted by simulation. Game win also uses the winner forecast, so the highest percentage can differ from the recommended move.</p><p>Each choice uses the same deals. Simulated later rounds assume equal skill and tied leaders share win credit. CPU settings stay hidden. Method has the sampling details.</p>'
 export function comparison(names, section = 'choices') {
   if (!prediction) return ''
   const { view, choice } = state
@@ -384,11 +385,10 @@ export function comparison(names, section = 'choices') {
       `
   <h3>How the estimate was made</h3>
   <p>${metrics}</p>
-  <p>Each choice uses the same deals. Simulated later rounds assume equal skill and tied leaders share win credit. CPU settings stay hidden.</p>
   ${selected.forecast ? `<h3>How we got ${pct(selected.forecast.win)}</h3>
   <div class="recommend">Simulation<b>${pct(selected.win)}</b></div>
-  <div class="recommend">Value network V2<b>${pct(selected.forecast.value)}</b></div>
-  <p>V2 estimates the winner from each projected scoreboard and public play history. Its weight for this choice is ${pct(selected.forecast.alpha)}. Simulation supplies the other ${pct(1-selected.forecast.alpha)}. Rankings, gaps and margins use simulation alone.</p>` : ''}
+  <div class="recommend">Winner forecast<b>${pct(selected.forecast.value)}</b></div>
+  <p>The winner forecast reads each projected scoreboard and public play history. Its weight for this choice is ${pct(selected.forecast.alpha)}. Simulation supplies the other ${pct(1-selected.forecast.alpha)}. Rankings, gaps and margins use simulation alone.</p>` : ''}
   ${prediction.tree?.trained ? `<p>Hidden-hand search explored ${prediction.tree.nodes.toLocaleString()} public positions in ${prediction.tree.trained} practice deals. It used a learned follow-up ${prediction.tree.revisits.toLocaleString()} times in the evaluation.</p>` : ''}
   ${spacing ? `<p>Approximate 95% sampling margins for this choice · simulated win${spacing}, exact call ± ${(100 * selected.exactError).toFixed(2)} pp, round score ± ${selected.scoreError.toFixed(2)}. These exclude errors in the strategy model.</p>` : ''}
   ${spacing && visible.length > 1 ? `<h3>Top two on the same deals</h3>${compareGap(prediction.winGap, 'Simulated win', 100, 'pp')}${compareGap(prediction.scoreGap, 'Round', 1, 'pts')}<p>Close means the estimated difference is within the paired sampling margin. Rankings can still change as more deals are simulated.</p>` : ''}
@@ -400,7 +400,6 @@ export function comparison(names, section = 'choices') {
   ${
     visible.length > 1
       ? `<h3>Choice comparison</h3>
-  ${selected.forecast ? '<p>Sorted by simulation. Game win also uses V2, so the highest forecast may differ from the recommended move.</p>' : ''}
   <div class="scroll"><table><thead><tr><th>${call ? 'Call' : 'Play'}</th><th>Win game</th>${selected.forecast ? '<th>Sim.</th>' : ''}<th>Exact</th><th>Round pts</th></tr></thead><tbody>
   ${visible.map((r) => `<tr class="${r === selected ? 'highlight' : ''}"><td>${format(r)}</td><td>${pct(r.forecast?.win ?? r.win)}</td>${r.forecast ? `<td>${pct(r.win)}</td>` : ''}<td>${pct(r.exact)}</td><td>${r.score.toFixed(2)}</td></tr>`).join('')}</tbody></table></div>`
       : ''
@@ -408,7 +407,7 @@ export function comparison(names, section = 'choices') {
   ${reason}
   ${outlook(selected, view, names)}
   <h3>Tricks won</h3>${graph(selected)}
-  <p>${trials.toLocaleString()} ${prediction.limit === 1 ? 'evaluation' : 'simulations per choice'} · See Method for details.</p>
+  <p>${trials.toLocaleString()} ${prediction.limit === 1 ? 'evaluation' : 'simulations per choice'}</p>
   ${refine}`
   )
 }

@@ -18,7 +18,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)')
 const pct = (p) => (100 * p).toFixed(1) + '%'
 const card = (c, extra = '') => `<img src="${file(c)}" alt="${label(c)}" ${extra}>`
 
-export function createRun() {
+export function createRun(kept = dots) {
   const random = seeded(4417)
   const search = forecastSearch(view, seats.map(() => null), seeded(858193))
   const trials = []
@@ -32,7 +32,7 @@ export function createRun() {
     },
     add() {
       const future = simulateRounds(2, 1, 4, random)
-      const paths = count < dots ? [] : undefined
+      const paths = count < kept ? [] : undefined
       search.add(future, false, paths && ((path) => paths.push(path)))
       if (paths) trials.push({ paths, future })
       count++

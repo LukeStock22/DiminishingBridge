@@ -3,6 +3,8 @@ import { cpuLesson, valueLesson, valueResearch, valueDemo, liveLesson, metricsLe
 import { markTerms, showTerm } from './glossary.js'
 import { mountWalk } from './hand-walk.js'
 import { researchLesson } from './research-lesson.js'
+import { mountPour } from './pour.js'
+import { openRelease, timelineLesson } from './release-timeline.js'
 import { trialLesson } from './trial-lesson.js'
 import { answerCheck, levelCheck } from './level-check.js'
 import { learned, remember } from './learned.js'
@@ -21,12 +23,12 @@ const pages = [
     'The big picture',
     () => `
    <h3>From a hand to a recommendation</h3>
-   <p>The networks choose actions inside simulated games. Simulation ranks moves. The value network helps forecast the winner. A solver handles small, known endings.</p>
+   <p>The networks choose actions inside simulated games. Simulation ranks moves. A winner forecast helps with the final odds. A solver handles small, known endings.</p>
    <details><summary>Which three networks are live?</summary>
-   <ul><li><b>Bidder</b> · 35 inputs → 16 hidden units → one score per bid. It estimates round points for simulated calls.</li>
-   <li><b>Card play · Generation 6</b> · 32 → 16 → one preference score per card. Higher means the network prefers the play.</li>
-   <li><b>Game value · V2</b> · 12 → 16 → one score per seat. Convert the scores into probabilities that add to 100%.</li></ul>
-   <p>One fitted formula controls how much V2 contributes to the displayed odds. Open Dynamic odds to try it. These forecasts appear in both live analysis and game review for Personal decisions at 3–6 seats when later rounds remain.</p>
+   <ul><li><b>Bid network</b> · 35 inputs → 16 hidden units → one score per bid. It estimates round points for simulated calls.</li>
+   <li><b>Card network</b> · 32 → 16 → one preference score per card. Higher means the network prefers the play.</li>
+   <li><b>Winner forecast</b> · 12 → 16 → one score per seat. Convert the scores into probabilities that add to 100%.</li></ul>
+   <p>One fitted formula controls how much the winner forecast contributes to the displayed odds. Open Dynamic odds to try it. These forecasts appear in both live analysis and game review for Personal decisions at 3–6 seats when later rounds remain.</p>
    <p>For a fair review we go back to the information available at your turn. Move grades use simulation. The game-win chart uses the displayed forecast. As more samples arrive the percentage can change.</p></details>
    <div class="flow"><b>Known cards</b><b>Legal choices</b><b>Play out deals</b><b>Compare odds</b></div>
    <details><summary>What does 100,000 mean?</summary>
@@ -38,7 +40,7 @@ const pages = [
    <details><summary>How many trials turn into a percentage</summary>
    <ol><li>${own('In Personal view, sample', 'Sample')} opponents’ hands that fit what you know.${own(' In All hands view, use the actual remaining hands.')} Cards not dealt stay out of play.</li><li>Choose simulated playing styles. If bids are still hidden, estimate opponents’ bids. Simulate the later rounds once for this scenario.</li><li>Try each of your legal bids or cards separately in the same scenario. Finish each version of the current round using legal plays. A different bid can change who leads.</li><li>Add each player’s points from earlier rounds, the simulated current round and simulated later rounds. The highest final total gets win credit. If players tie, they share that credit equally. The real game uses a playoff instead.</li><li>Repeat with more scenarios. Average the results to estimate game-win chance, exact-call chance and round points. Personal view weights possible hands using evidence from public bids and plays.</li></ol>
    <div class="equation">Estimate = Σ(weight × result) / Σ(weight)</div>
-   <p>With equal weights, 38 outright wins and four two-way ties in 100 trials give (38 + 4/2) / 100 = 40% simulated game win.</p><p>For Personal forecasts at 3–6 seats with later rounds left, also run V2 on each projected end-of-round scoreboard. Average those predictions using the same deal weights. Blend the two averages using public play history and the signals in Dynamic odds. For example, 40% simulated and 60% from V2 with 75% weight gives 55%.</p></details>
+   <p>With equal weights, 38 outright wins and four two-way ties in 100 trials give (38 + 4/2) / 100 = 40% simulated game win.</p><p>For Personal forecasts at 3–6 seats with later rounds left, also run the winner forecast on each projected end-of-round scoreboard. Average those predictions using the same deal weights. Blend the two averages using public play history and the signals in Dynamic odds. For example, 40% simulated and 60% from the winner forecast with 75% weight gives 55%.</p></details>
    <details><summary>Which engine decides what?</summary>
    <ul><li><b>Bid network</b> ranks plausible calls by expected round points.</li><li><b>Card network</b> ranks legal plays by relative advantage. Formula policies can also act. Each simulated player chooses using its own cards and public information, even though the simulation knows the full deal.</li><li><b>Endgame search</b> replaces sampled play for a solvable current round. Later rounds can still require simulation. A proof against every legal reply is stronger than a prediction under the search policy.</li><li><b>Live analysis</b> ranks choices by average game win credit and separately by round score. Daily Bid ranks by exact-call rate.</li></ul></details>
    <details><summary>Where to dig deeper</summary><p>Try Deal lab to see hidden layouts. Open Neural networks to change a candidate and inspect every input, weight and product. Endgames shows how forced outcomes differ from predictions. Review grades explains scoring and uncertainty.</p></details>`,
@@ -61,7 +63,7 @@ const pages = [
     <p><b>Under / Exact / Over</b> split the distribution at your target. The histogram gives the chance of each final trick total. Its tallest bar fills the available height. Bars are relative to that peak. ${touch() ? 'The number under a bar is the trick total.' : 'Hover to read the probability.'}</p>
     </details>
     <details id="learn-win"><summary>Game win</summary>
-    <p><b>Game win</b> is your chance of finishing the whole game in first place. It combines simulation and V2 in Personal view at 3–6 seats when later rounds remain. Otherwise it uses simulation alone. Simulation adds current scores, round points and simulated later rounds. A tie among k leaders earns each 1/k in the model. The game itself plays one-card playoffs. <b>Lead after round</b> runs the same calculation before adding later rounds. “Now” is the scoreboard entering this round.</p>
+    <p><b>Game win</b> is your chance of finishing the whole game in first place. It combines simulation and the winner forecast in Personal view at 3–6 seats when later rounds remain. Otherwise it uses simulation alone. Simulation adds current scores, round points and simulated later rounds. A tie among k leaders earns each 1/k in the model. The game itself plays one-card playoffs. <b>Lead after round</b> runs the same calculation before adding later rounds. “Now” is the scoreboard entering this round.</p>
     </details>
     <details id="learn-marks"><summary>Best, Worst, W and L marks</summary>
     <p><b>Best / Worst</b> mark the highest and lowest simulated game win chance among legal cards. Narrow hands use ↑ and ↓. Ties share the label. A small gap may be noise. <b>W / L</b> mean guaranteed win or loss of this trick under every legal reply. Losing a trick can protect a ten-point bonus.</p>
@@ -102,15 +104,16 @@ const pages = [
     'Simulation',
     () => `
     <h3>Run the future many times</h3>
-    <div class="flow"><b>Sample deal</b><b>Try each choice</b><b>Finish game</b><b>Average</b></div>
+    <div id="pour"></div>
     <p>Monte Carlo means estimating an average by sampling. For each deal, try every legal choice using the same rival bids, future scores and starting random seed. A higher call can change who leads. Each simulated player sees its own hand and the public position. Choices can lead to different subsequent decisions.</p>
     ${trialLesson()}
     <details><summary>Who plays the simulated hands?</summary>
     <p>For the current round, a simulated seat draws a formula or neural policy from its observed style. In later rounds each new deal gets one common policy for all seats, chosen evenly between the two. Two-seat card play uses the formula. Later scores can be reused across choices because every round is freshly shuffled. Equal future skill can understate an advantage over weaker players.</p></details>
     <details><summary>Does the total bid matter?</summary>
-    <p>Yes, indirectly. With 11 calls for 12 tricks, at least one player must win more than called. With 13 calls someone must fall short. When totals match, everyone can still miss. The engine plays out individual targets and shared trick winners. The live Generation 6 policy infers this indirectly. An experimental 44-input version also sees explicit excess demand, rivals on target and remaining trump control. The Details panel displays the imbalance after calls are public.</p>
+    <p>Yes, indirectly. With 11 calls for 12 tricks, at least one player must win more than called. With 13 calls someone must fall short. When totals match, everyone can still miss. The engine plays out individual targets and shared trick winners. The live card network infers this indirectly. An experimental 44-input version also sees explicit excess demand, rivals on target and remaining trump control. The Details panel displays the imbalance after calls are public.</p>
     <p>Need zero more? Try to duck. Need every remaining trick? Try to win them all. Already over or unable to reach the target? Seek extra points. These are tendencies. The formula also considers higher cards already seen, holding a long suit, shedding a singleton, likely trump threats and other players’ targets.</p></details>
     <details><summary>How many trials?</summary>
+    <p>The animation gives 300 games one vote each. Live analysis gives likelier deals a bigger vote.</p>
     <p>Live analysis publishes at 48 trials per choice, then doubles with increments capped at 25,000 until 100,000. Refine continues to 500,000. Waiting for another player caps at 2,048. A solved last trick needs only one evaluation. A position change clears the search. The shared scores for up to 100,000 future deals are cached by table and hand size.</p>
     <p>Hard evaluates 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 otherwise, using the original deal size. A time limit can stop it sooner. It skips forced plays. Medium uses a formula. Easy takes a uniform random legal play 35% of the time and uses Medium otherwise. CPU identities are excluded from the forecast.</p></details>
     <details><summary>How the formula player bids and plays</summary>
@@ -136,7 +139,7 @@ const pages = [
         const choices = kind === 'bid' ? [0, 1, 2, 3] : [45, 25, 13]
         const rows = choices.map((action) => networkValues(kind, action))
         const best = Math.max(...rows.map((r) => r.output))
-        return `<h4>${kind === 'bid' ? 'Bidder' : 'Card policy'}</h4><table><thead><tr><th>Choice</th><th>Raw</th><th>${kind === 'bid' ? 'Expected pts' : 'Relative score'}</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.output === best ? 'highlight' : ''}"><td>${kind === 'bid' ? i : ['8♠', 'A♣', '2♣'][i]}</td><td>${r.raw.toFixed(4)}</td><td>${r.output.toFixed(4)}</td></tr>`).join('')}</tbody></table>`
+        return `<h4>${kind === 'bid' ? 'Bid network' : 'Card network'}</h4><table><thead><tr><th>Choice</th><th>Raw</th><th>${kind === 'bid' ? 'Expected pts' : 'Relative score'}</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.output === best ? 'highlight' : ''}"><td>${kind === 'bid' ? i : ['8♠', 'A♣', '2♣'][i]}</td><td>${r.raw.toFixed(4)}</td><td>${r.output.toFixed(4)}</td></tr>`).join('')}</tbody></table>`
       })
       .join(
         '',
@@ -145,13 +148,13 @@ const pages = [
     <p>Multiply every input by its learned connection weight, add the products, then apply tanh to compress the result between −1 and +1. The output is a weighted sum of 16 such values plus a bias. A constant 1 input provides hidden biases. The output ranks actions. Live analysis obtains win percentages by simulation.</p>
     <div class="equation">hᵢ = tanh(Σⱼ wᵢⱼ xⱼ)<br>score = b + Σᵢ vᵢ hᵢ</div>
     </details>
-    <details><summary>Bidder · 35 → 16 → 1 · 577 weights</summary>
+    <details><summary>Bid network · 35 → 16 → 1 · 577 weights</summary>
     <p>30 inputs describe hand and table, including player count, fraction dealt, spade control, short suits, longest suit, exposed honors and consecutive top cards. Five describe the candidate call, its signed and absolute differences from the formula, and flags for zero and one. The network predicts (round points − bid) / 10. Recover expected points by multiplying by 10 and adding the bid.</p>
     <p>The learned policy tests calls within three of a formula guess, clipped to legal calls. The live comparison searches every legal bid.</p></details>
     <details><summary>Reproduce the formula bid</summary>
     <p>Let n be players, m cards per player, r rank, h = (r − 2)/12 and t = (1 − min(1, (n − 1)m/36)) raised to (14 − r).</p>
     <ul><li>Spade contribution = 0.26 + 0.49h + 0.25t.</li><li>Plain contribution = (0.65t + 0.35h raised to (n − 1)) × (1 − 0.55/n). Only h is exponentiated in the second term.</li><li>Sum the contributions. With a spade, add 0.15 per empty plain suit. Round to nearest integer and cap at m.</li><li>For one card only, let k = 14 − r for a spade, otherwise k = 27 − r. Bid one if (1 − k/51) raised to (n − 1) exceeds 0.5, else zero.</li></ul></details>
-    <details><summary>Card policy · Generation 6 · 32 → 16 → 1 · 529 weights</summary>
+    <details><summary>Card network · 32 → 16 → 1 · 529 weights</summary>
     <p>Inputs include remaining cards, need, hand strength, voids, trump length, current winner’s target, card rank, remaining higher ranks and whether winning now is useful. Every legal card receives a relative score. Higher wins the model’s vote. The number has no direct probability interpretation.</p></details>`,
   ],
   [
@@ -222,7 +225,8 @@ const pages = [
     ${researchLesson()}`,
   ],
   ['Experiments', () => valueResearch() + blendResearch()],
-  ['Model history', historyLesson],
+  ['Model history', timelineLesson],
+  ['Research studies', historyLesson],
   [
     'Review grades',
     () => `
@@ -260,7 +264,7 @@ const levels = [
   ['Start here', ['Follow one hand', 'The big picture']],
   ['Read the odds', ['The numbers', 'Details panel', 'Review grades', 'Daily Bid']],
   ['How it works', ['Deal lab', 'Simulation', 'Neural networks', 'Game value', 'Dynamic odds', 'Endgames', 'CPU styles']],
-  ['Research archive', ['What is live', 'Forecast accuracy', 'Training', 'Experiments', 'Model history']],
+  ['Research archive', ['What is live', 'Forecast accuracy', 'Training', 'Model history', 'Experiments', 'Research studies']],
 ]
 // Reading order follows the levels.
 export const order = levels.flatMap(([, names]) => names)
@@ -319,6 +323,8 @@ export function openGuide(dialog, { topic, playing, creator: asCreator } = {}) {
       ${playing ? '<div class="guide-return"><button class="gold full" data-do="close">Back to game</button></div>' : ''}`
     const walk = root.querySelector('#walk')
     if (walk) mountWalk(walk)
+    const pour = root.querySelector('#pour')
+    if (pour) mountPour(pour)
     markTerms(root.querySelector('article'))
     const folds = root.querySelectorAll('article details')
     if (folds.length > 2) root.querySelector('article').insertAdjacentHTML('afterbegin', '<button class="plain guide-expand" data-expand aria-pressed="false">Open all details</button>')
@@ -339,6 +345,8 @@ export function openGuide(dialog, { topic, playing, creator: asCreator } = {}) {
     if (!button) return
     if (button.dataset.term) return showTerm(button, root.closest('dialog'))
     if (button.dataset.answer) return answerCheck(button)
+    if (button.dataset.release) return openRelease(button)
+    if (button.dataset.pour !== undefined) return
     if (button.dataset.expand !== undefined) {
       const open = button.getAttribute('aria-pressed') !== 'true'
       for (const fold of root.querySelectorAll('article details')) fold.open = open

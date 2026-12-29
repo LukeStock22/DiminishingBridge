@@ -1,4 +1,4 @@
-import { label, winner } from './rules.js'
+import { suit, label, winner } from './rules.js'
 import { icon } from './icons.js'
 
 // The final play's snapshot contains every earlier card in play order,
@@ -104,9 +104,9 @@ export function reviewTools(nav) {
         ? m.round.replace('Round ', 'R').replace('Playoff ', 'P')
         : m.trick || 'Call'
       const card = m.trick ? label(m.move.action) : m.move.action
-      const red = m.trick && /[♥♦]/.test(card)
+      const tint = m.trick ? ['diamond', 'club', 'heart', 'spade'][suit(m.move.action)] : ''
       return `<button data-do="jump" data-id="${m.index}" aria-label="${title}" title="${title}" aria-current="${m === current ? 'step' : 'false'}">
-      <small>${caption}</small><b class="${red ? 'red' : ''}">${card}</b></button>`
+      <small>${caption}</small><b class="${tint}">${card}</b></button>`
     })
     .join('')
   return `<div class="reviewtools">

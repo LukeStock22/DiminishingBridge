@@ -144,3 +144,4 @@
   .overview-head h2 { flex: 1 1 100%; }
   .overview-head > .outline { margin-left: 0; font-size: 13px; }
 }
+.overview-moves + .map-open { margin-top: 12px; }

@@ -3,10 +3,13 @@ import { sceneMarkup, startScene } from './home-scene.js'
 import { bidReveal } from './bid-reveal.js'
 import { liveScores, movement, standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
-import { analyzeEveryone, retryAnalysis, syncAnalysis } from './game-analysis.js'
+import { analyzeEveryone, byPlayer, retryAnalysis, scores as grades, syncAnalysis } from './game-analysis.js'
 import { closeOverview, renderOverview } from './overview.js'
 import { openGuide } from './guide.js'
 import { openRecords } from './records.js'
+import { openRetry, retryList } from './retry.js'
+import { whyNote, whyPanel } from './why.js'
+import { deckStyle, setDeck } from './deck.js'
 import { motionLeft, playMotion, queueMotion } from './motion.js'
 import {
   completedTrick,
@@ -16,8 +19,9 @@ import {
   reviewTools,
   switchPlayer,
 } from './review-navigation.js'
-import { playerTiming, timingPanel } from './timing.js'
+import { playerTiming, timingNote, timingPanel } from './timing.js'
 import { callRecord, cpuProfiles, playerTags } from './opponents.js'
+import { mapNote } from './decision-map.js'
 import { mapPanel, renderReview, toggleChart, updateGrade } from './recap.js'
 import { icon } from './icons.js'
 import { playSound, soundFor, soundOn, toggleSound } from './sound.js'
@@ -39,6 +43,7 @@ import {
   comparison,
   setCoach,
   changeView,
+  comparisonNote,
 } from './coach.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -103,6 +108,14 @@ const identityReady = wakeFetch('/api/config').then(async (response) => {
 document.querySelectorAll('[data-icon]').forEach((i) => {
   i.outerHTML = icon(i.dataset.icon)
 })
+
+// A game left in another tab says when it needs you.
+const pageTitle = document.title
+function showTurn() {
+  const mine = document.hidden && data?.view && !data.archive && !waiting && (isTurn() || (review < 0 && isCalling()))
+  document.title = mine ? 'Your turn · ' + pageTitle : pageTitle
+}
+document.addEventListener('visibilitychange', showTurn)
 
 function toast(text) {
   $('#toast').textContent = text
@@ -171,6 +184,16 @@ function send(type, value, fields) {
   }
   socket.send(JSON.stringify({ type, value, version: data?.version, ...fields }))
 }
+// Other people are still playing this game, so leaving it by accident would hold them up.
+const othersPlaying = () => Boolean(data?.view && !lesson && !data.archive && data.view.phase !== 'over' &&
+  data.players.some((p, i) => i !== data.seat && !p.level && p.online))
+let leave
+function beforeLeaving(go) {
+  if (!othersPlaying()) return go()
+  leave = go
+  dialog('Leave this game?', `<p>The others will be left waiting for you. To come back, open this table’s link again.</p>
+    <div class="leave-choices"><button class="gold" data-do="close">Keep playing</button><button class="outline" data-do="leave-game">Leave</button></div>`)
+}
 // The choice for the next quick start. In a room the host decides instead.
 const wantsAnalysis = () => localStorage.coach === 'on'
 function savedRoom() {
@@ -186,16 +209,28 @@ function roundSteps(round, rounds) {
   return `<span class="continue-steps" aria-hidden="true">${Array.from({ length: rounds }, (_, i) => `<i class="${i < round - 1 ? 'past' : i === round - 1 ? 'now' : ''}" style="--h:${(rounds - i) / rounds}"></i>`).join('')}</span>`
 }
 let dailyHistory
+function guestDaily(day) {
+  try {
+    const played = JSON.parse(localStorage.getItem('bridge.dailyGuest'))
+    return !signedIn && played?.day === day && Number.isFinite(played.score) ? played : null
+  } catch { return null }
+}
 function dailyLine() {
   const left = Math.ceil((86400000 - (Date.now() % 86400000)) / 60000)
   const next = `${left >= 60 ? Math.floor(left / 60) + 'h ' : ''}${left % 60}m`
   const today = dailyHistory?.days.find(({ day }) => day === new Date().toISOString().slice(0, 10))
   if (today) return `${today.score.toFixed(1)}% · ${ordinal(today.rank)}/${today.players} · Next in ${next}`
+  const guest = guestDaily(new Date().toISOString().slice(0, 10))
+  if (guest) return `${guest.score.toFixed(1)}% · Next in ${next}`
   const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   return `${dailyHistory?.streak ? dailyHistory.streak + '-day streak' : day} · New hands in ${next}`
 }
 async function loadDailyHistory() {
-  if (!signedIn) return
+  if (!signedIn) {
+    const line = $('.home-daily small')
+    if (line) line.textContent = dailyLine()
+    return
+  }
   try {
     const response = await fetch('/api/daily/history', { cache: 'no-store' })
     if (!response.ok) return
@@ -715,7 +750,7 @@ function refreshCoach() {
       onEstimate: (win, exact) => {
         if (tapHint) tapHint.textContent = 'Tap again to play · Win ' + win + ' · Exact ' + exact
       },
-      onGrade: (stats, action) => updateGrade(review, stats, action),
+      onGrade: (stats, action) => updateGrade(review, stats, action, view),
     },
     refreshCoach,
   )
@@ -787,6 +822,8 @@ function render() {
   const away = data.players.findIndex((p) => !p.level && !p.online)
   const practice = data.players.filter((p) => !p.level).length === 1
   const plain = review < 0 && data.withoutAnalysis
+  // Live analysis has nothing to say between rounds, so a phone goes straight to the scores.
+  const resting = review < 0 && finished
   const others = view.active.length - (view.me < 0 ? 0 : 1)
   root.innerHTML = `${nav ? reviewTabs(data, nav.seat, { avatar, escape }) : ''}<div class="layout ${lesson ? 'solo' : ''}"><div class="game">
     ${nav ? reviewTools(nav) : lesson ? lessonStrip() : tableInfo()}
@@ -808,8 +845,9 @@ function render() {
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
       ${review < 0 ? `<button class="plain sound-toggle" data-do="sound" aria-label="Sound and vibration" title="Sound and vibration" aria-pressed="${soundOn()}">${icon(soundOn() ? 'sound' : 'mute')}</button>` : ''}
+      <button class="plain deck-toggle" data-do="deck" aria-label="Four-color deck" title="Four-color deck" aria-pressed="${deckStyle() === 'four'}"><i>♦</i><i>♣</i><i>♥</i><i>♠</i></button>
     </div>
-  </div>${lesson ? '' : `<aside data-panel="${plain ? 'board' : mobilePanel}">${plain ? '' : panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}${plain ? '' : '<section class="panel" id="coach"></section>'}${review >= 0 ? board() : ''}</aside>`}</div>`
+  </div>${lesson ? '' : `<aside data-panel="${plain || resting ? 'board' : mobilePanel}">${plain || resting ? '' : panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}${plain ? '' : '<section class="panel" id="coach"></section>'}${review >= 0 ? board() : ''}</aside>`}</div>`
   if (nav) {
     const tabs = $('.review-tab-list')
     const tab = tabs.querySelector('[aria-current="page"]')
@@ -821,6 +859,7 @@ function render() {
   renderReview(data, nav, escape)
   refreshCoach()
   if (!nav) playMotion(root)
+  showTurn()
 }
 
 // Phones and tablets have a share sheet that people already use for links.
@@ -843,7 +882,6 @@ function lobby() {
   const allowed = players.filter((p) => !p.level && p.analysis).length
   root.innerHTML = `<section class="panel lobby">
     <h2>Table lobby</h2>
-    <p>${host ? 'Invite friends with the link or fill seats with CPUs.' : 'Invite friends with the link.'}</p>
     <button class="outline copy" data-do="copy">Table ${code} ${canShare() ? icon('share') + ' Share invite' : icon('copy') + ' Copy invite link'}</button>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
     ${host ? `<button class="outline" data-do="access">Live analysis · ${allowed ? allowed + ' on' : 'Off'}</button>` : `<span>${!analysis ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
@@ -975,11 +1013,11 @@ function roomForm(code) {
     if (!name) return
     localStorage.bridgeName = name
     triedCode = form.get('code')?.toUpperCase()
-    send(join ? 'join' : 'create', null, {
+    modal.close()
+    beforeLeaving(() => send(join ? 'join' : 'create', null, {
       name,
       code: form.get('code')?.toUpperCase(),
-    })
-    modal.close()
+    }))
   }
 }
 function showJoin(code = '') {
@@ -992,7 +1030,7 @@ function showProfile(i) {
   dialog(
     selfName(i) + ' · Player history',
     `${view.active[i] === data.seat && review < 0 && !data.archive ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
-    '<p>Based on this game through the selected position. These patterns can change as you play. Some cards may have been forced. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>',
+    '<p>Based on this game through the selected position. These patterns can change as you play. Some cards may have been forced. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>' + timingNote,
   )
 }
 function profileDetails(i) {
@@ -1122,7 +1160,7 @@ document.addEventListener('click', async (event) => {
     case 'learn':
       return openGuide((_, html) => help('guide', html), { creator: isCreator(), topic: button.dataset.topic, playing: true })
     case 'map':
-      return dialog('Bids &amp; plays by round', mapPanel(nav))
+      return dialog('Bids &amp; plays by round', mapPanel(nav), mapNote)
     case 'map-jump':
       modal.close()
       if (overall) {
@@ -1181,7 +1219,10 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() })
+      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() }))
+    case 'leave-game':
+      modal.close()
+      return leave?.()
     case 'setup':
       name = $('input[name=name]')?.value.trim() || name
       return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis()),
@@ -1193,7 +1234,7 @@ document.addEventListener('click', async (event) => {
       return
     case 'setup-start':
       if (modal.open) modal.close()
-      return send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() })
+      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), cpus: cpuSetup() }))
     case 'copy':
       if (canShare()) {
         try {
@@ -1280,6 +1321,7 @@ document.addEventListener('click', async (event) => {
           ${['Choices', 'Players', 'Cards', 'Method'].map((title, i) => `<button data-do="compare-section" data-page="${title.toLowerCase()}" aria-pressed="${i === 0}">${title}</button>`).join('')}
         </div>
         <div id="comparison" data-section="choices">${comparison(view.active.map((_, i) => selfName(i)))}</div>`,
+        comparisonNote,
       )
     case 'profile':
       return showProfile(value)
@@ -1321,6 +1363,25 @@ document.addEventListener('click', async (event) => {
       )
       if (from) scrollTo({ top: 0 })
       return
+    }
+    case 'why': {
+      const score = grades.get(review)
+      if (!score?.why) return
+      const bidding = view.phase === 'call'
+      return dialog(`Why ${bidding ? 'calling ' + score.best : label(score.best)} was better`,
+        whyPanel(score.why, { bidding, names: view.active.map((_, i) => selfName(i)), mine: nav.seat === data.seat }), whyNote)
+    }
+    case 'replay-mistakes': {
+      const list = retryList(byPlayer[data.seat], grades)
+      if (list.length) openRetry(list, { dialog, players: data.players, seat: data.seat, avatar, escape })
+      return
+    }
+    case 'deck': {
+      const four = deckStyle() !== 'four'
+      setDeck(four ? 'four' : 'two')
+      toast(four ? 'Four-color deck' : 'Classic deck')
+      render()
+      return $('[data-do=deck]')?.focus({ preventScroll: true })
     }
     case 'retry-analysis':
       return retryAnalysis()

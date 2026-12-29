@@ -77,6 +77,7 @@ function tile(item, score, selected) {
   return `<button class="map-cell ${color}" style="${style}" data-do="map-jump" data-id="${item.index}" title="${hint}" aria-label="${hint}" aria-current="${selected ? 'step' : 'false'}">${bid ? `<small>${text}</small>${item.move.action}` : text}</button>`
 }
 
+export const mapNote = '<p>Choose a bid or card to replay it. Green includes moves best for both goals. Red adjusts for table size and rounds left.</p><p>Points and win gaps are added across the card plays in a round, without the bid. Each column of cards is one trick.</p>'
 export function decisionMap(nav, scores) {
   const cell = (m) => tile(m, scores.get(m.index), nav.current === m)
   const rounds = nav.allMoves.filter((m) => !m.trick)
@@ -86,9 +87,8 @@ export function decisionMap(nav, scores) {
     <span class="points">Best round points</span><span class="win">Best game win only</span><span class="forced">Forced</span>
   </div>
   <div class="map-scale">Small win drop <i></i> Blunder</div>
-  <p>Choose a bid or card to replay it. Green includes moves best for both goals. Red adjusts for table size and rounds left.</p>
   <h3>Bidding</h3><div class="map-bids">${rounds.map(cell).join('')}</div>
-  <h3>Card play</h3><p>Missed opportunities by round, excluding bids. Points and game win gaps are added across plays. Each column of cards is one trick.</p>
+  <h3>Card play</h3>
   <div class="map-grid"><div class="map-row map-head"><div class="map-totals"><span>Rd</span><span>Pts missed</span><span>Win gap</span></div>${Array.from({ length: columns }, (_, i) => `<span>T${i + 1}</span>`).join('')}</div>${rounds
     .map((r) => {
       const { points, gap, pending } = roundMisses(nav.allMoves, scores, r.round)

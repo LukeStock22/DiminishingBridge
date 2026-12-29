@@ -2,6 +2,8 @@ import { accuracyHighlights, decisionMap, roundMisses } from './decision-map.js'
 import { onAnalysis, prioritize, record, scores } from './game-analysis.js'
 import { sections } from './review-navigation.js'
 import { grade } from './review.js'
+import { retryList } from './retry.js'
+import { icon } from './icons.js'
 import { label } from './rules.js'
 
 let redraw
@@ -15,8 +17,8 @@ const pp = (x) => (x * 100).toFixed(1) + ' pp'
 export function mapPanel(nav) {
   return '<div id="decision-map">' + decisionMap(nav, scores) + '</div>'
 }
-export function updateGrade(index, stats, action) {
-  if (stats.trials >= 256) record(index, grade(stats, action))
+export function updateGrade(index, stats, action, view) {
+  if (stats.trials >= 256) record(index, grade(stats, action, view))
 }
 onAnalysis(() => redraw?.())
 export function renderReview(data, nav, escape) {
@@ -82,6 +84,7 @@ export function renderReview(data, nav, escape) {
           <span>${current.trick ? 'Trick ' + current.trick + ' · ' : ''}${played}${better ? ' → ' + fmt(current, current.best) : ''}</span>
           <b>${current.grade}</b>
         </div>
+        ${current.why && current.gap > current.margin ? `<button class="outline see-why" data-do="why">See why ${icon('right')}</button>` : ''}
         <div class="move-rates">Game win <b>${pct(current.win)}</b> · Exact call <b>${pct(current.exact)}</b></div>
         ${forced ? '<p>Only legal card. No accuracy penalty.</p>' : ''}`
       : '<p>Evaluating this decision…</p>'
@@ -94,7 +97,7 @@ export function renderReview(data, nav, escape) {
       root.innerHTML = `<h2>${seat === data.seat ? 'Your game' : escape(data.players[seat].name) + '’s game'}</h2>
    <div class="review-body"></div>
    <details class="review-help"><summary>How to read this review</summary>
-   <p>Both accuracy scores cover the full game. The chart and top choices follow your move filter. The arrow points from the actual move to the top simulated game-win estimate. Select a bar to replay that decision. Height shows the game-win forecast, including V2 at 3–6 seats when later rounds remain. Coral marks a gap larger than sampling uncertainty.</p>
+   <p>Both accuracy scores cover the full game. The chart and top choices follow your move filter. The arrow points from the actual move to the top simulated game-win estimate. Select a bar to replay that decision. Height shows the displayed game win, which includes the winner forecast at 3–6 seats when later rounds remain. Coral marks a gap larger than sampling uncertainty.</p>
    <p>Missed points compare each choice with the best expected round score. Grades and win gaps compare simulated win rates alone. One pp means one percentage point. Round totals sum card decisions only, including small uncertain gaps. Forced plays add zero. These totals measure missed opportunities and can exceed the possible score or 100 pp.</p>
    <p>Grades use Personal information before the move, even when you show the completed trick. Estimates may change as more deals are simulated.</p>
    <p class="review-thresholds"></p></details>`
@@ -114,6 +117,8 @@ export function renderReview(data, nav, escape) {
     const scroll = body.querySelector(
       wholeGame && !bidding ? '.timeline.whole' : '.timeline:not(.whole)',
     )?.scrollLeft
+    // Offered once every move is graded, so the list does not change under someone.
+    const replay = seat === data.seat && nav.allMoves.every((m) => scores.has(m.index)) ? retryList(nav.allMoves, scores).length : 0
     const html = `
    ${accuracyHighlights(nav, scores)}
    <button class="outline map-open" data-do="map">Bids &amp; plays by round <span aria-hidden="true">↗</span></button>
@@ -135,6 +140,7 @@ export function renderReview(data, nav, escape) {
        .join('') ||
      (ready.length < moves.length ? '<p>Analyzing decisions…</p>' : '<p>No clear misses found.</p>')
    }
+   ${replay ? `<button class="outline map-open" data-do="replay-mistakes">Replay your ${replay > 1 ? replay + ' biggest mistakes' : 'mistake'}</button>` : ''}
    <button class="outline map-open" data-do="opportunities">Hand opportunities <span aria-hidden="true">↗</span></button>`
     // Replacing a button mid-tap loses the tap, so leave the page alone unless something changed.
     if (html === shown) return

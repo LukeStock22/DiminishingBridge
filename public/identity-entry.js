@@ -104,10 +104,10 @@ async function showAccount() {
         <div><b data-stat="bidding">–</b><span>Bidding accuracy</span></div>
         <div><b data-stat="cardPlay">–</b><span>Card play accuracy</span></div>
       </div>
-      <div class="account-foot"><p class="account-note" data-identity-stats role="status"></p>
+      <p class="account-note" data-identity-stats role="status"></p>
+      <div class="account-head"><h3>Saved games</h3>
         <button class="plain" data-identity-info aria-expanded="false" aria-controls="account-info" aria-label="Which games count" title="Which games count">${icon('info')}</button></div>
       <p class="account-info" id="account-info" hidden>Accuracy covers games you played with live analysis off from the first bid to the last card. Games against CPUs count, including Quick start.</p>
-      <h3>Saved games</h3>
       <div class="account-games" data-identity-games><p>Loading…</p></div>
     </div>`
   const view = dialog.querySelector('.account')

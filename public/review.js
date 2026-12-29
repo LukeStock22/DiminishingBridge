@@ -1,6 +1,7 @@
 import impact from './bonus-impact.js'
 import { forecastSearch } from './forecast.js'
 import { futureScores, seeded } from './model.js'
+import { outcome } from './why.js'
 
 // A square root partially compensates for early-round dilution without
 // grading a small chance difference as if it decided the final round.
@@ -10,12 +11,14 @@ export function blunderLimit(count, size) {
   return 0.1 * Math.min(1, Math.sqrt(gains[size] / gains[1]))
 }
 
-export function grade(stats, action) {
+// `view` is the position before the choice. With it, the grade can also say what each choice led to.
+export function grade(stats, action, view) {
   const limit = blunderLimit(stats.seatCount, stats.roundSize)
   const played = stats.rows.find((r) => r.action === action)
   const best = stats.rows[0]
   const gap = stats.playedGap?.gap ?? 0
   const margin = stats.playedGap?.margin ?? 0
+  const explain = (row) => outcome(row, view.phase === 'call' ? row.action : view.calls[view.me], view.me)
   const points = Math.max(...stats.rows.map((r) => r.score)) - played.score
   const grade =
     stats.rows.length === 1
@@ -39,6 +42,10 @@ export function grade(stats, action) {
     exact: played.exact,
     best: best.action,
     trials: stats.trials,
+    ...(view && stats.rows.length > 1 ? {
+      choices: [...stats.rows].sort((a, b) => b.win - a.win).map((r) => ({ action: r.action, win: r.win })),
+      why: { played: explain(played), best: explain(best) },
+    } : {}),
   }
 }
 
@@ -62,7 +69,7 @@ export function reviewer() {
         search.add(pool[n++])
         if (search.finished) break
       }
-      return grade(search.results(action), action)
+      return grade(search.results(action), action, view)
     }
     const first = score(256)
     return first.gap >= Math.min(0.025, first.limit * 0.4) && !search.finished ? score(1024) : first

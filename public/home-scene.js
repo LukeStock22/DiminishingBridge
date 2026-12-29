@@ -14,7 +14,6 @@ const suits = ['♦', '♣', '♥', '♠']
 const cardName = (c) => face(c) + suits[suit(c)] + '︎'
 const percent = (p) => Math.round(p * 100) + '%'
 const tilt = 46
-const points = game.rounds.reduce((n, r) => n + 1 + r.size, 2)
 
 export const sceneMarkup = `<div class="scene" aria-hidden="true">
     <div class="scene-hud"><div class="scene-steps">${Array.from({ length: game.total }, (_, i) => `<i style="--h:${(game.total - i) / game.total}"></i>`).join('')}</div>
@@ -132,9 +131,10 @@ export function startScene(root) {
   const sight = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting))
   sight.observe(root)
 
-  // The four shares fill the height, so the areas always add to 100%.
-  function drawShares(rows) {
-    const x = (i) => (i / (points - 1)) * 300
+  // The four shares fill the height, so the areas always add to 100%. The game so far fills the width.
+  function drawShares(rows, span = rows.length - 1) {
+    if (rows.length === 1) rows = [rows[0], rows[0]]
+    const x = (i) => (i / Math.max(1, span)) * 300
     let base = rows.map(() => 100)
     areas.forEach((path, seat) => {
       const top = rows.map((row, i) => base[i] - row[seat] * 100)
@@ -156,7 +156,7 @@ export function startScene(root) {
         const t = Math.min(1, (now - start) / 520)
         const ease = 1 - (1 - t) ** 3
         const row = share.map((p, i) => from[i] + (p - from[i]) * ease)
-        drawShares([...settled, row])
+        drawShares([...settled, row], settled.length - 1 + ease)
         if (t < 1 && root.isConnected && length === history.length) requestAnimationFrame(frame)
         else resolve()
       }
@@ -219,6 +219,9 @@ export function startScene(root) {
     let order = 0
     for (let i = 0; i < round.size; i++)
       for (let seat = 0; seat < 4; seat++) addCard(round.hands[seat][i], seat, i, round.size, order++)
+    // The next choices are already laid out while the cards go round.
+    $('.home-choices h3').innerHTML = '<span>Win chance by bid</span><small></small>'
+    columns.innerHTML = round.bid.steps[0].map(([action], i) => `<div class="waiting" style="--i:${i}"><b></b><i></i><span>${action}</span></div>`).join('')
     await wait(index ? 260 : 120)
     cards.forEach((card, i) => move(card, { at: 'hand' }, { delay: i * 46, duration: 640, lift: 90 }))
     await wait(cards.length * 46 + 620)

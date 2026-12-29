@@ -4,7 +4,10 @@ export const rank = (card) => (card % 13) + 2
 export const face = (card) => (rank(card) <= 10 ? String(rank(card)) : 'JQKA'[rank(card) - 11])
 export const label = (card) => face(card) + '♦♣♥♠'[suit(card)]
 // Court drawings are large, so the page uses images made from their SVG files.
-export const file = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + (/[JQK]/.test(face(card)) ? '.webp' : '.svg')
+// With four colors, diamonds are blue and clubs are green.
+let four = false
+export const useFourColors = (on) => { four = on }
+export const file = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + (four && suit(card) < 2 ? '-4' : '') + (/[JQK]/.test(face(card)) ? '.webp' : '.svg')
 export const points = (call, won) => won + (call === won ? 10 : 0)
 
 export function shuffle(cards, random = Math.random) {

@@ -197,10 +197,12 @@ function enqueue(action) {
     console.error('Game processing failed.')
   })
 }
+const saveWaits = [250, 750, 2000, 4000, 8000]
 async function save(room) {
   if (!store) return
   try {
-    await store.save(room)
+    // About 15 seconds in all, enough for the database to wake up or reconnect.
+    await store.save(room, saveWaits)
   } catch {
     // A failed or ambiguous write must not be acknowledged as a durable move.
     console.error('Game storage is unavailable; stopping to protect saved games.')

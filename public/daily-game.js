@@ -451,6 +451,7 @@ export function openDaily(mode = 'daily') {
   // The score is worth keeping, so signing in comes here instead of before the first hand.
   function finishGuest() {
     const score = result.total / handCount
+    if (standard && !past) try { localStorage.setItem('bridge.dailyGuest', JSON.stringify({ day: game.day, score })) } catch {}
     show(`<div class="daily-result"><span class="daily-date">${date} · UTC</span>
       <h3 class="daily-guest-score" style="color:${scoreColor(score)}">${score.toFixed(1)}%</h3><b>Exact call score</b></div>
       <div class="daily-guest"><p>Sign in to save this score, see your rank and compare every bid with the best one.</p>

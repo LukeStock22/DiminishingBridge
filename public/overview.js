@@ -4,6 +4,7 @@ import { momentX } from './game-odds.js'
 import { onOpportunities, opportunityTotals } from './hand-opportunities.js'
 import { icon } from './icons.js'
 import { label } from './rules.js'
+import { retryList } from './retry.js'
 import { movement, standings } from './standings.js'
 
 // You are always gold. Rivals keep one color each in seat order, and the sixth onward are dashed.
@@ -103,7 +104,7 @@ export function renderOverview(root, data, { avatar, escape, tabs }) {
       <p class="overview-error" role="alert" hidden>Analysis stopped. <button class="plain" data-do="retry-analysis">Try again</button></p>
     </section>
     <div class="overview-pair">
-      <section class="panel overview-mistakes"><div class="overview-title"><h3>Biggest mistakes</h3><small>Win chance lost</small></div><div class="overview-moves"></div></section>
+      <section class="panel overview-mistakes"><div class="overview-title"><h3>Biggest mistakes</h3><small>Win chance lost</small></div><div class="overview-moves"></div><button class="outline map-open" data-do="replay-mistakes" hidden></button></section>
       <section class="panel overview-hands">
         <div class="overview-title"><h3>Hand opportunities ${info('hands-note', 'About hand opportunities')}</h3></div>
         ${note('hands-note', 'What each player’s starting hands were worth before any card was played. It shows how good the cards were, not how well they were used. Playoffs are left out.')}
@@ -207,6 +208,10 @@ export function renderOverview(root, data, { avatar, escape, tabs }) {
     write(list, worst.map((m) => `<button class="moment ${m.seat === own ? 'own' : ''}" data-do="map-jump" data-id="${m.index}">
         ${avatar(players[m.seat])}<span><strong>${name(m.seat)}</strong><small>${place(m)}</small></span><span>${change(m)}</span><b>−${pp(m.score.gap)}</b></button>`).join('') ||
       `<p>${done < total ? 'Analyzing…' : 'No clear mistakes in this game.'}</p>`)
+    const again = byPlayer[own]?.every((m) => scores.has(m.index)) ? retryList(byPlayer[own], scores).length : 0
+    const replay = page.querySelector('[data-do=replay-mistakes]')
+    replay.hidden = !again
+    write(replay, `Replay your ${again > 1 ? again + ' biggest mistakes' : 'mistake'} ${icon('right')}`)
     if (focused && !list.contains(document.activeElement)) list.querySelector(`[data-id="${focused}"]`)?.focus({ preventScroll: true })
     opportunityTotals(players).forEach((summary, seat) => {
       page.querySelector(`[data-exact="${seat}"]`).textContent = summary ? (summary.exact * 100).toFixed(1) + '%' : '…'

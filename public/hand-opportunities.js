@@ -114,7 +114,6 @@ export function openOpportunities(data, dialog, escape, startMetric = 'exact') {
     .map((card) => `<img src="${file(card)}" alt="${label(card)}" loading="lazy">`).join('')
   let metric = startMetric, selected
   dialog('Hand opportunities', `<div id="hand-opportunities">
-    <p>Estimates use only each player's starting hand and the round setup. They describe opportunities, not playing skill or guaranteed outcomes. Regular-round averages and totals exclude playoffs.</p>
     <div class="opportunity-controls">
       <div class="review-sections opportunity-metric" role="group" aria-label="Opportunity metric">
         <button type="button" data-metric="exact" aria-pressed="${metric === 'exact'}">Exact call %</button>
@@ -124,19 +123,19 @@ export function openOpportunities(data, dialog, escape, startMetric = 'exact') {
     <p class="opportunity-progress" role="status"></p>
     <div id="opportunity-content" class="opportunity-content"></div>
     <p class="opportunity-error" role="alert" hidden>Analysis stopped. <button type="button" class="plain" data-opportunity-retry>Retry</button></p>
-    <p class="opportunity-note">Each hand uses ${opportunityTrials.toLocaleString()} shared simulated deals. A check means the actual bid matches a best bid for the selected metric. Close estimates can change.</p>
     <dialog class="opportunity-dialog" aria-labelledby="opportunity-dialog-title">
       <div class="paneltitle"><h2 id="opportunity-dialog-title"></h2><button type="button" class="plain" data-close-hand aria-label="Close hand details">×</button></div>
       <div class="opportunity-hand"><div class="opportunity-cards"></div><p></p></div>
     </dialog>
-  </div>`)
+  </div>`, `<p>What each starting hand was worth before any card was played. It shows how good the cards were, not how well they were used. Averages and totals leave out playoffs.</p>
+    <p>Colors compare players in the same round. Green is higher and red is lower. Gray means there is little or nothing to compare. A check means the player made a best bid.</p>
+    <p>Each hand uses ${opportunityTrials.toLocaleString()} simulated deals, so close estimates can change.</p>`)
   const root = document.querySelector('#hand-opportunities')
   const content = root.querySelector('.opportunity-content')
   const handDialog = root.querySelector('.opportunity-dialog')
 
   function drawContent() {
-    content.innerHTML = `<p class="opportunity-legend">Colors compare players in the same round. Green is higher and red is lower. Gray means one player, incomplete analysis, or a spread below ${metric === 'exact' ? '3 percentage points' : '0.5 points'}.</p>
-        <div class="opportunity-grid" tabindex="0" role="region" aria-label="Hand opportunities by player and round">
+    content.innerHTML = `<div class="opportunity-grid" tabindex="0" role="region" aria-label="Hand opportunities by player and round">
           <div class="opportunity-grid-row opportunity-grid-head" style="--rounds:${rounds.length}">
             <span>${metric === 'exact' ? 'Player / avg' : 'Player / total'}</span>${rounds.map((round) => `<span>${roundName(items.find((item) => item.round === round))}</span>`).join('')}
           </div>

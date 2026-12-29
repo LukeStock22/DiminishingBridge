@@ -176,10 +176,24 @@ export class GameStore {
     })
   }
 
-  async save(room) {
-    const snapshot = roomSnapshot(room)
-    const bytes = gzipSync(JSON.stringify(snapshot))
+  // Every attempt writes the same bytes under the same revision, so trying again is always safe.
+  // `waits` are the pauses before each further attempt, in milliseconds.
+  async save(room, waits = []) {
+    const bytes = gzipSync(JSON.stringify(roomSnapshot(room)))
     const revision = (room.persistenceRevision ?? 0) + 1
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.write(room, bytes, revision, attempt > 0)
+      } catch (error) {
+        // Someone else saved a newer version of this table. Waiting cannot fix that.
+        if (error.stale || attempt >= waits.length) throw error
+        console.warn('Could not save a table. Trying again.')
+        await new Promise((resolve) => setTimeout(resolve, waits[attempt]))
+      }
+    }
+  }
+
+  async write(room, bytes, revision, again) {
     const client = await this.pool.connect()
     try {
       await client.query('BEGIN')
@@ -187,7 +201,14 @@ export class GameStore {
         VALUES ($1, $2, $3) ON CONFLICT (code) DO UPDATE SET
         revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, updated_at = now()
         WHERE bridge_rooms.revision < EXCLUDED.revision`, [room.code, revision, bytes])
-      if (!written.rowCount) throw Error('Stale table revision.')
+      if (!written.rowCount) {
+        // The connection can drop after the database has saved but before it says so.
+        const [row] = again ? (await client.query('SELECT revision, snapshot FROM bridge_rooms WHERE code = $1', [room.code])).rows : []
+        if (!row || Number(row.revision) !== revision || !bytes.equals(row.snapshot)) throw Object.assign(Error('Stale table revision.'), { stale: true })
+        await client.query('ROLLBACK')
+        room.persistenceRevision = revision
+        return
+      }
       await client.query('DELETE FROM bridge_room_players WHERE room_code = $1', [room.code])
       for (const player of room.players) {
         if (player.userId && !player.level)

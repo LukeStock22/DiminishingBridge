@@ -49,11 +49,11 @@ export function valueDemo(lead = 0) {
   <div class="lab-tabs">${[-10, 0, 10].map((d) => `<button data-gap="${d}" aria-pressed="${lead === d}">${d === 0 ? 'Level' : d < 0 ? '10 behind' : '10 ahead'}</button>`).join('')}</div>
   <p>Four rounds left · Only your score changes</p>
   <div aria-live="polite">${players.map((name, i) => `<div class="value-row"><span>${name} · ${scores[i]}</span><span><i style="width:${pct(probabilities[i])}"></i></span><b>${pct(probabilities[i])}</b></div>`).join('')}</div>
-  <p>The bars use the first experimental model. All seats have identical histories. For your seat, changing the training data gives these estimates.</p>
-  <div class="lesson-example" aria-live="polite"><b>V1<br>${pct(probabilities[0])}</b><b>V2<br>${pct(updated[0])}</b><b>V2 scores only<br>${pct(noHistory[0])}</b></div>
-  <p>V2 trained on a wider mix of tables. The scores-only version also knows the table size and rounds remaining. It ignores playing habits.</p>
+  <p>The bars use the first version. All seats have identical histories. For your seat, changing the training data gives these estimates.</p>
+  <div class="lesson-example" aria-live="polite"><b>First version<br>${pct(probabilities[0])}</b><b>Live version<br>${pct(updated[0])}</b><b>Scores only<br>${pct(noHistory[0])}</b></div>
+  <p>The live version trained on a wider mix of tables. The scores-only version also knows the table size and rounds remaining. It ignores playing habits.</p>
   <details><summary>Inspect all 12 inputs for your seat</summary>
-  <p>V1 and V2 use the same 12 measurements for each seat. In the scores-only comparison, inputs 7–11 (x[6] through x[10]) are all set to zero during training and prediction. It sees the projected score after this round and uses earlier public history. No future cards, opponent identities or CPU settings enter the network.</p>
+  <p>Both versions use the same 12 measurements for each seat. In the scores-only comparison, inputs 7–11 (x[6] through x[10]) are all set to zero during training and prediction. It sees the projected score after this round and uses earlier public history. No future cards, opponent identities or CPU settings enter the network.</p>
   <ol>${names.map((name, i) => `<li><b>${name}</b><br>${steps[i]}<br><code>x[${i}] = ${xs[0][i]}</code></li>`).join('')}</ol>
   <p>For a score gap, divide by 6 × √rounds left, then limit the result to −4 through 4. Here 6 × √4 = 12. A ten-point lead generally matters more near the end, when opponents have fewer chances to catch up.</p>
   <p>We add a few imagined observations to keep small samples from dominating. For example, a player who has hit one call in one round starts at (1 + 2) ÷ (1 + 4) = 60% for input 7. Input 9 uses the style calculation in Details. With zero evidence, 0.05 + 0.9 ÷ (1 + exp(0)) = 0.5.</p>
@@ -62,15 +62,15 @@ export function valueDemo(lead = 0) {
 
 export function valueLesson() {
   return `<h3>What is a lead worth?</h3>
-  <p>The card network ranks individual plays. The value network estimates who will win the whole game after this round. Try changing your lead over West.</p>
+  <p>The card network ranks individual plays. The winner forecast is a second network. It estimates who will win the whole game after this round. Try changing your lead over West.</p>
   ${valueDemo()}
   <details><summary>One hand · 100,000 trials per bid</summary>
   <p>You hold A♥, 10♠, 8♠ and 5♠. You lead on points, 89 to 64, 78 and 60. Three rounds will follow. Which bid gives you the best chance of winning the game?</p>
   <ol><li>Deal the other hands and unused cards in one possible way. Simulate the other bids. Try your five bids against the same deal. Resolve the opening lead for each bid, play out the round and score it.</li>
   <li><b>Simulation</b> adds points from simulated later rounds. Record a win as 1, a loss as 0 and a tied lead as a fraction.</li>
-  <li><b>V2</b> takes each resulting scoreboard, the number of rounds left and public history. Its trained weights stay fixed. Record its estimated win chance instead of that single future result.</li>
+  <li><b>Winner forecast</b> takes each resulting scoreboard, the number of rounds left and public history. Its trained weights stay fixed. Record its estimated win chance instead of that single future result.</li>
   <li>Average each column separately over 100,000 scenarios. The final column combines the two percentages for each bid. This is an offline experiment.</li></ol>
-  <table><thead><tr><th>Bid</th><th>Sim.</th><th>V2</th><th>Blend</th></tr></thead><tbody>
+  <table><thead><tr><th>Bid</th><th>Sim.</th><th>Forecast</th><th>Blend</th></tr></thead><tbody>
   <tr><td>0</td><td>73.58%</td><td>84.02%</td><td>81.31%</td></tr>
   <tr><td>1</td><td>77.09%</td><td>86.35%</td><td>83.95%</td></tr>
   <tr><td>2</td><td>83.82%</td><td>90.35%</td><td>88.66%</td></tr>
@@ -79,8 +79,8 @@ export function valueLesson() {
   </tbody></table>
   <p>Both favor calling 3. You hit that call 56.13% of the time. Your chance of winning the game is higher because you already lead by 11 points. This hand shows how the estimates differ. It cannot establish which is more accurate.</p></details>
   <details><summary>Why mix two estimates?</summary>
-  <p>Simulation samples one future per scenario. V2 learned from many finished games, so it can average away some luck. It can also misread a table that differs from training. Mixing helps when the two methods make different errors. They share the same simulated round, so both can be wrong together.</p>
-  <p>In the 4,800-game study V2 had the smallest squared error. The blend had the smallest calibration gap. At 100,000 trials there is less sampling noise, so the best weight could change. We keep the original weight fixed to test that question fairly.</p></details>
+  <p>Simulation samples one future per scenario. The winner forecast learned from many finished games, so it can average away some luck. It can also misread a table that differs from training. Mixing helps when the two methods make different errors. They share the same simulated round, so both can be wrong together.</p>
+  <p>In the 4,800-game study the winner forecast had the smallest squared error. The blend had the smallest calibration gap. At 100,000 trials there is less sampling noise, so the best weight could change. We keep the original weight fixed to test that question fairly.</p></details>
   <h4>Where it fits</h4>
   <div class="flow"><b>Sample hands</b><b>Play this round</b><b>Score it</b><b>Predict the winner</b></div>
   <p>One decision can produce many different scoreboards. Live analysis can ask the network about each scoreboard, then average the answers using the same deal weights as the simulation.</p>
@@ -89,7 +89,7 @@ export function valueLesson() {
   <li>Try both leads on that same deal. Simulate legal replies until the round ends. Add each player’s tricks and 10 points for an exact call.</li>
   <li>Suppose 8♠ leads to 60, 60, 55, 50 with the example histories above. With four rounds left, this network gives you ${pct(valueExample(0).probabilities[0])}. Record that number for 8♠. Do the same for 2♣ with its own resulting scores.</li>
   <li>Repeat across possible deals. Give more weight to those that better explain public bids and plays. For example, chances of 40% and 20% with weights 3 and 1 average to (3 × 40% + 1 × 20%) ÷ 4 = 35%.</li></ol>
-  <p>Live analysis combines two estimates in eligible Personal games. Simulation plays out later rounds. V2 estimates the winner directly from each projected scoreboard. Both methods still need many possible deals for this round.</p></details>
+  <p>Live analysis combines two estimates in eligible Personal games. Simulation plays out later rounds. The winner forecast works directly from each projected scoreboard. Both methods still need many possible deals for this round.</p></details>
   <details><summary>Why giving up a trick can help</summary><p>If West needs one more trick to hit a bid, beating West might deny an 11-point finish. Giving that trick to a distant rival could help you even if you gain no points. The network sees the resulting standings. The card search must still discover which plays produce them.</p></details>
   <details><summary>How 12 inputs become a table of chances</summary>
   <p>Each player goes through the same 16 neurons. This keeps the model from favoring a particular seat number. Each neuron multiplies the inputs by learned weights, adds the products and applies tanh, a curve that limits the result to −1 through 1.</p>
@@ -99,7 +99,7 @@ export function valueLesson() {
   <details><summary>How it learns and where it can fail</summary>
   <p>We played 12,000 games with three to six seats and stored 132,000 scoreboards. The training answer was the final winner after playoffs. We minimized log loss, so a wrong prediction made with strong confidence mattered more.</p>
   <p>For each seat, the update starts with predicted probability minus 1 if it won, or minus 0 otherwise. If the winner had a 30% forecast, that difference is −0.70. Backpropagation carries these differences through the weights. Adam adjusts their step sizes over six passes in batches of 128.</p>
-  <p>The model saw simulated players. It can mistake a lucky streak for skill. The experiment skips the network when no ordinary rounds remain and splits tied win credit evenly. The real game plays off ties. Live analysis uses V2 for part of the displayed odds. It does not choose the recommended move.</p></details>`
+  <p>The model saw simulated players. It can mistake a lucky streak for skill. The experiment skips the network when no ordinary rounds remain and splits tied win credit evenly. The real game plays off ties. Live analysis uses it for part of the displayed odds. It does not choose the recommended move.</p></details>`
 }
 
 export function valueResearch() {
@@ -208,7 +208,7 @@ export function metricsLesson() {
   <details><summary>Log loss · How surprised was the model?</summary>
   <p>Take the negative natural logarithm of the probability assigned to what happened. A player given 70% loses, so the observed result had probability 30%. The loss is −ln(0.30) ≈ 1.204. If the forecast was 99%, losing costs −ln(0.01) ≈ 4.605.</p>
   <p>For the whole table we use the chance assigned to the actual winner. We average across games and use a floor of 0.000001 to avoid taking the logarithm of zero.</p></details>
-  <p>Better forecasts and stronger play are separate tests. The Model history tab shows both.</p>`
+  <p>Better forecasts and stronger play are separate tests. Research studies shows both.</p>`
 }
 
 const generations = [
@@ -370,8 +370,8 @@ function patternLesson() {
 }
 
 export function historyLesson() {
-  return `<h3>What changed in the game?</h3>
-  <p><b>Live today</b> · Second learned bidder and Generation 6 card play. These dates track releases in the game code. The experiments below run separately.</p>
+  return `<h3>What did each test show?</h3>
+  <p><b>Live today</b> · Second learned bidder and Generation 6 card play.</p>
   <details><summary>Dec 28 · Can more training help table-size specialists?</summary>
     <p>In the first test, the shared correction saw 36,072 games. Each independent network saw only 4,008. We are now giving every network 36,072 examples, then testing on the same fresh games.</p>
     <p>Imagine the four-player model. It learns from four-player games only. Its shared rival studies the same number of games spread across 2–10 players. We also compare a shared model trained on the entire pool.</p>
@@ -539,17 +539,7 @@ export function historyLesson() {
       <p>To soften the result, raise each probability to the power 0.99059, then divide by the new total. This moves predictions slightly toward equal chances without changing who leads. We tested the live forecast separately with power 0.96151.</p>
     </details>
   </details>
-  <details open><summary>Dec 23 to 24 · Releases</summary>
-  <div class="release-line">
-    <h4>Dec 23, 2026 · First learned bidder</h4>
-    <p>Replaced a hand-strength estimate for some simulated calls with a network that learns from round scores. The original formula remains in use for Medium.</p>
-    <h4>Dec 23 · Bidder update</h4>
-    <p>Added information about empty suits, long suits and runs of high cards. Four-player exact calls rose from 61.33% to 61.98% across 25,000 paired deals. In 20,000 paired games, wins rose from 44.36% to 45.945%.</p>
-    <h4>Dec 23 · First card network</h4>
-    <p>Learned from 600,000 pairs of plays. Each pair tried two cards on the same deal. The model rewarded your points and subtracted 35% of the opponents’ average points, then divided by 10 for training.</p>
-    <h4>Dec 24 · Generation 6 released</h4>
-    <p>Six training steps added 3.6 million comparisons. Against the original network, wins rose from 24.66% to 30.88% in one test and from 24.44% to 30.89% in a repeat.</p>
-  </div>
+  <details><summary>Dec 24 · How Generation 6 was chosen</summary>
   <details><summary>How we measured the 6.22-point gain</summary>
   <p>Replay 10,000 four-player games twice, with the same deals, same bidder and same three rivals. Only the first player’s card network changes. Count winners after playoffs.</p>
   <div class="equation">(3,088 − 2,466) ÷ 10,000<br>= 0.0622 = +6.22 percentage points<br>Approximate 95% margin ±0.94 pp</div>

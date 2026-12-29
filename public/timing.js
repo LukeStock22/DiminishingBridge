@@ -122,6 +122,8 @@ function timeline({ plays, wins, round, miss }, size = plays.length) {
   return `<div class="trick-strip"><b class="${accuracy}" title="${round ? (miss ? 'Off by ' + miss : 'Exact call') : 'In play'}">${round ? 'R' + round : 'Now'}</b>${cells}</div>`
 }
 
+export const timingNote = '<p><b>Trick timing.</b> One box per trick, earliest first. Green is a win. Gold is a spade the player did not have to use. Round labels are green for an exact call, yellow for off by one and red for a bigger miss.</p><p>Early, middle and late split each round of three or more tricks into thirds. Timing tags need at least three rounds.</p>'
+
 export function timingPanel(view, i, summary) {
   const { rows, wins, spades, leads, multi, runs, longest } = summary
   const history = [...view.played, ...view.trick]
@@ -141,13 +143,12 @@ export function timingPanel(view, i, summary) {
     .reverse()
     .map((r) => timeline(r))
     .join('')}</div>
-  <p class="timing-note">Round labels show exact calls in green, off by one in yellow and larger misses in red. One box per trick, earliest first. Green marks a win. Gold marks a spade led or played off-suit when a later card proved a plain suit was available.</p>
+
   ${
     rows.some((r) => r.plays.length >= 3)
       ? `<table><thead><tr><th>Timing</th><th>Early</th><th>Middle</th><th>Late</th></tr></thead><tbody>${chart('Wins', wins)}${chart('Optional ♠', spades)}</tbody></table>
   <p class="timing-note">Longest run · ${longest} ${longest === 1 ? 'win' : 'wins'}${multi ? `<br>Consecutive wins · ${runs} of ${multi} rounds with multiple wins` : ''}
-  ${total ? `<br>Optional spades · ${leads} led, ${total - leads} played off-suit` : ''}</p>
-  <p class="timing-note">Counts use thirds of completed rounds with at least three tricks. Timing tags need five events across at least three rounds. Run and spread tags need three rounds with multiple wins.</p>`
+  ${total ? `<br>Optional spades · ${leads} led, ${total - leads} played off-suit` : ''}</p>`
       : ''
   }
   `

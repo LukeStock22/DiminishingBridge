@@ -98,7 +98,7 @@ test('review uses the same Personal game-win forecast as the live worker', () =>
 
 test('the guide compares fitted V3 coefficients while defaulting to live V2', () => {
   assert.deepEqual(researchWeights, JSON.parse(readFileSync('research/odds-frozen.json')).weights)
-  assert.match(blendDemo(), /V2 weight/)
-  assert.match(blendDemo({ third: 1 }), /V3 weight/)
-  assert.match(blendDemo({ third: 1 }), /Research only/)
+  assert.match(blendDemo(), /Winner forecast</)
+  assert.match(blendDemo({ third: 1 }), /In testing.*aria-pressed="true"|aria-pressed="true">In testing/)
+  assert.match(blendDemo({ third: 1 }), /Not live/)
 })
