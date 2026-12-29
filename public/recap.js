@@ -1,4 +1,5 @@
 import { accuracyHighlights, decisionMap, roundMisses } from './decision-map.js'
+import { about } from './explain.js'
 import { onAnalysis, prioritize, record, scores } from './game-analysis.js'
 import { sections } from './review-navigation.js'
 import { grade } from './review.js'
@@ -48,12 +49,15 @@ export function renderReview(data, nav, escape) {
   const made = results.filter((r) => r.bid === r.won).length
   function draw() {
     const map = document.querySelector('dialog[open] #decision-map')
-    if (map) {
+    const content = map && decisionMap(nav, scores)
+    // Other players' analysis redraws this too, and replacing a button mid-tap loses the tap.
+    if (map && content !== map.written) {
+      map.written = content
       const offset = map.querySelector('.map-grid').scrollLeft
-      const focus = document.activeElement?.dataset?.id
-      map.innerHTML = decisionMap(nav, scores)
+      const { id, explain } = map.contains(document.activeElement) ? document.activeElement.dataset : {}
+      map.innerHTML = content
       map.querySelector('.map-grid').scrollLeft = offset
-      if (focus) map.querySelector(`[data-id="${focus}"]`)?.focus({ preventScroll: true })
+      if (id ?? explain) map.querySelector(id ? `[data-id="${id}"]` : `[data-explain="${explain}"]`)?.focus({ preventScroll: true })
     }
     const full = bidding || wholeGame
     const rows = moves.map((m) => ({ ...m, ...scores.get(m.index) }))
@@ -85,11 +89,11 @@ export function renderReview(data, nav, escape) {
           <b>${current.grade}</b>
         </div>
         ${current.why && current.gap > current.margin ? `<button class="outline see-why" data-do="why">See why ${icon('right')}</button>` : ''}
-        <div class="move-rates">Game win <b>${pct(current.win)}</b> · Exact call <b>${pct(current.exact)}</b></div>
+        <div class="move-rates">Game win${about('win')} <b>${pct(current.win)}</b> · Exact call <b>${pct(current.exact)}</b></div>
         ${forced ? '<p>Only legal card. No accuracy penalty.</p>' : ''}`
       : '<p>Evaluating this decision…</p>'
     const missed = `<table class="missed-table" aria-label="Missed opportunities in ${current.round}">
-      <thead><tr><th>Missed</th><th>Expected pts</th><th>Win chance</th></tr></thead>
+      <thead><tr><th>Missed${about('missed')}</th><th>Expected pts</th><th>Win chance</th></tr></thead>
       <tbody><tr><td>This ${current.trick ? 'play' : 'bid'}</td>${current.grade ? `<td>${current.points.toFixed(2)}</td><td>${pp(current.gap)}</td>` : '<td colspan="2">Analyzing…</td>'}</tr>
       ${bidding ? '' : `<tr><td>${round} · Card plays</td>${totals.pending ? `<td colspan="2">${totals.total - totals.pending}/${totals.total} analyzed</td>` : `<td>${totals.points.toFixed(2)}</td><td>${pp(totals.gap)}</td>`}</tr>`}
       </tbody></table>`
@@ -128,8 +132,8 @@ export function renderReview(data, nav, escape) {
    ${detail}
    ${missed}
    <div class="recap-title">${sections[section]} <span>${ready.length}/${moves.length} analyzed</span></div>
-   <div class="recap-metrics"><div>Top choices<b>${scored.length ? picks + '/' + scored.length : '–'}</b></div><div>Close<b>${scored.filter((r) => r.grade === 'Close').length}</b></div><div>Avg. win drop<b>${scored.length ? pp(loss / scored.length) : '–'}</b></div></div>
-   <div class="recap-title">Biggest misses <span>Full game</span></div>
+   <div class="recap-metrics"><div>Top choices${about('top')}<b>${scored.length ? picks + '/' + scored.length : '–'}</b></div><div>Close${about('close')}<b>${scored.filter((r) => r.grade === 'Close').length}</b></div><div>Avg. win drop${about('drop')}<b>${scored.length ? pp(loss / scored.length) : '–'}</b></div></div>
+   <div class="recap-title"><span>Biggest misses${about('grades')}</span> <span>Full game</span></div>
    ${
      important
        .slice(0, 3)
@@ -154,7 +158,9 @@ export function renderReview(data, nav, escape) {
       const button =
         focused.dataset.do === 'jump'
           ? `${focusTarget}[data-id="${focused.dataset.id}"]`
-          : `[data-do="${focused.dataset.do}"]`
+          : focused.dataset.explain
+            ? `[data-explain="${focused.dataset.explain}"]`
+            : `[data-do="${focused.dataset.do}"]`
       body.querySelector(button)?.focus({ preventScroll: true })
     }
   }

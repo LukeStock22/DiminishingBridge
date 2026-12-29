@@ -34,7 +34,7 @@ const boards = {
 // Same formula as the game review.
 function accuracy(phase) {
   return `CASE WHEN (a.result->'${phase}'->>'count')::int > 0
-    THEN greatest(0, 100 - (a.result->'${phase}'->>'loss')::numeric * 100) END`
+    THEN 100 - (a.result->'${phase}'->>'loss')::numeric * 100 END`
 }
 // Every counted game. Both the single-game and career lists read from here, so a new
 // filter only has to be added once.
@@ -133,7 +133,7 @@ export class RecordBook {
     for (const row of counted) if (!row.result) this.analysis.schedule(row.game_id, playerId, row.seat)
     const average = (phase) => {
       const scores = counted.map((row) => row.result?.[phase]).filter((group) => group?.count)
-        .map((group) => Math.max(0, 100 - group.loss * 100))
+        .map((group) => 100 - group.loss * 100)
       return scores.length ? scores.reduce((total, score) => total + score, 0) / scores.length : null
     }
     return { games: rows.length, counted: counted.length, analyzed: counted.filter((row) => row.result).length,

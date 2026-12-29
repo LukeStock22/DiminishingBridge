@@ -14,7 +14,7 @@ test('every chapter opens, and the links from live analysis have a target', () =
     assert.doesNotMatch(html, /undefined|NaN/, name)
     assert.equal(html.match(/<details/g)?.length, html.match(/<\/details>/g)?.length, name)
   }
-  for (const id of Object.values(topics)) assert.ok(lesson('The numbers').includes(`id="${id}"`), id)
+  for (const [page, id] of Object.values(topics)) assert.ok(lesson(page).includes(`id="${id}"`), id)
 })
 
 test('the example hand counts the same games it shows', () => {

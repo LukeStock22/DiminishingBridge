@@ -1,4 +1,6 @@
 import { createAuthClient } from '@neon/auth'
+import { percentText } from './decision-map.js'
+import { about } from './explain.js'
 import { icon } from './icons.js'
 import { wakeFetch } from './wake.js'
 
@@ -101,8 +103,8 @@ async function showAccount() {
       <p data-identity-error role="alert"></p>
       <div class="account-stats">
         <div><b data-stat="games">–</b><span>Games</span></div>
-        <div><b data-stat="bidding">–</b><span>Bidding accuracy</span></div>
-        <div><b data-stat="cardPlay">–</b><span>Card play accuracy</span></div>
+        <div><b data-stat="bidding">–</b><span>Bidding accuracy${about('bidding')}</span></div>
+        <div><b data-stat="cardPlay">–</b><span>Card play accuracy${about('cardPlay')}</span></div>
       </div>
       <p class="account-note" data-identity-stats role="status"></p>
       <div class="account-head"><h3>Saved games</h3>
@@ -138,7 +140,7 @@ async function showAccount() {
       if (!response.ok) throw Error()
       const value = await response.json()
       if (!open()) return
-      const pct = (number) => number === null ? '–' : number.toFixed(1) + '%'
+      const pct = (number) => number === null ? '–' : percentText(number)
       view.querySelector('[data-stat=games]').textContent = value.games
       view.querySelector('[data-stat=bidding]').textContent = pct(value.bidding)
       view.querySelector('[data-stat=cardPlay]').textContent = pct(value.cardPlay)

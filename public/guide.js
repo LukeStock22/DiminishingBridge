@@ -234,22 +234,30 @@ const pages = [
     <details><summary>Before play</summary>
     <p><b>Before play</b> shows the table at your decision. <b>Completed trick</b> reveals the cards in play order and highlights the actual winner. The analysis always starts before the decision.</p>
     </details>
-    <details><summary>Missed</summary>
+    <details id="learn-missed"><summary>Missed</summary>
     <p><b>Missed</b> shows the gap to the best expected round score and the gap to the best game win chance. Different moves can maximize these goals. Card play totals add the gaps across a round, excluding the bid. For example, two plays costing 0.5 and 1.2 expected points add to 1.7 points of missed opportunities. This sum can exceed the score available because later decisions can revisit the same opportunity.</p>
     </details>
-    <details><summary>Bidding accuracy and card play accuracy</summary>
+    <details id="learn-accuracy"><summary>Bidding accuracy and card play accuracy</summary>
     <p><b>Bidding accuracy and card play accuracy</b> each start at 100%. For every decision, subtract the difference in percentage points between the best estimated game win chance and the chosen action’s chance. Use the information the player had at the time. Each score covers the full game for the selected player, even when browsing just one round. Forced plays are skipped. Close choices count at their estimated gap, so sampling noise can lower the score.</p>
     <div class="equation">Bid gaps of 3 pp, 0 pp and 5 pp<br>100% − 8 pp = 92% bidding accuracy</div>
-    <p>This measures cumulative missed opportunities. A player can make the best bid and still miss the call. The percentages update as analysis finishes and stop at zero, even if total gaps exceed 100 pp. More decisions create more chances to lose accuracy. Use the average drop in the map to compare categories or games with different decision counts.</p>
+    <p>This measures cumulative missed opportunities. A player can make the best bid and still miss the call. The percentages update as analysis finishes. If the gaps add up to more than 100 pp, the score goes below zero. More decisions create more chances to lose accuracy. Use the average drop in the map to compare categories or games with different decision counts.</p>
     </details>
-    <details><summary>Top choices</summary>
+    <details id="learn-top"><summary>Top choices, Close and average win drop</summary>
     <p><b>Top choices</b> counts non-forced decisions tied for the highest estimated game win. <b>Close</b> counts smaller estimates whose gap is within its approximate paired sampling margin. <b>Avg. win drop</b> averages the percentage-point gap to the best game choice across all evaluated non-forced decisions, including zero gaps. It is a per-decision average. Adding the drops cannot tell you how the game would have ended.</p>
+    </details>
+    <details id="learn-grades"><summary>Mistakes and blunders</summary>
     <p>Forced means you had one legal action. Changes in win chance can come from other players’ moves. Forced plays carry no penalty and do not inflate your top-choice count. After checking for a tie or Close result, the grade is Inaccuracy below the round’s mistake threshold, Mistake up to the blunder threshold, then Blunder. On the final round these thresholds are 4 and 10 pp. Expected points missed uses the best round score independently. The timeline plots the chosen action’s game win chance. Adjacent bars also reflect new information and opponents’ actions.</p>
     </details>
     <details><summary>Why the thresholds change</summary><p>Starting from tied scores, simulate 4,096 game paths per table size. For each number of rounds left, including the current one, compare your win credit with and without ten additional points. Average over seats and split ties. At four seats this bonus changes win credit by 16.9 pp over 13 rounds and 69.4 pp over just one round. This is a reference based on equal skill, not a prediction about the current leader.</p><div class="equation">Scale = min(1, √(current bonus impact ÷ final bonus impact))<br>Mistake = 4 pp × scale<br>Blunder = 10 pp × scale</div><p>The square root softens the adjustment. Four-player first-round thresholds are approximately 2.0 and 4.9 pp. The choice of thresholds is a grading convention. The displayed win estimates and accuracy deductions stay in original units.</p></details>
     <details><summary>Bids &amp; plays by round</summary>
     <p><b>Bids &amp; plays by round</b> uses dark green for every choice tied for the highest expected round score, including choices that also maximize game win. Blue marks choices that maximize game win alone. The gradient turns red at this round’s blunder threshold. Close estimates stay on the green side. Gray means forced. Bidding results show actual hits separately from forecast quality.</p>
     <p>Review starts with 256 trials per decision and extends to 1,024 trials when the gap reaches the smaller of 2.5 pp and the round’s mistake threshold. Deeper Personal evaluations replace earlier grades.${own(' All hands stays separate.')} Late grades can change as estimates settle.</p>
+    </details>
+    <details id="learn-odds"><summary>The chance to win chart</summary>
+    <p>The chart on the overall page follows every player at once. It simulates the rest of the game from the real hands, so one player’s gain is another’s loss and the chances add up to 100%. A player’s own page hides what they could not see, so the two can differ for the same moment. Red dots use the player’s own view: they mark choices that were wrong at the time, whatever happened next.</p>
+    </details>
+    <details id="learn-hands"><summary>Hand opportunities</summary>
+    <p>Each starting hand is judged before any card is played. Best exact call is the chance of making the bid that is easiest to hit, averaged over the rounds. Expected points adds up what the best bid was worth in each round. High numbers mean good cards. Compare them with the points scored to see how much came from the deal.</p>
     </details>
     <h4>How confident is the comparison?</h4>
     <p>Effective samples = (Σ weights)² / Σ squared weights. Uneven weights reduce this count. Top two on the same deals compares the best and runner-up for each goal. It uses their paired differences, so a favorable deal for both does not inflate uncertainty as much as two independent samples would.</p>
@@ -273,15 +281,27 @@ export const lesson = (name, asCreator = creator) => {
   creator = asCreator
   return lessons.get(name)()
 }
-// Where each number beside the table is explained.
-export const topics = { win: 'learn-win', exact: 'learn-exact', tricks: 'learn-tricks', marks: 'learn-marks' }
+// Where each number beside the table and after a game is explained.
+export const topics = {
+  win: ['The numbers', 'learn-win'],
+  exact: ['The numbers', 'learn-exact'],
+  tricks: ['The numbers', 'learn-tricks'],
+  marks: ['The numbers', 'learn-marks'],
+  accuracy: ['Review grades', 'learn-accuracy'],
+  missed: ['Review grades', 'learn-missed'],
+  top: ['Review grades', 'learn-top'],
+  grades: ['Review grades', 'learn-grades'],
+  odds: ['Review grades', 'learn-odds'],
+  hands: ['Review grades', 'learn-hands'],
+}
 
 export function openGuide(dialog, { topic, playing, example, creator: asCreator } = {}) {
   creator = Boolean(asCreator)
   dialog('How analysis works', '<div id="guide"></div>')
   const root = document.querySelector('#guide')
   bindInputs(root)
-  let page = topic ? 'The numbers' : order[0]
+  const [topicPage, anchor] = topics[topic] ?? []
+  let page = topicPage ?? order[0]
   // An offer, not a detour. The guide still opens at the start.
   const { last } = learned()
   let resume = !topic && order.includes(last) && last !== order[0] ? last : undefined
@@ -373,5 +393,5 @@ export function openGuide(dialog, { topic, playing, example, creator: asCreator 
       root.querySelector('.guide-tabs [aria-pressed=true]').focus({ preventScroll: true })
     } else labClick(button)
   })
-  show(topics[topic])
+  show(anchor)
 }

@@ -144,7 +144,7 @@ test('a real finished game reaches the record book with its accuracy', { timeout
   assert.deepEqual(records.points[10].map((row) => [row.name, row.value, row.you]), [['P0', game.scores[0], true]])
   assert.equal(records.calls[10][0].value, game.results.filter((r) => r.won[r.active.indexOf(0)] === 0 && r.active.includes(0)).length)
   assert.equal(records.bidding.length, 1)
-  assert.ok(records.bidding[0].value >= 0 && records.bidding[0].value <= 100)
+  assert.ok(Number.isFinite(records.bidding[0].value) && records.bidding[0].value <= 100)
 })
 
 test('career records need five games in each measure and share ranks on a tie', () => {
