@@ -21,37 +21,46 @@ export function busiestSize(points) {
 export async function openRecords(dialog, escape) {
   dialog('Record book', '<div id="records"><p role="status">Loading records…</p></div>')
   const root = document.querySelector('#records')
-  let records, size, careerSize = 'all', view = 'game', chosen = false, cpus = false, busy = false
+  let records, size, careerSize = 'all', way = 'oneWay', careerWay = 'all', view = 'game', chosen = false, cpus = false, busy = false
 
   const percent = (row) => percentText(row.value)
   const sizePicker = (choices, picked, filled) => `<div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${choices.map((n) =>
     `<button data-size="${n}" aria-label="${n === 'all' ? 'All table sizes' : n + ' players'}" aria-pressed="${n === picked}" class="${filled(n) ? '' : 'none'}">${n === 'all' ? 'All' : n}</button>`).join('')}</div>`
+  const ways = { all: 'All', oneWay: 'One way', twoWay: 'Two way' }
+  const wayPicker = (choices, picked) => `<div class="record-sizes record-ways" role="group" aria-label="Round order"><span>Rounds</span>${choices.map((id) =>
+    `<button data-way="${id}" aria-pressed="${id === picked}">${ways[id]}</button>`).join('')}</div>`
+  // One way boards sit at the top level, two way boards beside them.
+  const games = () => way === 'twoWay' ? records.twoWay : records
   function singleGame() {
+    const { points, calls, bidding, cardPlay } = games()
     const table = (row) => `${row.players} players · ${day(row.finished)}`
-    return `${sizePicker(sizes, size, (n) => records.points[n])}
+    return `${wayPicker(['oneWay', 'twoWay'], way)}
+      ${sizePicker(sizes, size, (n) => points[n])}
       <div class="record-pair">
-        ${recordList('Points in a game', records.points[size], (row) => row.value, (row) => day(row.finished), escape)}
-        ${recordList('Correct calls in a game', records.calls[size], (row) => `${row.value}<small> / ${row.rounds}</small>`, (row) => day(row.finished), escape)}
+        ${recordList('Points in a game', points[size], (row) => row.value, (row) => day(row.finished), escape)}
+        ${recordList('Correct calls in a game', calls[size], (row) => `${row.value}<small> / ${row.rounds}</small>`, (row) => day(row.finished), escape)}
       </div>
       <h4 class="record-all">All table sizes</h4>
       <div class="record-pair">
-        ${recordList('Bidding accuracy' + about('bidding'), records.bidding, percent, table, escape)}
-        ${recordList('Card play accuracy' + about('cardPlay'), records.cardPlay, percent, table, escape)}
+        ${recordList('Bidding accuracy' + about('bidding'), bidding, percent, table, escape)}
+        ${recordList('Card play accuracy' + about('cardPlay'), cardPlay, percent, table, escape)}
       </div>`
   }
 
   function careerView() {
-    const { minimum, sizes: bySize } = records.career
-    const of = (n) => n === 'all' ? records.career : bySize[n] ?? { games: 0 }
+    const { minimum } = records.career
+    const total = careerWay === 'all' ? records.career : records.career[careerWay]
+    const of = (n) => n === 'all' ? total : total.sizes[n] ?? { games: 0 }
     const career = of(careerSize)
-    const games = (row) => row.games + ' games'
-    return `${sizePicker(['all', ...sizes], careerSize, (n) => of(n).points?.length)}
-      ${career.games < minimum ? `<p class="record-progress">You have ${career.games} of the ${minimum} games needed${careerSize === 'all' ? '' : ` with ${careerSize} players`}</p>` : ''}
+    const count = (row) => row.games + ' games'
+    return `${wayPicker(['all', 'oneWay', 'twoWay'], careerWay)}
+      ${sizePicker(['all', ...sizes], careerSize, (n) => of(n).points?.length)}
+      ${career.games < minimum ? `<p class="record-progress">You have ${career.games} of the ${minimum}${careerWay === 'all' ? '' : ` ${careerWay === 'oneWay' ? 'one' : 'two'} way`} games needed${careerSize === 'all' ? '' : ` with ${careerSize} players`}</p>` : ''}
       <div class="record-pair">
         ${recordList('All-time points', career.points, (row) => row.value.toLocaleString('en-US'), (row) => `${row.games} games · ${(row.value / row.games).toFixed(1)} per game`, escape)}
-        ${recordList('Correct call rate', career.calls, percent, games, escape)}
-        ${recordList('Average bidding accuracy' + about('bidding'), career.bidding, percent, games, escape)}
-        ${recordList('Average card play accuracy' + about('cardPlay'), career.cardPlay, percent, games, escape)}
+        ${recordList('Correct call rate', career.calls, percent, count, escape)}
+        ${recordList('Average bidding accuracy' + about('bidding'), career.bidding, percent, count, escape)}
+        ${recordList('Average card play accuracy' + about('cardPlay'), career.cardPlay, percent, count, escape)}
       </div>`
   }
 
@@ -62,7 +71,7 @@ export async function openRecords(dialog, escape) {
         <button role="switch" aria-labelledby="record-cpus" aria-checked="${cpus}"><i></i></button></div>
       ${view === 'career' ? careerView() : singleGame()}
       ${records.pending ? `<p class="record-pending">Accuracy is still being worked out for ${records.pending === 1 ? '1 result' : records.pending + ' results'}.</p>` : ''}
-      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round, at a table without extra animations. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' ? '' : ' at the chosen table size'}.` : ''}</p></details>`
+      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round, at a table without extra animations. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' && careerWay === 'all' ? '' : ' for the chosen filters'}.` : ''}</p><p>One way games count cards down or up. Two way games do both.</p></details>`
   }
 
   async function load(next) {
@@ -80,7 +89,7 @@ export async function openRecords(dialog, escape) {
       if (!root.isConnected) return
       cpus = next
       // Turning CPUs on can bring the first records, so stay on an empty size only if it was picked.
-      if (!chosen) size = busiestSize(records.points)
+      if (!chosen) size = busiestSize(games().points)
       draw()
     } catch {
       if (!root.isConnected) return
@@ -99,6 +108,15 @@ export async function openRecords(dialog, escape) {
       view = button.dataset.view
       draw()
       return root.querySelector(`[data-view="${view}"]`).focus({ preventScroll: true })
+    }
+    if (button.dataset.way) {
+      if (view === 'career') careerWay = button.dataset.way
+      else {
+        way = button.dataset.way
+        if (!chosen) size = busiestSize(games().points)
+      }
+      draw()
+      return root.querySelector(`[data-way="${button.dataset.way}"]`).focus({ preventScroll: true })
     }
     if (button.dataset.size) {
       const picked = button.dataset.size

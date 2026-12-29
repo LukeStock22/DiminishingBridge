@@ -330,13 +330,13 @@ function patternLesson() {
     'Recent tendency at the same target status', 'Weight of those comparable replies ÷ 12',
   ], [1,.4,0,1,0,.25,10/14,0,0,0,8/48,11/48,.07541,.23426,.01526,-.04244,.04233])
   return `<details><summary>Dec 28 · How the coach combines its predictions</summary>
-    <p><b>Live today</b> · In Personal view with 3–6 players and more than one card dealt this round, the coach combines two estimates for each choice.</p>
+    <p><b>Live today</b> · In Personal view with 3–6 players and later rounds still to come, the coach combines two estimates for each choice.</p>
     <ol>
       <li><b>Play this round.</b> Draw hands consistent with your cards and public clues. Try the choice. Players follow the rules. Depending on the position, the coach uses a solved ending, searches future decisions or simulates replies using a mix of the Generation 6 card network and simpler strategies.</li>
       <li><b>Estimate who wins in two ways.</b> From the resulting scores, add simulated points from later rounds and count wins, sharing ties. Separately, V2 reads those same round-end scores, rounds left and prior public tendencies to predict the winner.</li>
       <li><b>Combine the averages.</b> Give greater weight to deals that fit the evidence. The displayed blend depends on trial count, disagreement, table size, round, bidding and public history. Ranking still uses matched simulations.</li>
     </ol>
-    <p>Example · Simulation gives you 40%. V2 gives you 30%. If V2 gets 60% weight, the display shows 0.4 × 40% + 0.6 × 30% = <b>34%</b>. The actual weight varies. Other table sizes and one-card rounds use simulation or solved results directly.</p>
+    <p>Example · Simulation gives you 40%. V2 gives you 30%. If V2 gets 60% weight, the display shows 0.4 × 40% + 0.6 × 30% = <b>34%</b>. The actual weight varies. Other table sizes and final rounds use simulation or solved results directly.</p>
     <details><summary>Study 1 · Can a network learn the remaining error?</summary>
       <p>A residual is the difference between a forecast and the outcome. With 34% displayed, a win leaves +0.66 and a loss leaves −0.34. Over many games, consistent errors can reveal which predictions need adjusting.</p>
       <p>One model starts from simulation. Three start from the live estimate and compare shared weights, separate output layers and separate networks for each player count. A shared network can learn common patterns from every game. An independent four-player network only trains on four-player games.</p>

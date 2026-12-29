@@ -1,3 +1,5 @@
+import { roundOrders, roundSizes } from './rules.js'
+
 // Quick start deals at once against CPUs. The last setup is kept for next time.
 const key = 'bridge.quickStart'
 const mix = ['Medium', 'Hard', 'Easy']
@@ -24,9 +26,13 @@ export function wantsExtra(on) {
   if (on !== undefined) localStorage.setItem(extraKey, on ? 'on' : 'off')
   return localStorage.getItem(extraKey) === 'on'
 }
+// The host's choice of round order, with the number of rounds it makes at this table.
+export const orderChoice = (order, players) => `<label class="order-choice"><b>Round order<small>${roundSizes(order, Math.max(2, players)).length} rounds</small></b><select id="round-order">${
+  Object.entries(roundOrders).map(([id, name]) => `<option value="${id}" ${id === order ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
+
 // Less common choices stay folded away. The same block serves the options here and the lobby.
-export const advanced = (extra, open) => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
-    <div class="analysis-choice"><span><b id="extra-choice">Extra animations</b><small>Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.</small></span><button type="button" role="switch" aria-labelledby="extra-choice" aria-checked="${Boolean(extra)}" data-do="extra"><i></i></button></div></details>`
+export const advanced = (extra, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
+    ${more}    <div class="analysis-choice"><span><b id="extra-choice">Extra animations</b><small>Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.</small></span><button type="button" role="switch" aria-labelledby="extra-choice" aria-checked="${Boolean(extra)}" data-do="extra"><i></i></button></div></details>`
 
 export function cpuChoices(profiles, analysis, extra) {
   const { count, level } = cpuSetup()

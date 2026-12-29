@@ -20,6 +20,7 @@ test('production uses the benchmark table evidence and blend coefficients', () =
 for (const bid of [true, false])
   test('paired forecast parity for ' + (bid ? 'calls' : 'plays'), () => {
     const game = new Game(4, seeded(1034))
+    delete game.sizes // As in a game saved before round orders, three cards means two more rounds.
     game.size = 3
     game.hands = game.hands.map((h) => h.slice(0, 3))
     if (!bid) [0, 2, 0, 1].forEach((c, i) => game.call(i, c))
@@ -86,6 +87,7 @@ test('unvalidated table sizes, open hands and final rounds keep simulated odds',
     [4, false, 1],
   ]) {
     const game = new Game(n, seeded(42))
+    delete game.sizes
     game.size = size
     game.hands = game.hands.map((h) => h.slice(0, size))
     const search = forecastSearch(game.view(0, open), game.calls, seeded(10))

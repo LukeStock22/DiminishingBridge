@@ -3895,3 +3895,10 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .review-accuracy > div { position: relative; }
 .review-accuracy span { display: block; padding-right: 18px; }
 .review-accuracy .learn { position: absolute; top: 9px; right: 8px; margin: 0; }
+
+/* Round order: the lobby setting and the small arrow beside the round number. */
+.order-choice { display: block; margin: 0 0 14px; }
+.order-choice b { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.advanced .order-choice small { margin: 0; }
+.order-choice select { width: 100%; }
+.tableinfo .direction { color: var(--gold); font-style: normal; font-weight: 700; }

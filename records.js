@@ -1,5 +1,6 @@
 import { gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
+import { orderOf, twoWay } from './public/rules.js'
 
 const unzip = promisify(gunzip)
 export const recordLimit = 5
@@ -18,6 +19,7 @@ export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
     points: game.scores[seat],
     exact: rounds.filter((round) => own(round, 'calls') === own(round, 'won')).length,
     rounds: rounds.length,
+    twoWay: twoWay(orderOf(game.sizes)),
     // A CPU finished the game for a replaced player.
     clean: rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) &&
       rounds.every((round) => own(round, 'assisted') === false),
@@ -76,6 +78,8 @@ export class RecordBook {
       points integer NOT NULL, exact integer NOT NULL, rounds integer NOT NULL, clean boolean NOT NULL,
       finished_at timestamptz NOT NULL, PRIMARY KEY (game_id, player_id)
     )`)
+    // Every game before round orders existed went one way.
+    await pool.query('ALTER TABLE bridge_game_records ADD COLUMN IF NOT EXISTS two_way boolean NOT NULL DEFAULT false')
     await pool.query(`CREATE TABLE IF NOT EXISTS bridge_player_names (
       player_id text PRIMARY KEY, name text NOT NULL
     )`)
@@ -106,10 +110,10 @@ export class RecordBook {
         for (const { player_id, seat } of owners.rows) {
           const record = gameRecord(saved, seat)
           await this.pool.query(`INSERT INTO bridge_game_records
-            (game_id, player_id, seat, seat_name, players, cpus, points, exact, rounds, clean, finished_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (game_id, player_id) DO NOTHING`,
+            (game_id, player_id, seat, seat_name, players, cpus, points, exact, rounds, clean, finished_at, two_way)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (game_id, player_id) DO NOTHING`,
           [row.game_id, player_id, seat, record.seatName, record.players, record.cpus, record.points,
-            record.exact, record.rounds, record.clean, row.finished_at])
+            record.exact, record.rounds, record.clean, row.finished_at, record.twoWay])
         }
       }
       if (rows.length < 10) return
@@ -146,34 +150,43 @@ export class RecordBook {
       WHERE r.clean AND (r.cpus = 0 OR $1::boolean) AND NOT EXISTS (SELECT 1 FROM bridge_game_analysis a
         WHERE a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1)`, [includeCpus])
     for (const row of missing.rows) this.analysis.schedule(row.game_id, row.player_id, row.seat)
-    const result = { pending: missing.rows.length }
+    // One way and two way games have different numbers of rounds, so their boards are separate.
+    const result = { pending: missing.rows.length, twoWay: {} }
     for (const [key, { value, bySize }] of Object.entries(boards)) {
-      const group = bySize ? 'PARTITION BY players' : ''
+      const group = 'PARTITION BY two_way' + (bySize ? ', players' : '')
       const { rows } = await this.pool.query(`SELECT * FROM (
           SELECT *, rank() OVER (${group} ORDER BY value DESC)::int AS rank,
             row_number() OVER (${group} ORDER BY value DESC, finished_at, game_id, player_id)::int AS position
-          FROM (SELECT r.game_id, r.player_id, r.players, r.rounds, r.finished_at, ${value} AS value,
+          FROM (SELECT r.game_id, r.player_id, r.players, r.two_way, r.rounds, r.finished_at, ${value} AS value,
               coalesce(n.name, r.seat_name) AS name, r.player_id = $2 AS you
             FROM ${counted}) games
           WHERE value IS NOT NULL
         ) ranked WHERE position <= $3 ORDER BY players, position`, [includeCpus, viewer, recordLimit])
       // Account ids stay on the server.
-      const lines = rows.map(({ rank, name, value, rounds, players, finished_at, you }) =>
-        ({ rank, name, value, rounds, players, finished: finished_at, you }))
-      result[key] = bySize ? Object.groupBy(lines, (line) => line.players)
-        : lines.sort((a, b) => a.rank - b.rank || new Date(a.finished) - new Date(b.finished))
+      const board = (twoWay) => {
+        const lines = rows.filter((row) => row.two_way === twoWay).map(({ rank, name, value, rounds, players, finished_at, you }) =>
+          ({ rank, name, value, rounds, players, finished: finished_at, you }))
+        return bySize ? Object.groupBy(lines, (line) => line.players)
+          : lines.sort((a, b) => a.rank - b.rank || new Date(a.finished) - new Date(b.finished))
+      }
+      result[key] = board(false)
+      result.twoWay[key] = board(true)
     }
-    // One line per player for all table sizes together (size is null), and one for each size.
-    const careers = await this.pool.query(`SELECT players AS size, player_id, max(name) AS name, count(*)::int AS games,
+    // One line per player for all table sizes together (size is null) and one for each
+    // size. Each of those comes for all games together (two_way is null), one way and two way.
+    const careers = await this.pool.query(`SELECT players AS size, two_way, player_id, max(name) AS name, count(*)::int AS games,
         sum(points)::int AS points, sum(exact)::int AS exact, sum(rounds)::int AS rounds,
         avg(bidding)::float8 AS bidding, count(bidding)::int AS bidding_games,
         avg(card_play)::float8 AS card_play, count(card_play)::int AS card_play_games
-      FROM (SELECT r.player_id, r.players, r.points, r.exact, r.rounds, coalesce(n.name, r.seat_name) AS name,
+      FROM (SELECT r.player_id, r.players, r.two_way, r.points, r.exact, r.rounds, coalesce(n.name, r.seat_name) AS name,
           ${accuracy('call')} AS bidding, ${accuracy('play')} AS card_play FROM ${counted}) games
-      GROUP BY GROUPING SETS ((player_id), (player_id, players))`, [includeCpus])
-    const { null: total = [], ...bySize } = Object.groupBy(careers.rows, (row) => row.size)
-    result.career = careerBoards(total, viewer)
-    result.career.sizes = Object.fromEntries(Object.entries(bySize).map(([size, rows]) => [size, careerBoards(rows, viewer)]))
+      GROUP BY GROUPING SETS ((player_id), (player_id, players), (player_id, two_way), (player_id, two_way, players))`, [includeCpus])
+    const career = (twoWay) => {
+      const { null: total = [], ...bySize } = Object.groupBy(careers.rows.filter((row) => row.two_way === twoWay), (row) => row.size)
+      return { ...careerBoards(total, viewer),
+        sizes: Object.fromEntries(Object.entries(bySize).map(([size, rows]) => [size, careerBoards(rows, viewer)])) }
+    }
+    result.career = { ...career(null), oneWay: career(false), twoWay: career(true) }
     return result
   }
 }

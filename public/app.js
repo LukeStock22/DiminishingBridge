@@ -35,8 +35,8 @@ import { gameShareText } from './game-share.js'
 import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
-import { advanced, cpuChoices, cpuSetup, setupText, wantsExtra } from './quick-start.js'
-import { file, label, legal, suit, winner } from './rules.js'
+import { advanced, cpuChoices, cpuSetup, orderChoice, setupText, wantsExtra } from './quick-start.js'
+import { file, label, legal, orderOf, roundOrders, suit, winner } from './rules.js'
 import {
   markCards,
   coachPanel,
@@ -208,8 +208,11 @@ function savedRoom() {
   const details = accountRoom || (local?.code === code ? local : {})
   return { ...details, code, token }
 }
-function roundSteps(round, rounds) {
-  return `<span class="continue-steps" aria-hidden="true">${Array.from({ length: rounds }, (_, i) => `<i class="${i < round - 1 ? 'past' : i === round - 1 ? 'now' : ''}" style="--h:${(rounds - i) / rounds}"></i>`).join('')}</span>`
+function roundSteps(round, { rounds, sizes }) {
+  // Tables remembered from before round orders have no list. Their rounds counted down.
+  const heights = sizes ?? Array.from({ length: rounds }, (_, i) => rounds - i)
+  const most = Math.max(...heights)
+  return `<span class="continue-steps ${rounds > 26 ? 'many' : ''}" aria-hidden="true">${heights.map((height, i) => `<i class="${i < round - 1 ? 'past' : i === round - 1 ? 'now' : ''}" style="--h:${height / most}"></i>`).join('')}</span>`
 }
 let dailyHistory
 function guestDaily(day) {
@@ -249,7 +252,7 @@ function homeActions() {
   const summary = !room || !Number.isInteger(room.players)
     ? 'Return to your table'
     : `${countText(room.players, 'player')} · ${!playing ? 'In lobby' : room.round > room.rounds ? 'Playoff' : `Round ${room.round} of ${room.rounds}`}`
-  return `${room ? `<button class="gold home-main" data-do="continue"><span><b>Continue game</b><small>${escape(summary)}</small></span>${playing && room.round <= room.rounds ? roundSteps(room.round, room.rounds) : icon('right')}</button>` : ''}
+  return `${room ? `<button class="gold home-main" data-do="continue"><span><b>Continue game</b><small>${escape(summary)}</small></span>${playing && room.round <= room.rounds ? roundSteps(room.round, room) : icon('right')}</button>` : ''}
     <div class="home-quick"><button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>${setupText(cpuSetup())} · <i>Live analysis ${wantsAnalysis() ? 'on' : 'off'}</i></small></span>${icon('right')}</button>
     <button class="home-setup" data-do="setup" aria-label="Quick start options" title="Quick start options">${icon('sliders')}</button></div>
     <div class="home-pair">
@@ -463,7 +466,7 @@ function receive(next) {
   } else {
     localStorage.setItem(recentRoomKey, data.code)
     localStorage.setItem(recentRoomInfoKey, JSON.stringify({ code: data.code, token: data.token, players: data.players.length,
-      round: data.view?.round ?? null, rounds: data.view?.rounds ?? null, phase: data.view?.phase ?? 'lobby' }))
+      round: data.view?.round ?? null, rounds: data.view?.rounds ?? null, sizes: data.view?.sizes, phase: data.view?.phase ?? 'lobby' }))
   }
   if (getCode() !== data.code) openTable(data.code)
   const show = () => {
@@ -493,9 +496,15 @@ const isTurn = () => review < 0 && !data.bidReveal && !lesson?.state.waiting && 
 const isAway = (p) => !p.level && !p.online && !data.archive && review < 0
 const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
 
+// Decreasing games are the usual kind, so only the others point out where the next round goes.
+function direction({ sizes, round, size }) {
+  if (!sizes || orderOf(sizes) === 'down' || round >= sizes.length) return ''
+  const up = sizes[round] > size
+  return ` <i class="direction" role="img" aria-label="${up ? 'More' : 'Fewer'} cards next round" title="${up ? 'More' : 'Fewer'} cards next round">${up ? '↑' : '↓'}</i>`
+}
 function tableInfo() {
   return `<div class="tableinfo">
-    <strong>${title(view)} ${view.round <= view.rounds ? `<span>of ${view.rounds}</span>` : ''}</strong>
+    <strong>${title(view)} ${view.round <= view.rounds ? `<span>of ${view.rounds}${direction(view)}</span>` : ''}</strong>
     <span class="divider"></span>
     <span>${icon('cards')}${countText(view.size, 'card')} each</span>
     <span class="trump">${icon('spade')}Spades trump</span>
@@ -930,7 +939,8 @@ function lobby() {
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
-    ${host ? advanced(data.extra, advancedOpen) : data.extra ? '<p>Extra animations on</p>' : ''}
+    ${host ? advanced(data.extra, advancedOpen, orderChoice(data.order, players.length))
+      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
   </section>`
 }
 
@@ -1131,7 +1141,7 @@ const rules = `<h3>Goal</h3>
 <p>Have the most points when the game ends. You earn points by winning tricks and by accurately predicting how many you will win.</p>
 <h3>Cards and rounds</h3>
 <p>A standard deck has 52 cards. Its four suits are diamonds ♦, clubs ♣, hearts ♥ and spades ♠. In each suit, 2 is lowest, then 3 through 10, Jack, Queen, King and Ace is highest. Spades are trump, a special suit that can beat the other suits.</p>
-<p>Each round everyone receives the same number of cards. The first round deals as many as fit evenly among 2–10 players. Unused cards stay out of play. Each later round deals one fewer card, down to one card each.</p>
+<p>Each round everyone receives the same number of cards. The first round deals as many as fit evenly among 2–10 players. Unused cards stay out of play. Each later round deals one fewer card, down to one card each. The host of a room can choose to count up instead, or to do both in one game.</p>
 <h3>Make a bid</h3>
 <p>Look at your hand and predict how many tricks you will win this round. You may bid zero. Bids are hidden until everyone has locked one in. The highest bidder leads the first trick. If the highest bid is tied, the game randomly chooses a leader among those players.</p>
 <h3>Play a trick</h3>
@@ -1141,7 +1151,7 @@ const rules = `<h3>Goal</h3>
 <li>The winner takes the trick and leads the next one. Continue until every card has been played.</li></ol>
 <h3>Score and win</h3>
 <p>Earn one point for each trick won, plus 10 points if your trick total exactly matches your bid. For example, bid 2 and win 2 for 12 points. Bid 0 and win 0 for 10 points. Bid 2 and win 3 for 3 points.</p>
-<p>After the one-card round, the highest total wins. If players tie for the lead, only those players play one-card playoff rounds until one player leads.</p>
+<p>After the last round, the highest total wins. If players tie for the lead, only those players play one-card playoff rounds until one player leads.</p>
 <h3>Using live analysis</h3>
 <p>Live analysis estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Details for more information. The numbers are estimates, so you can make a good decision and still miss your bid.</p>`
 
@@ -1449,6 +1459,7 @@ document.addEventListener('change', (event) => {
     $('#quick-hint').textContent = cpuProfiles[form.get('level')] ?? 'Medium, Hard and Easy in turn.'
     if (!data) home()
   }
+  if (event.target.id === 'round-order') send('order', event.target.value)
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
   if (event.target.id === 'review-round')
     goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')

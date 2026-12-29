@@ -56,6 +56,8 @@
 .continue-steps i, .scene-steps i { width: 4px; height: calc(var(--h) * 100%); border-radius: 1px; background: currentColor; opacity: 0.5; }
 .continue-steps .past, .scene-steps .past { opacity: 0.2; }
 .continue-steps .now { opacity: 1; }
+.continue-steps.many { gap: 1px; }
+.continue-steps.many i { width: 2px; }
 
 .home-table { grid-area: table; display: flex; flex-direction: column; min-width: 0; }
 .scene { position: relative; flex: 1; display: flex; min-height: 360px; }

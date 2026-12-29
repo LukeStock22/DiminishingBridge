@@ -100,7 +100,7 @@ export function lessonResult({ calls, won }) {
     <p>${hit ? `You called ${calls[0]} and won ${won[0]}. That is ${plural(won[0], 'point')} for tricks and <b>10 more</b> for the exact call.` : `You called ${calls[0]} and won ${won[0]}, so you get ${plural(won[0], 'point')}. An exact call would have added <b>10 more</b>.`}</p>
     <table><thead><tr><th>Player</th><th>Call</th><th>Won</th><th>Points</th></tr></thead><tbody>
     ${names.map((name, i) => `<tr class="${i ? '' : 'you'}"><td>${name}</td><td>${calls[i]}</td><td>${won[i]}</td><td>${earned[i]}</td></tr>`).join('')}</tbody></table>
-    <p>A full game plays many rounds with one card fewer each time. The highest total wins.</p>
+    <p>A full game plays many rounds, usually with one card fewer each time. The highest total wins.</p>
     <div class="actions"><button class="gold" data-do="practice">Play a full game</button><button class="outline" data-do="first-hand">Try again</button><button class="plain" data-do="leave-lesson">Home</button></div>
   </div>`
 }

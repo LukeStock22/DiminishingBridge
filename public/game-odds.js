@@ -1,5 +1,5 @@
-import { createSearch, seeded, simulateRounds } from './model.js'
-import { points } from './rules.js'
+import { createSearch, seeded, simulateSizes } from './model.js'
+import { points, roundSizes } from './rules.js'
 
 export const oddsTrials = 512
 
@@ -39,15 +39,18 @@ function shares(scores, active) {
 // The same simulated later rounds are used from start to finish, which keeps sampling noise
 // from looking like a change in the game.
 export function gameOdds(history, results, trials = oddsTrials) {
-  const { rounds, active: seats } = history[0].before
+  const { active: seats, sizes = roundSizes('down', seats.length) } = history[0].before
   const count = seats.length
+  const rounds = sizes.length
   const random = seeded(4928347)
   const later = Array.from({ length: trials }, () => {
     const earned = Array.from({ length: rounds }, () => Array(count).fill(0))
-    simulateRounds(rounds - 1, 1, count, random, ({ size, calls, won }) => {
-      earned[size] = won.map((w, i) => points(calls[i], w))
+    let next = 0
+    simulateSizes(sizes.slice(1), count, random, ({ calls, won }) => {
+      earned[next++] = won.map((w, i) => points(calls[i], w))
     })
-    for (let size = 1; size < rounds; size++) earned[size] = earned[size].map((n, i) => n + earned[size - 1][i])
+    // From here, each entry is everything earned after that round.
+    for (let round = rounds - 2; round >= 0; round--) earned[round] = earned[round].map((n, i) => n + earned[round + 1][i])
     return earned
   })
   const totals = []
@@ -57,13 +60,13 @@ export function gameOdds(history, results, trials = oddsTrials) {
     return after
   }, Array(count).fill(0))
 
-  return ({ round, size, index }) => {
+  return ({ round, index }) => {
     if (index === undefined) {
       const { active } = results[round]
-      if (size === 1) return shares(totals[round], active)
+      if (round >= rounds - 1) return shares(totals[round], active)
       const sum = Array(count).fill(0)
       for (const earned of later)
-        shares(totals[round].map((n, i) => n + earned[size - 1][i]), active).forEach((n, i) => { sum[i] += n / trials })
+        shares(totals[round].map((n, i) => n + earned[round][i]), active).forEach((n, i) => { sum[i] += n / trials })
       return sum
     }
     const { before } = history[index]
@@ -72,7 +75,7 @@ export function gameOdds(history, results, trials = oddsTrials) {
     const view = { ...before, me: (turn + 1) % active.length }
     const search = createSearch(view, active.map(() => null), seeded(858193))
     for (let i = 0; i < trials; i++) {
-      search.add(round < rounds ? later[i][size - 1] : undefined)
+      search.add(round < rounds ? later[i][round] : undefined)
       if (search.finished) break
     }
     const { equity } = search.results().rows[0]

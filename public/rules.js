@@ -44,3 +44,25 @@ export function deal(count, size, random = Math.random) {
   const cards = shuffle([...deck], random)
   return Array.from({ length: count }, (_, i) => cards.slice(i * size, (i + 1) * size))
 }
+
+// The orders a host can pick. Going both ways plays the turning-point round once.
+export const roundOrders = { down: 'Decreasing', up: 'Increasing', 'down-up': 'Decreasing, then increasing', 'up-down': 'Increasing, then decreasing' }
+export const twoWay = (order) => order === 'down-up' || order === 'up-down'
+
+// Cards each in every regular round. One-card playoffs are never listed.
+export function roundSizes(order, count) {
+  const up = Array.from({ length: Math.floor(52 / count) }, (_, i) => i + 1)
+  const down = [...up].reverse()
+  return { down, up, 'down-up': [...down, ...up.slice(1)], 'up-down': [...up, ...down.slice(1)] }[order]
+}
+
+export function orderOf(sizes) {
+  if (!sizes) return 'down'
+  if (sizes[0] === 1) return sizes.at(-1) === 1 ? 'up-down' : 'up'
+  return sizes.at(-1) === 1 ? 'down' : 'down-up'
+}
+
+// The rounds still to come after this one. Games saved before round orders have no list, and
+// always counted down to one card.
+export const laterSizes = ({ sizes, round, size }) =>
+  sizes ? sizes.slice(round) : Array.from({ length: Math.max(0, size - 1) }, (_, i) => size - 1 - i)

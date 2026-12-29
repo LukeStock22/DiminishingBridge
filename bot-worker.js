@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { Game } from './game.js'
 import { hardSearch } from './public/model.js'
+import { laterSizes } from './public/rules.js'
 
 // Future deals are independent of the hands currently at this table.
 let pool = [],
@@ -22,9 +23,9 @@ function next() {
   const start = Date.now()
   const until = start + Math.max(0, at + limit - start) / (queue.length + 1)
   try {
-    const size = view.size + '-' + levels.length
-    if (key !== size) {
-      key = size
+    const rounds = laterSizes(view).join() + '-' + levels.length
+    if (key !== rounds) {
+      key = rounds
       pool = []
     }
     const { action, trials, target } = hardSearch(view, levels, { futures: pool, until, focus: true })

@@ -83,6 +83,7 @@ test('outside the core seat range each player count produces a valid game', () =
 })
 test('review uses the same Personal game-win forecast as the live worker', () => {
   const g = new Game(4, seeded(23))
+  delete g.sizes
   g.size = 3
   g.hands = g.hands.map((h) => h.slice(0, 3))
   const before = g.view(0, true)

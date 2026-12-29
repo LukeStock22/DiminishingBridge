@@ -1,6 +1,6 @@
 import { style, playEvidence } from './opponents.js'
 import { informationTree } from './search-tree.js'
-import { deal, deck, leader, legal, points, shuffle, suit } from './rules.js'
+import { deal, deck, laterSizes, leader, legal, orderOf, points, shuffle, suit } from './rules.js'
 import { chooseCard, estimateCall, finish, observations, observe, seeded } from './strategy.js'
 import { learnedCall } from './bidding.js'
 import { solveEndgame } from './endgame.js'
@@ -149,15 +149,22 @@ export function bidWeight(hands, playedBy, calls, seats, me, styles) {
 
 // Apply one common policy to every seat in each new round. No roster
 // identities, observed tendencies or actual future outcomes cross this boundary.
-export function futureScores(size, seats, random) {
-  return simulateRounds(size - 1, 1, seats.length, random)
+// `later` lists the cards each in every round still to come. A number means the rounds after a
+// round of that size in a decreasing game.
+export function futureScores(later, seats, random) {
+  return typeof later === 'number' ? simulateRounds(later - 1, 1, seats.length, random) : simulateSizes(later, seats.length, random)
 }
 
 export function simulateRounds(maximumSize, minimumSize, seatCount, random, onRound) {
+  const sizes = Array.from({ length: Math.max(0, maximumSize - minimumSize + 1) }, (_, i) => maximumSize - i)
+  return simulateSizes(sizes, seatCount, random, onRound)
+}
+
+export function simulateSizes(sizes, seatCount, random, onRound) {
   const levels = Array(seatCount).fill(null)
   const styles = levels.map(() => style())
   const scores = levels.map(() => 0)
-  for (let n = maximumSize; n >= minimumSize; n--) {
+  for (const n of sizes) {
     const hands = deal(levels.length, n, random)
     const policy = { styles, strong: Array(levels.length).fill(random() < 0.5) }
     const calls = predictCalls(hands, random, -1, policy)
@@ -190,6 +197,8 @@ export function createSearch(
   const levels = Array(seats.length).fill(null)
   const { me, size, trick, phase, turn } = view
   const calling = phase === 'call'
+  const later = laterSizes(view)
+  const last = !later.length
   const actions =
     onlyAction !== undefined
       ? [onlyAction]
@@ -398,7 +407,7 @@ export function createSearch(
           line: line.line,
         },
         method: line ? (line.forced ? 'forced' : 'search') : 'sample',
-        winError: solved && size === 1 ? 0 : radius(win),
+        winError: solved && last ? 0 : radius(win),
         exactError: solved ? 0 : radius(exact),
         scoreError: solved
           ? 0
@@ -425,6 +434,9 @@ export function createSearch(
       rows,
       seatCount: levels.length,
       roundSize: size,
+      remaining: later.length + 1,
+      // A playoff is one more one-card round, as at the end of a decreasing game.
+      order: view.sizes && view.round <= view.sizes.length ? orderOf(view.sizes) : 'down',
       tree: tree && { ...tree.stats(), trained },
       coverage,
       holdings: solved
@@ -461,7 +473,7 @@ export function createSearch(
     choices: sum.length,
     warmup: tree ? (future) => add(future, true) : null,
     results,
-    finished: !!solved && size === 1,
+    finished: !!solved && last,
   }
 }
 
@@ -492,9 +504,10 @@ export function hardSearch(view, levels, { random = Math.random, budget, futures
   start = clock()
   const choices = search.choices
   const steps = focus ? Math.ceil(Math.log2(choices)) : 1
+  const later = laterSizes(view)
   let deals = 0, work = 0, left = choices, step = 1
   while (work < target * choices && (deals < 16 || clock() < until)) {
-    futures[deals] ??= futureScores(view.size, levels, random)
+    futures[deals] ??= futureScores(later, levels, random)
     search.add(futures[deals++])
     work += left
     if (search.finished) return { action: search.results().rows[0].action, trials: deals, target: deals }

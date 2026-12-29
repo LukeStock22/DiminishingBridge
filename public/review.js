@@ -1,14 +1,15 @@
 import impact from './bonus-impact.js'
 import { forecastSearch } from './forecast.js'
 import { futureScores, seeded } from './model.js'
+import { laterSizes } from './rules.js'
 import { outcome } from './why.js'
 
 // A square root partially compensates for early-round dilution without
 // grading a small chance difference as if it decided the final round.
-export function blunderLimit(count, size) {
-  const gains = impact.gains[count]
-  if (!gains?.[size]) return 0.1
-  return 0.1 * Math.min(1, Math.sqrt(gains[size] / gains[1]))
+// `remaining` counts this round too.
+export function blunderLimit(count, remaining, order = 'down') {
+  const gain = (order === 'down' ? impact.gains : impact.orders[order])[count]?.[remaining]
+  return gain ? 0.1 * Math.min(1, Math.sqrt(gain / impact.gains[count][1])) : 0.1
 }
 
 // What extra animations show for a choice, if anything. Points alone are not enough, because the
@@ -23,7 +24,7 @@ function reactionFor(name, points, stats, action, limit) {
 
 // `view` is the position before the choice. With it, the grade can also say what each choice led to.
 export function grade(stats, action, view) {
-  const limit = blunderLimit(stats.seatCount, stats.roundSize)
+  const limit = blunderLimit(stats.seatCount, stats.remaining ?? stats.roundSize, stats.order)
   const played = stats.rows.find((r) => r.action === action)
   const best = stats.rows[0]
   const gap = stats.playedGap?.gap ?? 0
@@ -67,8 +68,9 @@ export function reviewer() {
   return ({ before, action }) => {
     const { known, ...view } = before
     const levels = view.calls.map(() => null)
-    // The same later rounds are used for every decision at one round length, in any order.
-    const key = view.size + '-' + levels.length
+    // The same later rounds are used for every decision with the same rounds left, in any order.
+    const later = laterSizes(view)
+    const key = later.join() + '-' + levels.length
     if (!pools.has(key)) pools.set(key, { pool: [], rng: seeded(4928347) })
     const { pool, rng } = pools.get(key)
     const search = forecastSearch(view, levels, seeded(858193))
@@ -76,7 +78,7 @@ export function reviewer() {
     let n = 0
     function score(limit) {
       while (n < limit) {
-        pool[n] ??= futureScores(view.size, levels, rng)
+        pool[n] ??= futureScores(later, levels, rng)
         search.add(pool[n++])
         if (search.finished) break
       }

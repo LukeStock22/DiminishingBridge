@@ -2,7 +2,7 @@ import { liveScores } from './standings.js'
 import { playRanks, trickOutcomes } from './trick-outcomes.js'
 import { tableEvidence } from './insights.js'
 import { intent } from './strategy.js'
-import { deck, label, suit, winner } from './rules.js'
+import { deck, label, laterSizes, suit, winner } from './rules.js'
 import { icon } from './icons.js'
 
 const pct = (n) => (100 * n).toFixed(1) + '%'
@@ -166,7 +166,7 @@ export function coachPanel(context, onUpdate) {
         : '<div class="recommend">Expected points<b>' + selected.score.toFixed(1) + '</b></div>'
     }
     ${!review && phase === 'play' && me === view.turn ? '<div class="tag-key"><b>W</b> Guaranteed win · <b>L</b> Guaranteed loss this trick<br>Best ↑ / Worst ↓ · Simulated game win chance</div>' : ''}
-    <button class="detail" data-do="details">${prediction.leaves && view.size === 1 ? 'Final trick' : trials.toLocaleString() + ' simulations' + (done ? '' : '…')} · Details ${icon('right')}</button>`
+    <button class="detail" data-do="details">${prediction.leaves && !laterSizes(view).length ? 'Final trick' : trials.toLocaleString() + ' simulations' + (done ? '' : '…')} · Details ${icon('right')}</button>`
   )
 }
 
@@ -263,7 +263,7 @@ export function comparison(names, section = 'choices') {
   const { effective, leaves } = prediction
   const spacing = selected.winError ? ' ± ' + (100 * selected.winError).toFixed(2) + ' pp' : ''
   const metrics = leaves
-    ? `Searched ${leaves.toLocaleString()} legal continuations. ${selected.method === 'forced' ? 'Every reply to this choice leads to the same round totals.' : 'Replies maximize each player’s own round points, then minimize the leading rival’s score.'} ${view.size > 1 ? 'Later deals remain simulated.' : ''}`
+    ? `Searched ${leaves.toLocaleString()} legal continuations. ${selected.method === 'forced' ? 'Every reply to this choice leads to the same round totals.' : 'Replies maximize each player’s own round points, then minimize the leading rival’s score.'} ${laterSizes(view).length ? 'Later deals remain simulated.' : ''}`
     : `${trials.toLocaleString()} simulations using ${open && view.known ? 'all current hands' : 'the acting hand and public information'}. ${effective < trials - 1 ? 'After weighting by public calls and plays, about ' + Math.round(effective).toLocaleString() + ' samples are effective.' : ''}`
   const best = visible[0],
     pointsPick = bestPoints(visible)
@@ -354,7 +354,7 @@ export function comparison(names, section = 'choices') {
       header +
       `
   ${targets ? `<h3>Likely targets</h3><p>${totalCalls} called · ${view.size} tricks. ${balanceText}</p><table><thead><tr><th>Player</th><th>Won/call</th><th>Goal</th><th>Exact</th></tr></thead><tbody>${targets}</tbody></table>` : ''}
-  ${view.size > 1 ? outlookBySeat : ''}
+  ${laterSizes(view).length ? outlookBySeat : ''}
   ${['equity', 'hits']
     .map(
       (metric, i) => `

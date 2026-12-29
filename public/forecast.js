@@ -1,4 +1,5 @@
 import { createSearch } from './model.js'
+import { laterSizes } from './rules.js'
 import { equity } from './game-value.js'
 import { share } from './dynamic-share.js'
 import weights from './dynamic-weights.js'
@@ -13,9 +14,11 @@ export function forecastSearch(view, levels, random) {
 }
 
 export function withForecast(view, levels, search) {
-  const { profiles, size, me } = view
+  const { profiles, me } = view
   const n = levels.length
-  if (view.known || size <= 1 || n < 3 || n > 6 || profiles?.length !== n) return search
+  const later = laterSizes(view).length
+  const total = view.sizes?.length ?? Math.floor(52 / n)
+  if (view.known || !later || n < 3 || n > 6 || profiles?.length !== n) return search
   const p = mixedChance(profiles, counts)
   const cache = new Map()
   const totals = new Map()
@@ -23,7 +26,7 @@ export function withForecast(view, levels, search) {
     const key = standing.join(',')
     let value = cache.get(key)
     if (!value) {
-      value = equity(standing, profiles, size - 1, model.weights)
+      value = equity(standing, profiles, later, model.weights)
       if (cache.size >= 8192) cache.clear()
       cache.set(key, value)
     }
@@ -43,7 +46,7 @@ export function withForecast(view, levels, search) {
         const { sum, mass } = totals.get(row.action)
         const second = Array.from(sum, (x) => x / mass)
         const alpha = share(
-          { equity: row.equity, second, bid: view.phase === 'call', p, size, trials: result.trials },
+          { equity: row.equity, second, bid: view.phase === 'call', p, later, total, trials: result.trials },
           weights,
         )
         const odds = displayShares(row.equity, second, alpha)

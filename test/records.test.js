@@ -25,7 +25,7 @@ function finished({ scores, results, cpus = [], cutoffs = null, prefix = 'user' 
 
 test('a game counts only when every round is known to have had live analysis off for that seat', () => {
   const clean = finished({ scores: [30, 20], results: [round(2, [false, true], [0]), round(2, [false, false], [0, 1])] })
-  assert.deepEqual(gameRecord(clean, 0), { seatName: 'Seat 0', players: 2, cpus: 0, points: 30, exact: 2, rounds: 2, clean: true })
+  assert.deepEqual(gameRecord(clean, 0), { seatName: 'Seat 0', players: 2, cpus: 0, points: 30, exact: 2, rounds: 2, twoWay: false, clean: true })
   assert.equal(gameRecord(clean, 1).clean, false, 'one round with analysis rules the game out')
   const older = finished({ scores: [30, 20], results: [round(2, [false, false]), round(2, undefined)] })
   assert.equal(gameRecord(older, 0).clean, false, 'a round without the field is unknown')

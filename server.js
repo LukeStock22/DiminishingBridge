@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { roundOrders } from './public/rules.js'
 import { practiceLevels } from './public/quick-start.js'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -218,7 +219,7 @@ function startGame(room) {
     p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
     p.coach = true
   }
-  room.game = new Game(room.players.length)
+  room.game = new Game(room.players.length, undefined, room.order)
   room.gameId = randomUUID()
   room.gameOwners = room.players.map((p) => p.userId || null)
   room.gameOwnerCutoffs = room.players.map(() => null)
@@ -369,6 +370,7 @@ function sendTable(room, p) {
     withoutAnalysis: Boolean(game && p.analysis === false),
     view: playerView(game, seat, p, room.extra),
     extra: Boolean(room.extra),
+    order: room.order ?? 'down',
     scores: game?.scores,
     results: game?.results,
     finalists: game?.finalists,
@@ -609,6 +611,8 @@ sockets.on('connection', (ws, request) => {
         players[value].allHands = !players[value].allHands
       } else if (type === 'extra' && !game && typeof value === 'boolean') {
         room.extra = value
+      } else if (type === 'order' && !game && typeof value === 'string' && Object.hasOwn(roundOrders, value)) {
+        room.order = value
       } else if (type === 'cpu' && !game && levels.includes(value)) {
         add(room, null, null, value)
       } else if (

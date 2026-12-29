@@ -10,7 +10,7 @@ export const inputNames = [
   'Current favorite',
   'Noise × mixed evidence',
 ]
-export function signals({ equity, second, bid, p, size, trials }) {
+export function signals({ equity, second, bid, p, size, later = size - 1, total = Math.floor(52 / equity.length), trials }) {
   const n = equity.length
   const noise = Math.sqrt(32 / trials)
   const spread = 2 * p - 1
@@ -19,7 +19,7 @@ export function signals({ equity, second, bid, p, size, trials }) {
     1,
     noise,
     spread,
-    (size - 1) / (Math.floor(52 / n) - 1),
+    later / (total - 1),
     (n - 4.5) / 1.5,
     Number(bid),
     Math.min(1, 4 * disagreement),
