@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 
 const unzip = promisify(gunzip)
 export const recordLimit = 5
+export const careerMinimum = 5
 
 // One player's line in a finished game. It is clean only when the server saw live
 // analysis off for that seat in every round. Rounds saved without that fact are
@@ -26,13 +27,39 @@ export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
 const boards = {
   points: { value: 'r.points', bySize: true },
   calls: { value: 'r.exact', bySize: true },
-  bidding: { value: accuracy('call') },
-  cardPlay: { value: accuracy('play') },
+  // Rounding first lets scores that look equal share a rank.
+  bidding: { value: `round(${accuracy('call')}, 1)::float8` },
+  cardPlay: { value: `round(${accuracy('play')}, 1)::float8` },
 }
-// Same formula as the game review. Rounding first lets scores that look equal share a rank.
+// Same formula as the game review.
 function accuracy(phase) {
   return `CASE WHEN (a.result->'${phase}'->>'count')::int > 0
-    THEN round(greatest(0, 100 - (a.result->'${phase}'->>'loss')::numeric * 100), 1)::float8 END`
+    THEN greatest(0, 100 - (a.result->'${phase}'->>'loss')::numeric * 100) END`
+}
+// Every counted game. Both the single-game and career lists read from here, so a new
+// filter only has to be added once.
+const counted = `bridge_game_records r
+  LEFT JOIN bridge_player_names n ON n.player_id = r.player_id
+  LEFT JOIN bridge_game_analysis a ON a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1
+  WHERE r.clean AND (r.cpus = 0 OR $1::boolean)`
+
+// A player needs enough games in each measure. An average also needs that many scored games.
+export function careerBoards(players, viewer) {
+  function board(value, games = (player) => player.games) {
+    const lines = players.filter((player) => games(player) >= careerMinimum).map((player) =>
+      ({ name: player.name, value: value(player), games: games(player), you: player.player_id === viewer }))
+      .sort((a, b) => b.value - a.value || b.games - a.games || a.name.localeCompare(b.name))
+    return lines.map((line) => ({ rank: 1 + lines.filter((other) => other.value > line.value).length, ...line })).slice(0, recordLimit)
+  }
+  const tenth = (number) => Math.round(number * 10) / 10
+  return {
+    minimum: careerMinimum,
+    games: players.find((player) => player.player_id === viewer)?.games ?? 0,
+    points: board((player) => player.points),
+    calls: board((player) => tenth(100 * player.exact / player.rounds)),
+    bidding: board((player) => tenth(player.bidding), (player) => player.bidding_games),
+    cardPlay: board((player) => tenth(player.card_play), (player) => player.card_play_games),
+  }
 }
 
 export class RecordBook {
@@ -127,10 +154,7 @@ export class RecordBook {
             row_number() OVER (${group} ORDER BY value DESC, finished_at, game_id, player_id)::int AS position
           FROM (SELECT r.game_id, r.player_id, r.players, r.rounds, r.finished_at, ${value} AS value,
               coalesce(n.name, r.seat_name) AS name, r.player_id = $2 AS you
-            FROM bridge_game_records r
-            LEFT JOIN bridge_player_names n ON n.player_id = r.player_id
-            LEFT JOIN bridge_game_analysis a ON a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1
-            WHERE r.clean AND (r.cpus = 0 OR $1::boolean)) games
+            FROM ${counted}) games
           WHERE value IS NOT NULL
         ) ranked WHERE position <= $3 ORDER BY players, position`, [includeCpus, viewer, recordLimit])
       // Account ids stay on the server.
@@ -139,6 +163,14 @@ export class RecordBook {
       result[key] = bySize ? Object.groupBy(lines, (line) => line.players)
         : lines.sort((a, b) => a.rank - b.rank || new Date(a.finished) - new Date(b.finished))
     }
+    const careers = await this.pool.query(`SELECT player_id, max(name) AS name, count(*)::int AS games,
+        sum(points)::int AS points, sum(exact)::int AS exact, sum(rounds)::int AS rounds,
+        avg(bidding)::float8 AS bidding, count(bidding)::int AS bidding_games,
+        avg(card_play)::float8 AS card_play, count(card_play)::int AS card_play_games
+      FROM (SELECT r.player_id, r.points, r.exact, r.rounds, coalesce(n.name, r.seat_name) AS name,
+          ${accuracy('call')} AS bidding, ${accuracy('play')} AS card_play FROM ${counted}) games
+      GROUP BY player_id`, [includeCpus])
+    result.career = careerBoards(careers.rows, viewer)
     return result
   }
 }

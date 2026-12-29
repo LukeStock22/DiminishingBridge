@@ -6,7 +6,7 @@ import { AccountAnalysis } from '../account-analysis.js'
 import { Game } from '../game.js'
 import { legal } from '../public/rules.js'
 import { GameStore } from '../storage.js'
-import { RecordBook, gameRecord } from '../records.js'
+import { RecordBook, careerBoards, gameRecord } from '../records.js'
 import { busiestSize, recordList } from '../public/records.js'
 import { publicName } from '../auth.js'
 
@@ -80,9 +80,16 @@ test('records rank clean games by table size, and keep CPU games behind the togg
   assert.equal(humans.pending, 1)
   assert.deepEqual(scheduled, [[waiting, 'ann', 0]])
 
+  // Seven clean games for ann, six for bob. The game against CPUs only counts with the switch on.
+  assert.deepEqual(humans.career.points.map((row) => [row.name, row.value, row.games, row.you]),
+    [['ann.smith', 316, 7, true], ['Seat 1', 240, 6, false]])
+  assert.deepEqual(humans.career.bidding.map((row) => [row.value, row.games]), [[90, 6], [90, 6]])
+  assert.deepEqual(humans.career.cardPlay.map((row) => row.name), ['ann.smith'])
   const all = await book.top('bob', true)
   assert.deepEqual(all.points[3].map((row) => [row.value, row.you]), [[90, false]])
   assert.equal(all.bidding[0].value, 99)
+  assert.equal(all.career.points[0].value, 406)
+  assert.equal(all.career.bidding[0].value, 91.3)
   assert.equal((await db.query('SELECT count(*)::int AS n FROM bridge_game_records')).rows[0].n, 16)
 })
 
@@ -131,4 +138,16 @@ test('a real finished game reaches the record book with its accuracy', { timeout
   assert.equal(records.calls[10][0].value, game.results.filter((r) => r.won[r.active.indexOf(0)] === 0 && r.active.includes(0)).length)
   assert.equal(records.bidding.length, 1)
   assert.ok(records.bidding[0].value >= 0 && records.bidding[0].value <= 100)
+})
+
+test('career records need five games in each measure and share ranks on a tie', () => {
+  const player = (id, games, extra = {}) => ({ player_id: id, name: id, games, points: games * 50, exact: games * 4, rounds: games * 10,
+    bidding: 90, bidding_games: games, card_play: 80, card_play_games: games, ...extra })
+  const career = careerBoards([player('ann', 5), player('bob', 4, { points: 9999, exact: 40 }), player('cat', 8, { bidding: 95.04, bidding_games: 4 }),
+    player('dan', 5, { exact: 30 })], 'bob')
+  assert.deepEqual(career.points.map((row) => [row.name, row.value, row.rank]), [['cat', 400, 1], ['ann', 250, 2], ['dan', 250, 2]])
+  assert.deepEqual(career.calls.map((row) => [row.name, row.value]), [['dan', 60], ['cat', 40], ['ann', 40]])
+  assert.deepEqual(career.bidding.map((row) => row.name), ['ann', 'dan'], 'four analyzed games are not enough for an average')
+  assert.equal(career.games, 4)
+  assert.equal(JSON.stringify(career).includes('player_id'), false)
 })

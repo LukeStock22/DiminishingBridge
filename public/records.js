@@ -19,14 +19,12 @@ export function busiestSize(points) {
 export async function openRecords(dialog, escape) {
   dialog('Record book', '<div id="records"><p role="status">Loading records…</p></div>')
   const root = document.querySelector('#records')
-  let records, size, chosen = false, cpus = false, busy = false
+  let records, size, view = 'game', chosen = false, cpus = false, busy = false
 
-  function draw() {
-    const percent = (row) => row.value.toFixed(1) + '%'
+  const percent = (row) => row.value.toFixed(1) + '%'
+  function singleGame() {
     const table = (row) => `${row.players} players · ${day(row.finished)}`
-    root.innerHTML = `<div class="record-filter"><span id="record-cpus">Include games with CPUs</span>
-        <button role="switch" aria-labelledby="record-cpus" aria-checked="${cpus}"><i></i></button></div>
-      <div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${sizes.map((n) =>
+    return `<div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${sizes.map((n) =>
         `<button data-size="${n}" aria-label="${n} players" aria-pressed="${n === size}" class="${records.points[n] ? '' : 'none'}">${n}</button>`).join('')}</div>
       <div class="record-pair">
         ${recordList('Points in a game', records.points[size], (row) => row.value, (row) => day(row.finished), escape)}
@@ -36,9 +34,29 @@ export async function openRecords(dialog, escape) {
       <div class="record-pair">
         ${recordList('Bidding accuracy', records.bidding, percent, table, escape)}
         ${recordList('Card play accuracy', records.cardPlay, percent, table, escape)}
-      </div>
+      </div>`
+  }
+
+  function careerView() {
+    const { career } = records
+    const games = (row) => row.games + ' games'
+    return `${career.games < career.minimum ? `<p class="record-progress">You have ${career.games} of the ${career.minimum} games needed</p>` : ''}
+      <div class="record-pair">
+        ${recordList('All-time points', career.points, (row) => row.value.toLocaleString('en-US'), (row) => `${row.games} games · ${(row.value / row.games).toFixed(1)} per game`, escape)}
+        ${recordList('Correct call rate', career.calls, percent, games, escape)}
+        ${recordList('Average bidding accuracy', career.bidding, percent, games, escape)}
+        ${recordList('Average card play accuracy', career.cardPlay, percent, games, escape)}
+      </div>`
+  }
+
+  function draw() {
+    root.innerHTML = `<div class="review-sections help-tabs" role="group" aria-label="Record type">
+        ${[['game', 'Single game'], ['career', 'Career']].map(([id, title]) => `<button data-view="${id}" aria-pressed="${id === view}">${title}</button>`).join('')}</div>
+      <div class="record-filter"><span id="record-cpus">Include games with CPUs</span>
+        <button role="switch" aria-labelledby="record-cpus" aria-checked="${cpus}"><i></i></button></div>
+      ${view === 'career' ? careerView() : singleGame()}
       ${records.pending ? `<p class="record-pending">Accuracy is still being worked out for ${records.pending === 1 ? '1 result' : records.pending + ' results'}.</p>` : ''}
-      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round. A game doesn’t count for a player who was replaced by a CPU.</p></details>`
+      <details><summary>${icon('info')}Which games count</summary><p>Finished games by signed-in players who had live analysis off in every round. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games, and combine all table sizes.` : ''}</p></details>`
   }
 
   async function load(next) {
@@ -71,6 +89,11 @@ export async function openRecords(dialog, escape) {
     if (!button) return
     if (button.dataset.signin !== undefined) return document.querySelector('#identity-button')?.click()
     if (button.dataset.retry !== undefined) return load(cpus)
+    if (button.dataset.view) {
+      view = button.dataset.view
+      draw()
+      return root.querySelector(`[data-view="${view}"]`).focus({ preventScroll: true })
+    }
     if (button.dataset.size) {
       size = Number(button.dataset.size)
       chosen = true

@@ -19,6 +19,7 @@ dialog:has(#records) { width: min(760px, 95vw); }
 .record-list small { color: var(--muted); font-size: 12px; font-weight: 500; }
 .record-list b { font-size: 17px; font-variant-numeric: tabular-nums; }
 .record-list .you :is(b, .record-rank) { color: var(--gold); }
+.record-progress { color: var(--muted); font-size: 13px; }
 .record-all { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .record-all + .record-pair h3 { margin-top: 10px; }
 #records details { margin-top: 18px; }
