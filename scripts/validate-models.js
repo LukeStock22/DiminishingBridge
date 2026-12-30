@@ -52,7 +52,7 @@ export function bid(hand, n) {
 
 // Give each round its own random stream so a different leader or policy
 // cannot change the next deal. All paired measurements use one row per game.
-function game(n, seed, alternative, population, visit) {
+export function game(n, seed, alternative, population, visit, chooseBid) {
   const g = new Game(n, seeded(seed)),
     rng = seeded(seed ^ 71432)
   const levels =
@@ -79,7 +79,7 @@ function game(n, seed, alternative, population, visit) {
       seat = calling ? g.calls.indexOf(null) : g.turn
     const v = g.view(seat),
       mine = g.active[seat] === 0
-    const a =
+    let a =
       calling && mine && alternative
         ? bid(v.hand, g.count)
         : actor(
@@ -87,6 +87,7 @@ function game(n, seed, alternative, population, visit) {
             g.active.map((j) => levels[j]),
             random,
           )
+    if (chooseBid && mine && calling && g.results.length < g.rounds) a = chooseBid(v, a)
     if (mine && v.size > 1) visit?.(v, a, g.history)
     if (calling) g.call(seat, a)
     else g.play(seat, a)
@@ -136,13 +137,14 @@ export function replyPolicy(v, a, history, seed) {
   }
 }
 
-function predict(v, a, seed, trials, options, policy) {
+export function predict(v, a, seed, trials, options, policy, capture) {
   const n = v.calls.length,
     seats = Array(n).fill(null),
     sum = seats.map(() => 0),
     cache = new Map()
   const search = createSearch(v, seats, seeded(seed ^ 3175), a, undefined, undefined, undefined, policy)
   const value = options.includes('oddsCheck') ? network(frozen, 'value', n, 'heads', 21) : null
+  const original = capture && value ? seats.map(() => 0) : null
   let mass = 0
   const sim = withForecast(
     v,
@@ -163,8 +165,10 @@ function predict(v, a, seed, trials, options, policy) {
                   q.map((t) => Math.log(Math.max(1e-12, t))),
                 )
                 if (cache.size >= 8192) cache.clear()
+                if (original) p = p.concat(q)
                 cache.set(key, p)
               }
+              if (original) for (let j = 0; j < n; j++) original[j] += w * p[n + j]
               mass += w
               for (let j = 0; j < n; j++) sum[j] += w * p[j]
             })
@@ -183,6 +187,12 @@ function predict(v, a, seed, trials, options, policy) {
   if (value) {
     assert(mass > 0)
     const second = sum.map((t) => t / mass)
+    capture?.(
+      row,
+      effective,
+      original.map((t) => t / mass),
+      second,
+    )
     const alpha = share(
       {
         equity: row.equity,
