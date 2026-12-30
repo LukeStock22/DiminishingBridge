@@ -48,31 +48,18 @@ import {
   changeView,
   comparisonNote,
 } from './coach.js'
+import { iconFor, playerIcons } from './avatars.js'
 
 const $ = (selector) => document.querySelector(selector)
 const root = $('#root'),
   modal = $('#modal')
-const animals = ['lion', 'fox', 'owl', 'bear', 'panda', 'tiger', 'frog', 'koala', 'rabbit', 'wolf']
-const colors = [
-  '#6b5042',
-  '#966153',
-  '#59618a',
-  '#548780',
-  '#75784d',
-  '#736996',
-  '#4b7a78',
-  '#756477',
-  '#915d76',
-  '#52749a',
-]
 const escape = (str) =>
   String(str)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
-const avatar = (p) =>
-  `<img class="avatar" alt="" style="--bg:${colors[p.avatar]}" src="/avatars/${animals[p.avatar]}.png">`
+const avatar = (p) => `<img class="avatar" alt="" style="--bg:${iconFor(p).color}" src="${iconFor(p).src}">`
 const countText = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
 const rankOrder = (hand) => [...hand].sort((a, b) => b - a)
 const archiveId = new URLSearchParams(location.search).get('history') ?? undefined
@@ -422,7 +409,7 @@ function showReaction({ code, player, kind, variant }) {
   const person = data?.players[player]
   if (!here() || !person) return
   const own = player === data.seat
-  playReaction({ kind, variant, animal: animals[person.avatar], name: own ? '' : person.name }, Math.min(500, motionLeft()), here)
+  playReaction({ kind, variant, animal: iconFor(person).id, src: iconFor(person).src, name: own ? '' : person.name }, Math.min(500, motionLeft()), here)
 }
 function judgeOwn(before, next) {
   const choice = next.extra && ownChoice(before, next.view)
@@ -1175,13 +1162,13 @@ document.addEventListener('click', async (event) => {
       return dialog(
         'Choose your icon',
         '<div class="icon-picker">' +
-          animals
-            .map((animal, i) => {
+          playerIcons
+            .map(({ label, color, src }, i) => {
               const taken = data.players.some((p, j) => p.avatar === i && !p.level && j !== data.seat)
-              return `<button data-do="avatar" data-id="${i}" aria-label="${animal}" aria-pressed="${data.players[data.seat].avatar === i}" ${taken ? 'disabled' : ''}>${avatar({ avatar: i })}</button>`
+              return `<button data-do="avatar" data-id="${i}" aria-label="${label}" aria-pressed="${data.players[data.seat].avatar === i}" ${taken ? 'disabled' : ''}><img class="avatar" alt="" loading="lazy" style="--bg:${color}" src="${src}"></button>`
             })
             .join('') +
-          '</div><p>Other human players keep their icons. Selecting a CPU icon swaps yours with theirs.</p>',
+          '</div>',
       )
     case 'avatar':
       modal.close()

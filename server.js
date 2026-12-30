@@ -8,6 +8,7 @@ import { Worker } from 'node:worker_threads'
 import { Game, hidePast } from './game.js'
 import { cpuProfiles, resolveProfile, revealedCPU } from './public/opponents.js'
 import { cpuName } from './cpu-names.js'
+import { playerIcons } from './public/avatars.js'
 import { botMove } from './public/model.js'
 import { SearchStats } from './search-stats.js'
 import { Referee, bustedSeat, movesMade } from './reactions.js'
@@ -214,7 +215,7 @@ async function save(room) {
   }
 }
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const icons = 10
+const icons = playerIcons.length
 const levels = Object.keys(cpuProfiles)
 function startGame(room) {
   for (const p of room.players) {

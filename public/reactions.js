@@ -14,6 +14,70 @@ const faces = {
   koala: { eyes: [0.31, 0.685, 0.575], nose: [0.5, 0.7] },
   rabbit: { eyes: [0.1, 0.24, 0.42], nose: [0.07, 0.5], hat: 6, lean: -24, small: 0.62 },
   wolf: { eyes: [0.375, 0.62, 0.49], nose: [0.495, 0.68] },
+  cat: { eyes: [0.37, 0.622, 0.531], nose: [0.501, 0.611], hat: 26, lean: 0.1, small: 0.89 },
+  dog: { eyes: [0.397, 0.594, 0.458], nose: [0.491, 0.603], hat: 17.9, lean: 0.1, small: 0.81 },
+  raccoon: { eyes: [0.367, 0.632, 0.632], nose: [0.5, 0.721], hat: 21.2, lean: 0, small: 1.11 },
+  monkey: { eyes: [0.396, 0.596, 0.415], nose: [0.501, 0.51], hat: 11, lean: 0.1, small: 0.99 },
+  'polar-bear': { eyes: [0.364, 0.638, 0.498], nose: [0.501, 0.63], hat: 15.9, lean: 0.1, small: 1.09 },
+  hamster: { eyes: [0.363, 0.635, 0.627], nose: [0.501, 0.755], hat: 31.7, lean: 0.1, small: 0.89 },
+  mouse: { eyes: [0.359, 0.633, 0.665], nose: [0.501, 0.807], hat: 31.4, lean: 0.1, small: 0.73 },
+  cow: { eyes: [0.371, 0.621, 0.533], nose: [0.501, 0.733], hat: 26.3, lean: 0.1, small: 0.78 },
+  pig: { eyes: [0.38, 0.623, 0.532], nose: [0.501, 0.711], hat: 17.2, lean: 0.1, small: 0.99 },
+  horse: { eyes: [0.234, 0.378, 0.33], nose: [0.028, 0.567], hat: 2.2, lean: -14.3, small: 0.58 },
+  unicorn: { eyes: [0.28, 0.42, 0.438], nose: [0.09, 0.628], hat: 12.8, lean: -9, small: 0.56 },
+  dragon: { eyes: [0.083, 0.453, 0.429], nose: [0.043, 0.449], hat: 23.9, lean: -19.7, small: 0.67 },
+  moose: { eyes: [0.201, 0.371, 0.538], nose: [0.101, 0.618], hat: 39.8, lean: -15.9, small: 0.67 },
+  gorilla: { eyes: [0.007, 0.097, 0.14], nose: [0.027, 0.25], hat: 3, lean: -36.3, small: 0.31 },
+  orangutan: { eyes: [0.451, 0.551, 0.167], nose: [0.501, 0.257], hat: -0.3, lean: 0.1, small: 0.4 },
+  sloth: { eyes: [0.151, 0.341, 0.589], nose: [0.241, 0.609], hat: 41.9, lean: -24.9, small: 0.47 },
+  otter: { eyes: [0.085, 0.206, 0.38], nose: [0.146, 0.391], hat: 22.7, lean: -34.9, small: 0.42 },
+  beaver: { eyes: [0.18, 0.301, 0.211], nose: [0.14, 0.211], hat: 12, lean: -18.9, small: 0.44 },
+  hedgehog: { eyes: [0.06, 0.202, 0.582], nose: [0.049, 0.582], hat: 38.5, lean: -32, small: 0.44 },
+  squirrel: { eyes: [0.034, 0.174, 0.268], nose: [0.014, 0.348], hat: 12.8, lean: -32.6, small: 0.47 },
+  kangaroo: { eyes: [0.072, 0.192, 0.238], nose: [0.05, 0.281], hat: 10.7, lean: -33, small: 0.34 },
+  llama: { eyes: [0.057, 0.147, 0.223], nose: [0.047, 0.263], hat: 10.3, lean: -35.3, small: 0.29 },
+  giraffe: { eyes: [0.115, 0.205, 0.172], nose: [0.095, 0.212], hat: 11.2, lean: -29.5, small: 0.27 },
+  elephant: { eyes: [0.115, 0.226, 0.327], nose: [0.135, 0.548], hat: 10.6, lean: -27.4, small: 0.5 },
+  rhino: { eyes: [0.087, 0.207, 0.319], nose: [0.054, 0.385], hat: 17.7, lean: -33.7, small: 0.39 },
+  hippo: { eyes: [0.213, 0.335, 0.383], nose: [0.279, 0.527], hat: 23.9, lean: -24.3, small: 0.55 },
+  zebra: { eyes: [0.095, 0.185, 0.205], nose: [0.085, 0.255], hat: 7.5, lean: -29.5, small: 0.31 },
+  leopard: { eyes: [0.056, 0.19, 0.275], nose: [0.034, 0.319], hat: 10.7, lean: -28.8, small: 0.47 },
+  bison: { eyes: [0.113, 0.249, 0.317], nose: [0.166, 0.421], hat: 13, lean: -28.2, small: 0.46 },
+  camel: { eyes: [0.126, 0.246, 0.157], nose: [0.106, 0.197], hat: 7.7, lean: -29.4, small: 0.33 },
+  deer: { eyes: [0.05, 0.14, 0.283], nose: [0.05, 0.323], hat: 18.3, lean: -35, small: 0.31 },
+  skunk: { eyes: [0.044, 0.166, 0.546], nose: [0.024, 0.597], hat: 43.4, lean: -33.4, small: 0.34 },
+  bat: { eyes: [0.564, 0.654, 0.616], nose: [0.654, 0.656], hat: 49.6, lean: 8.4, small: 0.33 },
+  penguin: { eyes: [0.442, 0.561, 0.163], nose: [0.501, 0.283], hat: 2, lean: 0.1, small: 0.67 },
+  chick: { eyes: [0.377, 0.625, 0.228], nose: [0.501, 0.262], hat: 4.8, lean: 0.1, small: 0.63 },
+  chicken: { eyes: [0.226, 0.366, 0.442], nose: [0.106, 0.502], hat: 16.2, lean: -5.4, small: 0.67 },
+  duck: { eyes: [0.237, 0.364, 0.176], nose: [0.143, 0.218], hat: 2.9, lean: -17.8, small: 0.42 },
+  swan: { eyes: [0.098, 0.226, 0.262], nose: [0.109, 0.336], hat: 11.3, lean: -27.4, small: 0.38 },
+  flamingo: { eyes: [0.232, 0.32, 0.079], nose: [0.211, 0.101], hat: 2.5, lean: -18, small: 0.26 },
+  parrot: { eyes: [0.199, 0.364, 0.137], nose: [0.122, 0.192], hat: 0.5, lean: -14.7, small: 0.52 },
+  peacock: { eyes: [0.378, 0.468, 0.291], nose: [0.367, 0.302], hat: 21.1, lean: -5.4, small: 0.27 },
+  eagle: { eyes: [0.048, 0.133, 0.501], nose: [0.037, 0.543], hat: 41.5, lean: -36.7, small: 0.33 },
+  dodo: { eyes: [0.192, 0.315, 0.193], nose: [0.13, 0.224], hat: 4.9, lean: -18.5, small: 0.41 },
+  turtle: { eyes: [0.039, 0.14, 0.539], nose: [0.039, 0.585], hat: 42.7, lean: -39.4, small: 0.33 },
+  't-rex': { eyes: [0.202, 0.345, 0.201], nose: [0.141, 0.262], hat: 12.9, lean: -18.6, small: 0.48 },
+  'long-neck': { eyes: [0.18, 0.26, 0.103], nose: [0.14, 0.133], hat: 5.3, lean: -29, small: 0.27 },
+  lizard: { eyes: [0.235, 0.368, 0.18], nose: [0.301, 0.268], hat: 2.5, lean: -19.9, small: 0.34 },
+  snail: { eyes: [0.116, 0.226, 0.116], nose: [0.146, 0.306], hat: 6.6, lean: -33.4, small: 0.33 },
+  octopus: { eyes: [0.198, 0.802, 0.398], nose: [0.5, 0.538], hat: 5.3, lean: 0, small: 0.84 },
+  jellyfish: { eyes: [0.377, 0.625, 0.354], nose: [0.501, 0.406], hat: 2.4, lean: 0.1, small: 0.74 },
+  crab: { eyes: [0.433, 0.569, 0.358], nose: [0.501, 0.493], hat: 33.5, lean: 0.1, small: 0.76 },
+  lobster: { eyes: [0.451, 0.551, 0.463], nose: [0.501, 0.553], hat: 34.3, lean: 0.1, small: 0.44 },
+  whale: { eyes: [0.297, 0.517, 0.404], nose: [0.317, 0.494], hat: 28.4, lean: -12.3, small: 0.67 },
+  dolphin: { eyes: [0.221, 0.354, 0.189], nose: [0.129, 0.271], hat: 5.6, lean: -16.7, small: 0.51 },
+  shark: { eyes: [0.169, 0.316, 0.364], nose: [0.064, 0.385], hat: 17.5, lean: -18.4, small: 0.59 },
+  seal: { eyes: [0.178, 0.342, 0.283], nose: [0.265, 0.344], hat: 12.9, lean: -23, small: 0.51 },
+  blowfish: { eyes: [0.05, 0.219, 0.479], nose: [0.005, 0.501], hat: 16.3, lean: -17.9, small: 0.69 },
+  bee: { eyes: [0.035, 0.149, 0.521], nose: [0.035, 0.601], hat: 35, lean: -38.5, small: 0.35 },
+  butterfly: { eyes: [0.453, 0.553, 0.25], nose: [0.503, 0.29], hat: 18, lean: 0.3, small: 0.27 },
+  ladybug: { eyes: [0.421, 0.581, 0.178], nose: [0.501, 0.238], hat: 8.8, lean: 0.1, small: 0.44 },
+  alien: { eyes: [0.241, 0.761, 0.525], nose: [0.501, 0.706], hat: 0.5, lean: 0.1, small: 1.13 },
+  ghost: { eyes: [0.39, 0.6, 0.192], nose: [0.5, 0.272], hat: 0.2, lean: 0, small: 0.69 },
+  snowman: { eyes: [0.45, 0.552, 0.253], nose: [0.58, 0.343], hat: 12.9, lean: 0.1, small: 0.53 },
+  pumpkin: { eyes: [0.304, 0.698, 0.4], nose: [0.501, 0.499], hat: 15.9, lean: 0.1, small: 1.03 },
 }
 const tomato = '<svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="38" fill="#e23b2e"/><path d="M22 45q8-20 26-22" stroke="#ff9b8c" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M50 26 38 12l10 6 4-14 4 14 12-6-8 13 14 4-16 2-8 9-7-9-16-1z" fill="#3f9b48"/></svg>'
 const peelArt = '<svg viewBox="0 0 120 70"><path d="M58 14C40 20 20 38 6 60c18 2 38-8 50-24 2 12 10 24 24 30 4-14 0-26-8-34 12 10 28 14 42 10-8-14-28-28-50-28z" fill="#ffd93b" stroke="#c9971a" stroke-width="3" stroke-linejoin="round"/><path d="M55 16 54 2l10 1 0 12z" fill="#8a6a1c"/></svg>'
@@ -133,7 +197,7 @@ const scenes = {
     const head = face()
     go(head, [{ transform: 'scale(0) rotate(-200deg)' }, { transform: 'scale(1.12) rotate(8deg)', offset: 0.7 }, { transform: 'none' }], 460)
     const [left, right, height] = look.eyes
-    const w = look.small ? s * 0.36 : Math.max((right - left) * s * 2.25, s * 0.56)
+    const w = look.small ? Math.max(s * 0.58 * look.small, (right - left) * s * 1.9) : Math.max((right - left) * s * 2.25, s * 0.56)
     const glasses = add(shadesArt, { width: px(w), left: px(((left + right) / 2) * s - w / 2), top: px(height * s - w * 0.15) }, head)
     go(glasses, [
       { transform: `translateY(${-H * 0.7}px) rotate(-14deg)`, easing: 'cubic-bezier(.3,.3,.5,1)' },
@@ -176,7 +240,7 @@ const scenes = {
 export const sceneFor = (kind, variant) =>
   ({ blunder: variant ? 'clown' : 'tomatoes', mistake: 'banana', great: 'shades', bust: 'balloon' })[kind]
 
-function show({ kind, variant, animal, name }) {
+function show({ kind, variant, animal, src, name }) {
   clear()
   stage = document.createElement('div')
   stage.className = 'reaction'
@@ -184,7 +248,7 @@ function show({ kind, variant, animal, name }) {
   stage.addEventListener('click', finish)
   document.body.append(stage)
   const W = innerWidth, H = innerHeight, s = Math.min(W * 0.56, H * 0.42, 340)
-  const face = (size = s) => add(`<img src="/avatars/${animal}.png" alt="">`, { className: 'who', width: px(size), height: px(size), margin: px(-size / 2) })
+  const face = (size = s) => add(`<img src="${src}" alt="">`, { className: 'who', width: px(size), height: px(size), margin: px(-size / 2) })
   // Names come from other players, so they are only ever text.
   const say = (text, delay, style = {}) => {
     const line = add('', { className: 'line', top: px(H * 0.46 + s * 0.62), ...style })

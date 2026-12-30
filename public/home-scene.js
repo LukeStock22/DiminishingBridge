@@ -1,14 +1,15 @@
 import game from './home-game.js'
 import { face, suit, winner } from './rules.js'
 import { icon } from './icons.js'
+import { cpuIcon } from './avatars.js'
 
 // Replays a recorded CPU game on a 3D table. Every percentage comes from the
 // production search, saved by scripts/home-game.js, so nothing is simulated here.
 const players = [
-  { name: 'Felix', avatar: 'fox', color: '#75dab0' },
-  { name: 'Olive', avatar: 'owl', color: '#7fa9e6' },
-  { name: 'Atlas', avatar: 'lion', color: '#f3cb84' },
-  { name: 'Bruno', avatar: 'bear', color: '#e8937c' },
+  { name: 'Felix', color: '#75dab0' },
+  { name: 'Olive', color: '#7fa9e6' },
+  { name: 'Atlas', color: '#f3cb84' },
+  { name: 'Bruno', color: '#e8937c' },
 ]
 const suits = ['♦', '♣', '♥', '♠']
 const cardName = (c) => face(c) + suits[suit(c)] + '︎'
@@ -21,7 +22,7 @@ export const sceneMarkup = `<div class="scene" aria-hidden="true">
     <div class="scene-stage"><div class="scene-world">
       ${[5, 4, 3, 2, 1].map((i) => `<div class="scene-edge" style="transform:translateZ(${-i * 7}px)"></div>`).join('')}
       <div class="scene-felt"></div></div>
-      ${players.map((p, i) => `<div class="scene-seat" data-player="${i}" style="--tone:${p.color}"><img src="/avatars/${p.avatar}.png" alt="" width="40" height="40"><span><b>${p.name}</b><small></small></span><em></em></div>`).join('')}
+      ${players.map((p, i) => `<div class="scene-seat" data-player="${i}" style="--tone:${p.color}"><img src="${cpuIcon(p.name).src}" alt="" width="40" height="40"><span><b>${p.name}</b><small></small></span><em></em></div>`).join('')}
     </div>
     <p class="scene-status"></p>
   </div>

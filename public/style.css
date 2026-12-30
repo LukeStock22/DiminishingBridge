@@ -2728,7 +2728,7 @@ dialog:has(#guide) {
   gap:8px;
   align-items:center;
 }
-.icon-picker { grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:18px }
+.icon-picker { grid-template-columns:repeat(auto-fill,minmax(56px,1fr)); margin-top:18px }
 .icon-picker button {height:58px; padding:4px}
 .icon-picker [aria-pressed=true] {border-color:var(--gold); background:#58472d}
 .icon-picker button:disabled {opacity:.35}
