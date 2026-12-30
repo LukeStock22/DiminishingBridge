@@ -1054,3 +1054,22 @@ Research only. The existing trio-v1 confirmation continues separately. The four 
 **Why hold?** Three-player points fell by 0.0643 ± 0.0301 per round and four-player points by 0.0334 ± 0.0257. Across the six-policy mixture, points fell by 0.0246 ± 0.0131 and wins by 0.609 ± 0.548 percentage points. These subgroup margins are descriptive, unadjusted for multiple comparisons. More exact calls can still surrender valuable tricks. Require independent confirmation of points and wins before changing the live bidder. Keep the frozen study protocol unchanged.
 
 **Operations.** All 257 project tests passed. The original trio-v1 manager and eight workers continue writing checkpoints. The separate automatic supervisor logs an error opening its Desktop command. Use trio-v1/Resume experiments.command for manual recovery if needed.
+
+### Dec 29 · Validation results for winner forecasts and opponent habits
+
+Both frozen comparisons completed at 384 simulations per sampled decision in synthetic games. Neither qualifies for the combined study. The live models stay unchanged. Differences below are candidate minus reference with paired 95% margins. Lower is better. The primary test requires a reduction greater than 2.5 standard errors, plus the safeguards above.
+
+**[Winner forecasts](research/validation-v1/oddsCheck-report.json)** · 9,600 games. Whole-table Brier rose from .442999 to .451388 (+.008389 ± .001467, 1.89% worse). Log loss rose by .012793 ± .002629 and acting-seat Brier by .004200 ± .000848. Both bidding (+.007939) and play (+.008840) worsened, as did all three rival mixes.
+
+| Players | Games | Paired table Brier change |
+| --- | ---: | ---: |
+| 3 | 2,400 | +.025161 ± .004023 |
+| 4 | 2,400 | +.010016 ± .003711 |
+| 5 | 2,400 | +.000381 ± .001641 |
+| 6 | 2,400 | −.002001 ± .001028 |
+
+The earlier equal-data ranking measured predictions on realized standings across 2–10 players. Validation used a learned focal player, simulated standings and the existing dynamic mixing function at 3–6 seats. Its weights stayed fixed but the actual mixing fraction can change with forecast disagreement. This design cannot identify which difference drove the reversal. Next, score both models on actual and sampled standings from identical games. Compare the current blend with separately fitted weights on held-out games. Preselect six seats for independent replication at 100,000 trials before considering a targeted change.
+
+**[Opponent habits](research/validation-v1/replies-report.json)** · 10,800 games. Acting-seat exact-call Brier changed by −.000052745 ± .000052736 (1.9603 standard errors, required reduction >.000067265). The report stores paired exact-call differences only. The live and model columns refer to whole-table winner Brier (.494503 → .494501, −.0000018 ± .0000350). Log loss +.0000059 ± .0000750 also missed the non-worsening guard, with no convincing evidence of harm. Acting-seat winner Brier changed by −.0000075 ± .0000154.
+
+Only 5,984 positions (55.4%) enabled the immediate reply rule. This is eligibility, not an observed override count. The remaining 4,816 had zero change. Even eligible positions require a flexible simulated hand and a probabilistic intervention. Exact-call Brier in eligible positions moved by −.0000952 ± .0000952. Next, log actual changes, score legal card probabilities against observed replies and compare one reply against multiple replies using only public history available at the decision. Keep forced actions fixed and measure exact-call error and winner error separately. No inference about human behavior from synthetic opponents alone.

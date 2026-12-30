@@ -376,11 +376,27 @@ export function historyLesson() {
     <p><b>Research only.</b> We froze the models before dealing fresh games. The same cards and opponents give each comparison a common starting point.</p>
     <ol>
       <li><b>Bids · 36,000 paired games.</b> A separate output layer per table size raised exact bids from 74.56% to 75.07%. The live bidder stays in place.</li>
-      <li><b>Game win · 9,600 games.</b> At 3–6 seats, replace the round-end estimate inside the live blend. Both forecasts see the same 384 simulated round endings per decision.</li>
+      <li><b>Game win · 9,600 games.</b> Winner forecasts got worse overall. Six-player tables showed a promising exception.</li>
       <li><b>Odds correction · 2,160 games.</b> Run 100,000 simulations for one action in each game. Can a different network for each table size improve the resulting win percentages?</li>
-      <li><b>Opponent habits · 10,800 games.</b> Adjust the next reply during 384 simulations. Does that help predict whether you finish exactly on target?</li>
+      <li><b>Opponent habits · 10,800 games.</b> Using the next player’s habits gave a small, uncertain improvement in predicting whether you hit your bid.</li>
       <li><b>Together · conditional.</b> If at least two tests pass, check the combination on 1,440 fresh games at 100,000 simulations per action.</li>
     </ol>
+    <details><summary>Game win · Why did the new network fall short?</summary>
+      <p>Imagine 384 possible endings to this round. For each scoreboard, the network estimates who wins the game. We average those estimates and mix them with the simulated win rates. Both versions saw the same endings. We kept the live mixing rule and changed the network’s estimate.</p>
+      <p><b>Lower is better.</b> We add up the squared errors for all players’ win chances. This Brier score rose from 0.4430 to 0.4514, about 1.9% worse. Each table size had 2,400 games.</p>
+      <ul>
+        <li>3 players · 0.3031 → 0.3282 · worse</li>
+        <li>4 players · 0.4413 → 0.4513 · worse</li>
+        <li>5 players · 0.4927 → 0.4931 · unclear</li>
+        <li>6 players · 0.5349 → 0.5329 · better in this sample</li>
+      </ul>
+      <p>The earlier test used actual round-end scores. Here the model had to work with simulated scores and a mixing rule tuned for the previous network. We need a separate test to isolate each effect.</p>
+    </details>
+    <details><summary>Opponent habits · How far does one reply matter?</summary>
+      <p>Predicting whether Felix will take the lead is one step. Predicting whether you will finish on exactly three tricks depends on every card that follows.</p>
+      <p>We adjusted only the next reply. In 4,816 of 10,800 positions the rule could do nothing. In the other 5,984 it could act only when the simulated player had a legal choice to take the lead or stay below it.</p>
+      <p>Across 384 simulations per position, the average squared error for hitting your bid fell by 0.000053. We needed a drop greater than 0.000067 to clear the uncertainty check. These are changes in prediction error, not percentage points of win chance.</p>
+    </details>
     <details><summary>Why keep the current bidder if more calls were right?</summary>
       <p>Each game counts equally. The new bidder hit about one extra call per 200 rounds. The estimated gain was 0.50 percentage points, with a 95% interval of 0.43 to 0.58.</p>
       <p>A correct bid of two earns 12 points. A correct bid of three earns 13. A bidder can hit its target more often yet give up tricks. Overall points and game wins showed no clear gain. At three-player tables the new bidder scored about 0.064 fewer points per round.</p>
