@@ -46,7 +46,7 @@ test('hard bidding survives other sealed bids while faster CPUs can bid independ
   assert.ok(state.bidReveal)
 })
 
-test('faster bids complete during one in-flight Hard search despite table updates', { timeout: 20000 }, async (t) => {
+test('faster bids complete during search and God does not block Hard', { timeout: 30000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'bridge-bot-scheduling-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   await cp(new URL('../public', import.meta.url), join(root, 'public'), { recursive: true })
@@ -63,11 +63,11 @@ test('faster bids complete during one in-flight Hard search despite table update
   await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(root, 'node_modules'))
   const trace = join(root, 'worker.log')
   await writeFile(join(root, 'bot-worker.js'), `
-    import { parentPort } from 'node:worker_threads'
+    import { parentPort, workerData } from 'node:worker_threads'
     import { appendFileSync } from 'node:fs'
     parentPort.on('message', ({ id, view }) => {
-      appendFileSync(process.env.BOT_TRACE, view.phase + '\\n')
-      setTimeout(() => parentPort.postMessage({ id, value: view.phase === 'call' ? view.size : view.hand[0] }), 1500)
+      appendFileSync(process.env.BOT_TRACE, view.phase + (workerData?.god ? ':God' : '') + '\\n')
+      setTimeout(() => parentPort.postMessage({ id, value: view.phase === 'call' ? view.size : view.hand[0] }), workerData?.god ? 5000 : 1500)
     })
   `)
   const server = spawn(process.execPath, ['server.js'], {
@@ -136,4 +136,24 @@ test('faster bids complete during one in-flight Hard search despite table update
   await response
   while (!resumedState.view.trick.length) await once(resumed, 'message')
   assert.deepEqual((await readFile(trace, 'utf8')).trim().split('\n'), ['call', 'call', 'play'])
+
+  async function resumedSend(type, value) {
+    const response = once(resumed, 'message')
+    resumed.send(JSON.stringify({ type, value, name: 'Host', version: resumedState?.version }))
+    await response
+  }
+  await resumedSend('create')
+  await resumedSend('cpu', 'God')
+  await resumedSend('cpu', 'Hard')
+  await resumedSend('cpu', 'Easy')
+  await resumedSend('start')
+  await resumedSend('call', { round: resumedState.view.round, call: 0 })
+  while (!resumedState.view.called[2]) await once(resumed, 'message')
+  assert.equal(resumedState.view.phase, 'call')
+  assert.equal(resumedState.view.called[1], false)
+  assert.equal(resumedState.view.called[3], true)
+  while (resumedState.view.phase === 'call') await once(resumed, 'message')
+  assert.ok(resumedState.view.called.every(Boolean))
+  const godCalls = (await readFile(trace, 'utf8')).trim().split('\n').filter((line) => line === 'call:God')
+  assert.equal(godCalls.length, 1)
 })

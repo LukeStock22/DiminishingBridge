@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { PGlite } from '@electric-sql/pglite'
 import { Game } from '../game.js'
-import { botMove, createSearch, futureScores, seeded, simulateRounds, simulateSizes } from '../public/model.js'
+import { botMove, createSearch, futureScores, liveDecision, seeded, simulateRounds, simulateSizes } from '../public/model.js'
 import { forecastSearch } from '../public/forecast.js'
 import { gameOdds, oddsMoments } from '../public/game-odds.js'
 import { gameShareText } from '../public/game-share.js'
@@ -219,4 +219,18 @@ test('two way games have their own records', async (t) => {
   assert.deepEqual([top.career.oneWay, top.career.twoWay].map(({ points }) => points[0].value), [704, 2106])
   assert.equal(top.career.twoWay.sizes[2].games, 5)
   assert.deepEqual(top.career.twoWay.sizes[3], undefined)
+})
+
+test('God plans for the rounds that are really left', () => {
+  const decide = (order) => {
+    const futures = []
+    liveDecision(new Game(4, seeded(12), order).view(0), { budget: 8, futures })
+    return futures
+  }
+  const expected = (order) => {
+    const random = seeded(4928347), later = laterSizes(new Game(4, seeded(12), order).view(0))
+    return Array.from({ length: 8 }, () => futureScores(later, blank(4), random))
+  }
+  for (const order of ['down', 'up']) assert.deepEqual(decide(order), expected(order))
+  assert.notDeepEqual(decide('down'), decide('up'))
 })

@@ -48,7 +48,7 @@ export function observe(state, seat, card, lead, first) {
   else if (suit(card) !== suit(lead)) state.voids[seat] |= 1 << suit(lead)
 }
 
-export function chooseCard(hand, trick, needed, count, random = Math.random, easy = false, ctx) {
+export function chooseCard(hand, trick, needed, count, random = Math.random, easy = false, ctx, personality) {
   const choices = legal(hand, trick)
   if (choices.length === 1) return choices[0]
   if (easy && random() < easyRandomRate) return choices[Math.floor(random() * choices.length)]
@@ -64,6 +64,7 @@ export function chooseCard(hand, trick, needed, count, random = Math.random, eas
   const info = ctx?.info
   let pick,
     max = -Infinity
+  const alternatives = personality ? [] : null
   for (const c of choices) {
     const s = suit(c),
       trump = s === 3
@@ -102,10 +103,27 @@ export function chooseCard(hand, trick, needed, count, random = Math.random, eas
       if (discard && !trump && lengths[s] === 1 && canTrump && r < 13) value += 9
     }
     value += random() * 0.7
+    if (alternatives) alternatives.push({ card: c, value, strength, singleton: s !== 3 && lengths[s] === 1 })
     if (value > max) {
       max = value
       pick = c
     }
+  }
+  if (personality) {
+    // This is a heuristic-score window, not an estimated probability or point loss.
+    // Strength costs must be established in whole games before selecting a setting.
+    // `focus` keeps the ordinary choice where a deviation only wastes cards: when
+    // Bold is ducking, and when either style is choosing how to win as last player.
+    if (personality.focus) {
+      if (personality.style === 'Bold' && avoid) return pick
+      if (last && !avoid && beats(pick, best.card)) return pick
+    }
+    const eligible = alternatives.filter((r) => r.value >= max - personality.slack)
+    const preference = (r) => personality.style === 'Bold'
+      ? r.strength
+      : avoid ? r.strength + 8 * Number(r.singleton) : -r.strength
+    eligible.sort((a, b) => preference(b) - preference(a) || b.value - a.value)
+    return eligible[0].card
   }
   return pick
 }

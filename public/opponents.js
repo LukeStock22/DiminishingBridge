@@ -78,18 +78,26 @@ export function playEvidence(view, levels, styles) {
 // once when the game starts and keeps its public label for the whole game.
 export const cpuProfiles = {
   Easy: 'Plays like Medium 65% of the time. Otherwise picks a random legal card. Bids vary by up to one.',
-  Medium: 'Uses hand strength to call and plays toward its target.',
+  Medium: 'Chooses a bid using learned exact-call and trick estimates, then plays toward its target.',
   Hard: 'Searches legal choices for the best chance to win the game.',
-  Cautious: 'Calls one below its hand estimate, then tries to hit that target.',
-  Bold: 'Calls one above its hand estimate, then tries to hit that target.',
+  Cautious: 'Bids a little lower when it is close, holds strong cards back, and sheds risky ones when it wants to lose tricks.',
+  Bold: 'Bids a little higher when it is close, and plays strong cards early to take control.',
   Random: 'Chooses uniformly among legal calls and legal cards.',
   Mystery: 'Draws one hidden CPU profile at the start of each game.',
+  God: '⚠ Live-analysis recommendations at up to 5,000 simulations per choice. A move can take 30 seconds.',
+  Greedy: '⚠ Maximizes expected round points using the same deep analysis as God, even when it reduces the chance of winning. A move can take 30 seconds.',
 }
 
 export function resolveProfile(level, random) {
   if (level !== 'Mystery') return level
-  const choices = Object.keys(cpuProfiles).filter((p) => p !== 'Mystery')
+  // Slow God mode is opt-in; Mystery retains its original six possibilities.
+  const choices = Object.keys(cpuProfiles).filter((p) => !['Mystery', 'God', 'Greedy'].includes(p))
   return choices[Math.floor(random() * choices.length)]
+}
+
+export function revealedCPU(player, finished) {
+  return finished && player.level === 'Mystery' && player.strategy in cpuProfiles && player.strategy !== 'Mystery'
+    ? { revealedProfile: player.strategy } : {}
 }
 
 export function callRecord(profile) {

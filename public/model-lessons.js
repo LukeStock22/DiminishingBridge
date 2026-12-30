@@ -1,3 +1,4 @@
+import { cpuStats } from './cpu-stats.js'
 import second from './value-v2.js'
 import blind from './value-v2-blind.js'
 import valueModel from './value-weights.js'
@@ -134,19 +135,49 @@ export function liveLesson() {
   <p>A new model only replaces a live one after it does better on fresh games. The other pages in this archive show the tests.</p>`
 }
 
+const sizes = [3, 4, 6, 8]
+const share = (p) => (p === undefined ? '…' : p < 0.005 ? '<1%' : Math.round(p * 100) + '%')
+const statRows = (table, types) => types
+  .map((type) => `<tr><td><b>${type}</b></td>${sizes.map((n) => `<td>${share(cpuStats[table][type]?.[n])}</td>`).join('')}</tr>`)
+  .join('')
+
+// Measured results for each CPU type. A run that has not finished shows as "…".
+export function cpuResults() {
+  const types = ['Hard', 'Medium', 'Bold', 'Cautious', 'Easy', 'Random']
+  const head = `<thead><tr><th>Players</th>${sizes.map((n) => `<th>${n}</th>`).join('')}</tr></thead>`
+  const even = `<tr><td>Equal share</td>${sizes.map((n) => `<td>${share(1 / n)}</td>`).join('')}</tr>`
+  const styles = types.filter((type) => cpuStats.style[type]?.[4])
+  const missing = ['Hard', 'God', 'Greedy'].filter((type) => sizes.some((n) => !cpuStats.medium[type]?.[n]))
+  const waiting = missing.length ? `Results for ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} will be added later.` : ''
+  return `<h3>How strong is each CPU?</h3>
+  <p>One CPU plays complete games against a table of Medium. An equal player would win an equal share.</p>
+  <table class="cpu-table">${head}<tbody>${even}${statRows('medium', types)}</tbody></table>
+  <h4>Following live analysis</h4>
+  <p>One player always takes live analysis’s top choice against a full table of one type.</p>
+  <table class="cpu-table">${head}<tbody>${even}${statRows('live', types.filter((type) => type !== 'Random'))}</tbody></table>
+  ${waiting ? `<p>${waiting}</p>` : ''}
+  ${styles.length ? `<h4>How each type bids</h4>
+  <p>Averages per round with four players, at a table of Medium.</p>
+  <table class="cpu-table"><thead><tr><th>Type</th><th>Bid</th><th>Won</th><th>Exact</th><th>Points</th></tr></thead><tbody>${styles.map((type) => {
+    const s = cpuStats.style[type][4]
+    return `<tr><td><b>${type}</b></td><td>${s.bid.toFixed(2)}</td><td>${s.won.toFixed(2)}</td><td>${share(s.exact)}</td><td>${s.points.toFixed(1)}</td></tr>`
+  }).join('')}</tbody></table>` : ''}
+  <details><summary>How these were measured</summary><p>Medium, Bold, Cautious, Easy and Random each played 12,000 games per table size against Medium, on the same deals, so those results are within about 1 point. Live analysis played 453 games per table size against each of Medium, Bold, Cautious and Easy, within about 5 points. It used 4,000 simulations per choice, which may slightly understate it with 3 or 4 players.</p></details>`
+}
+
 export function cpuLesson() {
   return `<h3>How each CPU makes a move</h3>
-  <p>All seven options follow suit and use only their own hand and public information. Select a profile to see how it bids and plays.</p>
+  <p>All nine options follow suit and use only their own hand and public information. Select a profile to see how it bids and plays.</p>
   ${[
     [
       'Easy',
       'Formula with occasional random moves',
-      'Starts with Medium’s bid and adds −1, 0 or 1 with equal chances. Values stop at zero and the hand size. With several legal cards, it picks uniformly at random 35% of the time and follows Medium 65%. A random pick can still match Medium.',
+      'Starts with the original hand-strength formula and adds −1, 0 or 1 with equal chances. Values stop at zero and the hand size. With several legal cards, it picks uniformly at random 35% of the time and follows Medium’s card policy 65%. A random pick can still match Medium.',
     ],
     [
       'Medium',
-      'Rules of thumb',
-      'Estimates wins from high ranks, spades and empty suits. It scores legal cards using its target, the current winner, remaining higher cards and observed voids. A small random addition below 0.7 can change close scores. No network or simulated deals are needed.',
+      'Calibrated bidding',
+      'A small network estimates exact-call probability and expected tricks for bids within three of the original formula. Medium chooses the highest estimated round score. It scores legal cards using its target, the current winner, remaining higher cards and observed voids. A small random addition below 0.7 can change close card scores.',
     ],
     [
       'Hard',
@@ -155,13 +186,13 @@ export function cpuLesson() {
     ],
     [
       'Cautious',
-      'Lower bid',
-      'Subtracts one from Medium’s bid, stopping at zero. Then plays using Medium’s card rules with the lower target.',
+      'Lower bids, saves strength',
+      'Chooses the lowest candidate bid within 3 percentage points of the best estimated exact-call probability, tightened to 1 point at two or three players. It starts from Medium’s card scores, then among cards that score close to the best it saves strong cards when it wants tricks and sheds dangerous ones when it does not. The estimates are learned probabilities, not guarantees.',
     ],
     [
       'Bold',
-      'Higher bid',
-      'Adds one to Medium’s bid, capped at the number of cards. Then plays using Medium’s card rules with the higher target.',
+      'Higher bids, plays strength early',
+      'Chooses the highest candidate bid within a set distance of the best estimated exact-call probability: 3 percentage points at two or three players, 5 at four or five, and 10 at six or more. It starts from Medium’s card scores, then plays the strongest card that scores close to the best. Below eight players it follows Medium when it wants to lose tricks.',
     ],
     [
       'Random',
@@ -171,7 +202,17 @@ export function cpuLesson() {
     [
       'Mystery',
       'A hidden style',
-      'Chooses one of the other six profiles with equal probability at the start of the game and sticks with that strategy until the game ends.',
+      'Chooses Easy, Medium, Hard, Cautious, Bold or Random with equal probability at game start. It keeps that identity hidden until the game ends, when review reveals it. Mystery never chooses the slower God or Greedy modes.',
+    ],
+    [
+      'God',
+      '⚠ Deep live analysis',
+      'Uses the live panel’s recommendation algorithm, personal information, 1,024 practice trials when needed, and up to 5,000 simulations per choice, stopping after 30 seconds. It never drops a choice early. More simulations reduce sampling noise but do not make its opponent model or decisions mathematically perfect.',
+    ],
+    [
+      'Greedy',
+      '⚠ Deep search for points',
+      'Runs the same deep search as God but picks the move with the most expected points this round, even when another move gives a better chance of winning the game. It has the same 30-second limit.',
     ],
   ]
     .map(([name, kind, body]) => `<details><summary>${name} · ${kind}</summary><p>${body}</p></details>`)
@@ -179,7 +220,8 @@ export function cpuLesson() {
   <h4>What changes after a call?</h4>
   <p>Suppose Medium calls two. With one win, it seeks another. With two, it tries to lose. With three, the bonus is gone and it seeks extra points. Needing every remaining trick makes winning urgent.</p>
   <details><summary>Hard’s search budget</summary><p>Count the cards originally dealt to each seat in this round. Hard averages 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 for 1–8. A time limit can stop it sooner. Along the way it drops the weaker half of the choices several times and gives their trials to the rest. Choices still in the running are always compared on the same simulated deals. A solved final trick can stop after one evaluation. Hidden-hand follow-up search can use up to 512 extra practice trials. See Simulation for the formulas and Endgames for search limits.</p></details>
-  <p>The live analysis panel has its own larger budget. It ignores the CPU labels and uses what players have revealed through play. Its recommendation can differ from Hard’s move.</p>`
+  <p>The live analysis panel has its own larger budget. It ignores the CPU labels and uses what players have revealed through play. Its recommendation can differ from Hard’s move.</p>
+  ${cpuResults()}`
 }
 
 export function metricExample(p = 0.7) {

@@ -5,9 +5,10 @@ const columns = ['searches', 'limited', 'within2', 'within4', 'trials', 'target'
 export const speedup = ({ trials, target }) => (trials ? target / trials : 1)
 
 export class SearchStats {
-  constructor(pool, limit) {
+  constructor(pool, limit, bidLimit = limit) {
     this.pool = pool
     this.limit = limit
+    this.bidLimit = bidLimit
     this.rows = new Map()
   }
 
@@ -22,7 +23,8 @@ export class SearchStats {
   add(view, search, now = new Date()) {
     // A single legal card needs no search.
     if (!search?.target) return
-    const key = [now.toISOString().slice(0, 10), view.phase, view.size, view.active.length, this.limit]
+    const limit = search.limit ?? (view.phase === 'call' ? this.bidLimit : this.limit)
+    const key = [now.toISOString().slice(0, 10), view.phase, view.size, view.active.length, limit]
     const id = key.join()
     if (!this.rows.has(id)) this.rows.set(id, { key, ...Object.fromEntries(columns.map((name) => [name, 0])) })
     const row = this.rows.get(id)
@@ -63,6 +65,6 @@ export class SearchStats {
       : [...this.rows.values()].map(({ key: [day, phase, size, players, limit_ms], ...totals }) =>
         ({ day, phase, size, players, limit_ms, ...totals }))
     const total = Object.fromEntries(columns.map((name) => [name, rows.reduce((sum, row) => sum + Number(row[name]), 0)]))
-    return { limit: this.limit, total, rows }
+    return { limit: this.limit, bidLimit: this.bidLimit, total, rows }
   }
 }

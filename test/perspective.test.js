@@ -126,9 +126,9 @@ test('random is uniform over legal choices, mystery draws one concrete profile, 
     resolveProfile('Bold', () => assert.fail()),
     'Bold',
   )
-  const guess = estimateCall(v.hand, 2)
-  assert.equal(botMove(v, ['Bold', null]), Math.min(3, guess + 1))
-  assert.equal(botMove(v, ['Cautious', null]), Math.max(0, guess - 1))
+  const bold = botMove(v, ['Bold', null]), cautious = botMove(v, ['Cautious', null])
+  assert.ok(bold >= cautious)
+  for (const call of [bold, cautious]) assert.ok(Number.isInteger(call) && call >= 0 && call <= v.size)
 })
 
 test('self-play updates a copy and is reproducible from the same parent and seed', () => {

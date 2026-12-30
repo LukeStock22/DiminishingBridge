@@ -52,7 +52,7 @@ test('dropped choices keep the others comparable', () => {
 })
 
 test('Hard CPUs that ask together all answer within about one limit', { timeout: 30000 }, async (t) => {
-  const worker = new Worker(new URL('../bot-worker.js', import.meta.url), { workerData: { limit: 300 } })
+  const worker = new Worker(new URL('../bot-worker.js', import.meta.url), { workerData: { limit: 100, bidLimit: 300 } })
   t.after(() => worker.terminate())
   const game = new Game(4, seeded(3))
   await new Promise((resolve) => {
@@ -68,10 +68,69 @@ test('Hard CPUs that ask together all answer within about one limit', { timeout:
   assert.deepEqual(replies.map((reply) => reply.id), [1, 2, 3])
   for (const { value, search } of replies) {
     assert.ok(Number.isInteger(value) && value >= 0 && value <= 13)
+    assert.equal(search.limit, 300)
     assert.ok(search.trials < search.target)
   }
   // Generous, because a busy test machine can pause a worker.
   assert.ok(Date.now() - at < 2000)
+})
+
+test('Hard uses separate bid and play limits, including an unlimited phase', { timeout: 30000 }, async (t) => {
+  const worker = new Worker(new URL('../bot-worker.js', import.meta.url), {
+    workerData: { limit: 25, bidLimit: 0, practice: 0 },
+  })
+  t.after(() => worker.terminate())
+  const game = new Game(4, seeded(3))
+  game.size = 1
+  game.hands = game.hands.map((hand) => hand.slice(0, 1))
+  const ask = (view) => new Promise((resolve) => {
+    worker.once('message', resolve)
+    worker.postMessage({ id: 1, view, at: Date.now() })
+  })
+  const bid = await ask(game.view(0))
+  assert.equal(bid.error, undefined)
+  assert.equal(bid.search.limit, 0)
+  assert.equal(bid.search.trials, bid.search.target)
+  for (let seat = 0; seat < 4; seat++) game.call(seat, 0)
+  const play = await ask(game.view(game.turn))
+  assert.equal(play.error, undefined)
+  assert.equal(play.search.limit, 25)
+})
+
+test('search statistics keep bid and play limits separate', async () => {
+  const stats = new SearchStats(null, 3000, 5000)
+  const view = { phase: 'call', size: 13, active: [0, 1, 2, 3] }
+  const search = { trials: 100, target: 1024, ms: 50, waited: 0 }
+  stats.add(view, search)
+  stats.add({ ...view, phase: 'play' }, search)
+  stats.add(view, { ...search, limit: 0 })
+  const { limit, bidLimit, rows } = await stats.summary()
+  assert.equal(limit, 3000)
+  assert.equal(bidLimit, 5000)
+  assert.deepEqual(rows.map((row) => [row.phase, row.limit_ms]), [['call', 5000], ['play', 3000], ['call', 0]])
+})
+
+test('God worker uses 5,000 simulations and stops at its own time limit', { timeout: 30000 }, async (t) => {
+  const ask = (limit, view, at) => new Promise((resolve) => {
+    const worker = new Worker(new URL('../bot-worker.js', import.meta.url), { workerData: { god: true, limit, practice: 0 } })
+    t.after(() => worker.terminate())
+    worker.once('message', resolve)
+    worker.postMessage({ id: 1, view, at })
+  })
+  const big = new Game(4, seeded(29)).view(0), game = new Game(4, seeded(29))
+  game.size = 1
+  game.hands = game.hands.map((hand) => hand.slice(0, 1))
+  const [full, cut] = await Promise.all([ask(0, game.view(0), Date.now()), ask(30000, big, Date.now() - 60000)])
+  assert.equal(full.error, undefined)
+  assert.equal(full.search.limit, 0)
+  assert.equal(full.search.trials, 5000)
+  assert.ok(full.value === 0 || full.value === 1)
+  // A job that has already used up its time still gets a few simulations and a legal bid.
+  assert.equal(cut.error, undefined)
+  assert.equal(cut.search.limit, 30000)
+  assert.equal(cut.search.trials, 16)
+  assert.equal(cut.search.target, 5000)
+  assert.ok(cut.value >= 0 && cut.value <= big.size)
 })
 
 test('limit counts add up across restarts and survive a failed write', async (t) => {

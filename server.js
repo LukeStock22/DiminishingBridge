@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
 import { Worker } from 'node:worker_threads'
 import { Game, hidePast } from './game.js'
-import { cpuProfiles, resolveProfile } from './public/opponents.js'
+import { cpuProfiles, resolveProfile, revealedCPU } from './public/opponents.js'
 import { cpuName } from './cpu-names.js'
 import { botMove } from './public/model.js'
 import { SearchStats } from './search-stats.js'
@@ -97,7 +97,8 @@ const server = createServer(async (req, res) => {
       const { room, seat } = saved, game = room.game
       return res.end(JSON.stringify({
         code: room.code, seat, host: false, version: room.version,
-        players: room.players.map(({ name, level, avatar, analysis }) => ({ name, level, avatar, analysis, online: false })),
+        players: room.players.map((p) => ({ name: p.name, level: p.level, avatar: p.avatar, analysis: p.analysis,
+          online: false, ...revealedCPU(p, true) })),
         view: game.view(game.active.indexOf(seat)), scores: game.scores, results: game.results,
         finalists: game.finalists, history: game.history, archive: true, creator: isCreator(user),
       }))
@@ -181,7 +182,8 @@ if (process.env.DATABASE_URL) {
 }
 // Longest time Hard may think, in milliseconds. 0 removes the limit.
 const hardLimit = Number(process.env.HARD_LIMIT_MS ?? 3000)
-const hardStats = new SearchStats(store?.pool, hardLimit)
+const hardBidLimit = Number(process.env.HARD_BID_LIMIT_MS ?? 5000)
+const hardStats = new SearchStats(store?.pool, hardLimit, hardBidLimit)
 const flushStats = () => hardStats.flush().catch(() => console.warn('Could not save the Hard search counts.'))
 setInterval(flushStats, 60000).unref()
 process.once('SIGTERM', async () => {
@@ -262,13 +264,17 @@ function add(room, name, ws, level, user) {
 // Keep search off the socket thread, and discard replies to obsolete positions.
 const jobs = new Map()
 let nextJob = 0
-const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { workerData: { limit: hardLimit } })
-botWorker.on('message', ({ id, value, error, search }) => {
+const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { workerData: { limit: hardLimit, bidLimit: hardBidLimit } })
+let godWorker
+const deepLimit = Number(process.env.GOD_LIMIT_MS ?? 30000)
+const isDeepCPU = (type) => type === 'God' || type === 'Greedy'
+const isSearchCPU = (type) => type === 'Hard' || isDeepCPU(type)
+const handleBotReply = ({ id, value, error, search }) => {
   const job = jobs.get(id)
   jobs.delete(id)
   Atomics.store(hardThinking, 0, jobs.size)
   if (!job) return
-  hardStats.add(job.view, search)
+  if (job.strategy === 'Hard') hardStats.add(job.view, search)
   if (job.calling) {
     const pending = job.room.pendingCalls?.get(job.seat)
     if (pending?.id !== id) return
@@ -284,10 +290,10 @@ botWorker.on('message', ({ id, value, error, search }) => {
     }
     const valid = job.calling
       ? room.game === game && game.phase === 'call' && game.results.length === job.round &&
-        game.active[seat] === job.player && game.calls[seat] === null && room.players[job.player]?.strategy === 'Hard'
+        game.active[seat] === job.player && game.calls[seat] === null && room.players[job.player]?.strategy === job.strategy
       : room.game === game && game.phase === 'play' && game.turn === seat &&
         game.results.length === job.round && game.history.length === job.historyLength &&
-        game.active[seat] === job.player && room.players[job.player]?.strategy === 'Hard'
+        game.active[seat] === job.player && room.players[job.player]?.strategy === job.strategy
     if (!valid || !room.players.some((p) => p.ws)) return
     if (error) {
       console.warn('CPU search failed, using the strategic policy')
@@ -300,7 +306,8 @@ botWorker.on('message', ({ id, value, error, search }) => {
   const remaining = job.readyAt - Date.now()
   if (remaining > 0) setTimeout(finish, remaining)
   else finish()
-})
+}
+botWorker.on('message', handleBotReply)
 
 function startHardSearch(room, seat, calling) {
   const game = room.game
@@ -318,13 +325,20 @@ function startHardSearch(room, seat, calling) {
   const view = game.view(seat)
   const job = {
     id, room, game, seat, view, calling, round, historyLength: game.history.length,
+    strategy: room.players[game.active[seat]].strategy,
     player: game.active[seat], readyAt: Date.now() + (calling ? 200 : 700),
   }
   if (calling) room.pendingCalls.set(seat, job)
   else room.pendingPlay = job
   jobs.set(id, job)
   Atomics.store(hardThinking, 0, jobs.size)
-  botWorker.postMessage({ id, view, at: Date.now() })
+  // An opt-in long search must not sit in front of timed Hard searches.
+  if (isDeepCPU(job.strategy) && !godWorker) {
+    godWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { workerData: { god: true, limit: deepLimit } })
+    godWorker.on('message', handleBotReply)
+  }
+  const worker = isDeepCPU(job.strategy) ? godWorker : botWorker
+  worker.postMessage({ id, view, objective: job.strategy === 'Greedy' ? 'score' : 'win', at: Date.now() })
 }
 
 // Only the site's creator, signed in with this verified address, can offer All Hands to a table.
@@ -356,6 +370,7 @@ function sendTable(room, p) {
     players: players.map((other) => ({
       name: other.name,
       level: other.level,
+      ...revealedCPU(other, game?.phase === 'over'),
       avatar: other.avatar,
       analysis: other.analysis,
       allHands: other.allHands,
@@ -415,13 +430,13 @@ async function update(room, cosmetic = false) {
   const calling = game.phase === 'call'
   if (calling) {
     bots.forEach((level, seat) => {
-      if (level === 'Hard' && game.calls[seat] === null) startHardSearch(room, seat, true)
+      if (isSearchCPU(level) && game.calls[seat] === null) startHardSearch(room, seat, true)
     })
   }
-  const seat = calling ? bots.findIndex((level, i) => level && level !== 'Hard' && game.calls[i] === null) : game.turn
+  const seat = calling ? bots.findIndex((level, i) => level && !isSearchCPU(level) && game.calls[i] === null) : game.turn
   if (calling && seat < 0) return
   if (seat === null || !bots[seat]) return
-  if (!calling && bots[seat] === 'Hard') return startHardSearch(room, seat, false)
+  if (!calling && isSearchCPU(bots[seat])) return startHardSearch(room, seat, false)
   room.timer = setTimeout(
     () => enqueue(async () => {
       if (room.game !== game || !players.some((p) => p.ws) ||

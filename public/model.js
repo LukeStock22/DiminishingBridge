@@ -3,6 +3,7 @@ import { informationTree } from './search-tree.js'
 import { deal, deck, laterSizes, leader, legal, orderOf, points, shuffle, suit } from './rules.js'
 import { chooseCard, estimateCall, finish, observations, observe, seeded } from './strategy.js'
 import { learnedCall } from './bidding.js'
+import { cpuCall, personalityFor } from './cpu-bidding.js'
 import { solveEndgame } from './endgame.js'
 
 export { chooseCard, estimateCall, seeded } from './strategy.js'
@@ -523,6 +524,29 @@ export function hardDecision(view, levels, random = Math.random, budget, futures
   return hardSearch(view, levels, { random, budget, futures }).action
 }
 
+// Same ranking, warmup and paired trials as the live panel. forecastSearch's
+// extra model only affects displayed percentages, not the recommended action.
+// `until` is a time on `clock`; practice deals get at most a third of it and a few simulations always run.
+export const deepBudget = 5000
+export function liveDecision(view, { budget = deepBudget, objective = 'win', futures = [], random = seeded(858193),
+  futureRandom = seeded(4928347), until = Infinity, clock = Date.now } = {}) {
+  if (!['win', 'score'].includes(objective)) throw Error('Unknown live-search objective')
+  if (view.phase === 'play') {
+    const choices = legal(view.hand, view.trick)
+    if (choices.length === 1) return { action: choices[0], trials: 0, target: 0 }
+  }
+  const levels = view.calls.map(() => null), search = createSearch(view, levels, random)
+  const start = clock()
+  if (search.warmup) for (let i = 0; i < 1024 && clock() < start + (until - start) / 3; i++) search.warmup()
+  const target = search.finished ? 1 : budget
+  const later = laterSizes(view)
+  let trials = 0
+  while (trials < target && (trials < 16 || clock() < until)) search.add(futures[trials++] ??= futureScores(later, levels, futureRandom))
+  const rows = search.results().rows
+  if (objective === 'score') rows.sort((a, b) => b.score - a.score || b.win - a.win || b.exact - a.exact)
+  return { action: rows[0].action, trials, target }
+}
+
 export function botMove(view, levels, random = Math.random) {
   const { me, hand, calls, trick, won } = view
   const level = levels[me]
@@ -532,10 +556,11 @@ export function botMove(view, levels, random = Math.random) {
     return choices[Math.floor(random() * choices.length)]
   }
   if (level === 'Hard') return hardDecision(view, levels, random)
+  if (level === 'God') return liveDecision(view).action
+  if (level === 'Greedy') return liveDecision(view, { objective: 'score' }).action
   if (view.phase === 'call') {
+    if (['Medium', 'Cautious', 'Bold'].includes(level)) return cpuCall(hand, levels.length, level)
     const prediction = estimateCall(hand, levels.length)
-    if (level === 'Cautious') return Math.max(0, prediction - 1)
-    if (level === 'Bold') return Math.min(view.size, prediction + 1)
     return level === 'Easy'
       ? Math.max(0, Math.min(view.size, prediction + Math.floor(random() * 3) - 1))
       : prediction
@@ -546,5 +571,5 @@ export function botMove(view, levels, random = Math.random) {
     info,
     calls,
     won,
-  })
+  }, personalityFor(level, levels.length))
 }

@@ -1,5 +1,7 @@
 # CPU type strength
 
+These are historical measurements from before the CPU bidding calibration. The current results are in Learning, under CPU styles (`public/cpu-stats.js`). The historical Coach below is a reduced-budget, focused Hard search, not the full live panel at 25,000 trials. Original measurement code was saved in commit `4047db5`; current scripts default to five-second Hard bids.
+
 Measured 25–26 December 2026, for whoever next revisits the CPU types and their strategies. Luke approves every change to Hard before it is published, with the tradeoff explained.
 
 ## One CPU against a table of Medium

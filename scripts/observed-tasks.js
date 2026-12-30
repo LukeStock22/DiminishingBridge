@@ -20,7 +20,13 @@ export function ctx(v) {
   }
 }
 export function actor(v, levels, rng) {
-  if (levels[v.me] !== 'Learned') return botMove(v, levels, rng)
+  const level = levels[v.me], shift = { Medium: 0, Cautious: -1, Bold: 1 }[level]
+  // These studies and the lesson examples drawn from them used the CPU rules from before the
+  // December 2026 bidding update: a formula bid, shifted by style, and Medium's card play.
+  if (shift !== undefined) return v.phase === 'call'
+    ? Math.max(0, Math.min(v.size, estimateCall(v.hand, levels.length) + shift))
+    : botMove(v, levels.map(() => 'Medium'), rng)
+  if (level !== 'Learned') return botMove(v, levels, rng)
   return v.phase === 'call'
     ? learnedCall(v.hand, levels.length)
     : neuralPlay(v.hand, v.trick, ctx(v), champion)

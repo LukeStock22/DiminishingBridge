@@ -17,6 +17,7 @@ import { botMove, createSearch, futureScores, hardSearch, seeded } from '../publ
 import { resolveProfile } from '../public/opponents.js'
 
 const slowdown = Number(process.env.SLOWDOWN ?? 12), limit = Number(process.env.HARD_LIMIT_MS ?? 3000)
+const bidLimit = Number(process.env.HARD_BID_LIMIT_MS ?? 5000)
 const cpu = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000 }
 // This computer's time per simulation when idle, against now.
 function reference() {
@@ -49,7 +50,7 @@ function play(hero, rivals, players, seed) {
     } else if (isHard(type)) {
       // Hard CPUs bid at the same moment, so they share one limit.
       const together = call ? game.active.filter((i) => isHard(types[i])).length : 1
-      const until = type === 'HardFull' ? Infinity : clock() + limit / together
+      const until = type === 'HardFull' ? Infinity : clock() + (call ? bidLimit : limit) / together
       const found = hardSearch(view, blank, { random, futures: pool, until, focus: type === 'Hard', clock })
       action = found.action
       if (found.target) {
@@ -86,7 +87,7 @@ function decision(players, together, seed) {
   for (let i = 0; i < 1536; i++) judge.add(futureScores(view.size, blank, random))
   const worth = Object.fromEntries(judge.results().rows.map((row) => [row.action, row.win]))
   const answers = { plain: [], focus: [] }, times = []
-  const share = limit / (view.phase === 'call' ? together : 1)
+  const share = view.phase === 'call' ? bidLimit / together : limit
   for (let i = 0; i < 12; i++) {
     const focus = i % 2 === 1, start = clock()
     const { action } = hardSearch(view, blank, { random, until: start + share, focus, clock })

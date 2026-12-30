@@ -932,7 +932,7 @@ function lobby() {
       host
         ? `<div class="addcpu"><select id="difficulty" aria-label="CPU difficulty">
     ${Object.keys(cpuProfiles)
-      .map((level) => `<option ${level === 'Medium' ? 'selected' : ''}>${level}</option>`)
+      .map((level) => `<option value="${level}" ${level === 'Medium' ? 'selected' : ''}>${level === 'God' ? 'God mode ⚠' : level === 'Greedy' ? 'Greedy ⚠' : level}</option>`)
       .join('')}
     </select><button class="outline" data-do="cpu" ${players.length === 10 ? 'disabled' : ''}>${icon('plus')}Add CPU</button></div>
     <p class="profile-hint" id="profile-hint">${cpuProfiles.Medium}</p>
@@ -959,10 +959,12 @@ function results() {
     const final = standings(data.players, data.scores, latest)
     const name = (row) => row.seat === data.seat ? 'You' : escape(row.player.name)
     const winner = final[0]
+    const mysteries = data.players.filter((p) => p.revealedProfile)
     return `<div class="results"><div class="winner">${avatar(winner.player)}<h2>${name(winner)} ${winner.seat === data.seat ? 'win' : 'wins'}!</h2></div>
       <div class="result-actions"><button class="gold" data-do="review">Review game</button>${data.host ? '<button class="outline" data-do="rematch">Play again</button>' : ''}<button class="outline" data-do="share-result">Share result</button></div>
       <table><thead><tr>${placeHead}<th>Player</th><th>Call</th><th>Won</th><th>Points</th><th>Total</th></tr></thead>
-      <tbody>${final.map((row) => `<tr class="${row.seat === data.seat ? 'you' : ''}">${moveMark(moves[row.seat])}<td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table></div>`
+      <tbody>${final.map((row) => `<tr class="${row.seat === data.seat ? 'you' : ''}">${moveMark(moves[row.seat])}<td>${name(row)}</td><td>${row.call ?? '–'}</td><td>${row.won ?? '–'}</td><td>${row.earned === null ? '–' : '+' + row.earned}</td><td>${row.score}</td></tr>`).join('')}</tbody></table>
+      ${mysteries.length ? `<p>Mystery revealed: ${mysteries.map((p) => `${escape(p.name)} was ${escape(p.revealedProfile)}`).join(' · ')}.</p>` : ''}</div>`
   }
   const rows = latest.active.map((_, i) => i).sort((a, b) => view.scores[b] - view.scores[a])
   const headline = title(view) + ' complete'
@@ -1067,7 +1069,7 @@ function showProfile(i) {
     return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
   dialog(
     selfName(i) + ' · Player history',
-    `${view.active[i] === data.seat && review < 0 && !data.archive ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
+    `${view.active[i] === data.seat && review < 0 && !data.archive ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}${player(i).revealedProfile ? `<p>Mystery revealed: ${escape(player(i).revealedProfile)}.</p>` : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
     '<p>Based on this game through the selected position. These patterns can change as you play. Some cards may have been forced. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>' + timingNote,
   )
 }

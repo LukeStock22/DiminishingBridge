@@ -3381,6 +3381,8 @@ dialog:has(#full-scores) { width: fit-content; min-width: min(480px, 94vw); max-
 .guide-return { position: sticky; bottom: -28px; z-index: 3; margin: 16px -28px -28px; padding: 8px 28px 20px; background: linear-gradient(transparent, #141e20 30%); }
 .live-table td { text-align: left; vertical-align: top; font-weight: 500; font-size: 14px; }
 #guide .live-table :is(th, td) { text-align: left; }
+#guide .cpu-table td:last-child { font-weight: inherit; }
+#guide .cpu-table :is(th, td):not(:first-child) { text-align: center; }
 .live-table small { display: block; color: var(--muted); font-size: 12px; }
 
 #guide .term { display: inline; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted #75dab0; text-underline-offset: 4px; cursor: help; white-space: normal; }
