@@ -372,6 +372,31 @@ function patternLesson() {
 export function historyLesson() {
   return `<h3>What did each test show?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play.</p>
+  <details><summary>Dec 30 · What are we testing next?</summary>
+    <p><b>Research only.</b> The first strategic test covered 10,000 decisions. Using specialist card play for everyone reduced the estimated chance of winning by 0.27 percentage points. Using it only for your seat cost 0.17. We kept Generation 6.</p>
+    <p>The 100,000-trial follow-up focuses on the 4,371 positions where the methods disagreed. This is a harder subset. Its results cannot be read as an average across all moves.</p>
+    <details><summary>1 · Do habits matter across a whole round?</summary>
+      <p>Suppose Felix often wins another trick after reaching his bid. We estimate whether he had a choice from 16 possible deals per past reply. We track each rival separately when below, at or above their bid.</p>
+      <p>Across 21,600 fresh games, we compare ordinary play, adjusting only the next reply, and adjusting every eligible reply for the rest of the round. A forced play stays forced. The test measures how accurately we predict whether you hit your bid.</p>
+    </details>
+    <details><summary>2 and 3 · Who should set the odds?</summary>
+      <p>Imagine simulation gives you 30%, the live winner network gives 36% and the specialist gives 42%. With weights of 50%, 30% and 20%, your forecast is 34.2%.</p>
+      <ul>
+        <li><b>Dynamic weighting</b> learns how much to trust each source for each table size. We also test simulation plus the specialist alone.</li>
+        <li><b>Joint correction</b> starts with live odds. A network looks at all three forecasts and game clues, including how many tricks the table called once bids are public. It learns to correct repeated errors.</li>
+      </ul>
+      <p>Both approaches train on the same 48,000 games. We freeze them and compare their errors on 12,000 new games.</p>
+    </details>
+    <details><summary>4 · Can six-player results repeat?</summary>
+      <p>Six players looked promising in a smaller test. We kept the original specialist and mixing rule fixed. Each of 2,400 new games gets 100,000 simulated continuations of one decision. We check the odds for every seat against the eventual winner.</p>
+    </details>
+    <details><summary>5 · Which bid helps you win?</summary>
+      <p>We replay a game with one bid changed. The same cards are dealt, but the lead and later plays can change. A network learns four differences from 108,000 pairs.</p>
+      <ul><li>Chance of hitting your target</li><li>Your round points</li><li>Your points minus the average rival’s points that round</li><li>Chance of winning the game, including any tiebreak</li></ul>
+      <p>Across 36,000 new scenarios we compare each goal with the current bidder. Only neighboring bids and the rule-based estimate challenge the current call.</p>
+    </details>
+    <p>All five studies use simulated opponents and decreasing hand sizes. Passing a test still requires a separate release review.</p>
+  </details>
   <details><summary>Dec 29 · Can the new models beat the live game?</summary>
     <p><b>Research only.</b> We froze the models before dealing fresh games. The same cards and opponents give each comparison a common starting point.</p>
     <ol>
