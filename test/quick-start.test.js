@@ -15,3 +15,11 @@ test('the home button describes the setup', () => {
   assert.equal(setupText({ count: 1, level: 'Hard' }), 'You against 1 Hard CPU')
   assert.equal(setupText({ count: 1, level: '<b>' }), 'You against 1 CPU')
 })
+
+test('the lobby keeps the chosen CPU type when it is redrawn', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8')
+  assert.match(app, /level === cpuLevel \? 'selected' : ''/)
+  assert.match(app, /id="profile-hint">\$\{cpuProfiles\[cpuLevel\]\}/)
+  assert.match(app, /cpuLevel = event\.target\.value/)
+})

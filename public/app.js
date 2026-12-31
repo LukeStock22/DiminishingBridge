@@ -934,6 +934,8 @@ function render() {
 const canShare = () => Boolean(navigator.share && matchMedia('(pointer: coarse)').matches)
 
 let advancedOpen = false
+// The lobby is redrawn whenever the table changes, so the chosen CPU type is kept here.
+let cpuLevel = 'Medium'
 document.addEventListener('toggle', (event) => {
   if (event.target.matches?.('.lobby .advanced')) advancedOpen = event.target.open
 }, true)
@@ -973,10 +975,10 @@ function lobby() {
       host
         ? `${data.team ? '' : `<div class="addcpu"><select id="difficulty" aria-label="CPU difficulty">
     ${Object.keys(cpuProfiles)
-      .map((level) => `<option value="${level}" ${level === 'Medium' ? 'selected' : ''}>${level === 'God' ? 'God mode ⚠' : level === 'Greedy' ? 'Greedy ⚠' : level}</option>`)
+      .map((level) => `<option value="${level}" ${level === cpuLevel ? 'selected' : ''}>${level === 'God' ? 'God mode ⚠' : level === 'Greedy' ? 'Greedy ⚠' : level}</option>`)
       .join('')}
     </select><button class="outline" data-do="cpu" ${players.length === 10 ? 'disabled' : ''}>${icon('plus')}Add CPU</button></div>
-    <p class="profile-hint" id="profile-hint">${cpuProfiles.Medium}</p>`}
+    <p class="profile-hint" id="profile-hint">${cpuProfiles[cpuLevel]}</p>`}
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
@@ -1591,7 +1593,10 @@ document.addEventListener('change', (event) => {
     quickDeck(id)
     $('#quick-setup .deck-preview').innerHTML = deckPreview(id)
   }
-  if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
+  if (event.target.id === 'difficulty') {
+    cpuLevel = event.target.value
+    $('#profile-hint').textContent = cpuProfiles[cpuLevel]
+  }
   if (event.target.id === 'review-round')
     goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')
 })
