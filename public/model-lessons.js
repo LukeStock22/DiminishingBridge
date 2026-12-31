@@ -163,7 +163,7 @@ export function cpuResults() {
     const s = cpuStats.style[type][4]
     return `<tr><td><b>${type}</b></td><td>${s.bid.toFixed(2)}</td><td>${s.won.toFixed(2)}</td><td>${share(s.exact)}</td><td>${s.points.toFixed(1)}</td></tr>`
   }).join('')}</tbody></table>` : ''}
-  <details><summary>How these were measured</summary><p>Medium, Bold, Cautious, Easy and Random each played 12,000 games per table size against Medium, on the same deals, so those results are within about 1 point. Live analysis played 453 games per table size against each of Medium, Bold, Cautious and Easy, within about 5 points. It used 4,000 simulations per choice, which may slightly understate it with 3 or 4 players.</p></details>`
+  <details><summary>How these were measured</summary><p>Medium, Easy and Random each played 12,000 games per table size against Medium, on the same deals, so those results are within about 1 point. Live analysis played 453 games per table size against each of Medium and Easy, within about 5 points. It used 4,000 simulations per choice, which may slightly understate it with 3 or 4 players.</p></details>`
 }
 
 export function cpuLesson() {
