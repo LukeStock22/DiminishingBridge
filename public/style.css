@@ -2728,10 +2728,18 @@ dialog:has(#guide) {
   gap:8px;
   align-items:center;
 }
-.icon-picker { grid-template-columns:repeat(auto-fill,minmax(56px,1fr)); margin-top:18px }
+.icon-picker { grid-template-columns:repeat(auto-fill,minmax(56px,1fr)); margin-top:8px }
 .icon-picker button {height:58px; padding:4px}
 .icon-picker [aria-pressed=true] {border-color:var(--gold); background:#58472d}
 .icon-picker button:disabled {opacity:.35}
+.icon-picker p {grid-column:1/-1; margin:10px 0; color:var(--muted)}
+dialog:has(.icon-tools) {height:85dvh}
+.icon-tools {position:sticky; top:-29px; z-index:1; margin:12px -4px 0; padding:8px 4px 10px; background:#182223}
+.icon-tools input {width:100%; font-size:16px}
+.icon-groups {display:flex; gap:6px; margin-top:10px; overflow-x:auto; scrollbar-width:none}
+.icon-groups button {flex:none; min-height:44px; padding:0 13px; border-radius:22px; font-size:13px; color:var(--muted)}
+.icon-groups [aria-pressed=true] {border-color:var(--gold); background:#58472d; color:var(--text)}
+@media(min-width:700px) { .icon-groups {flex-wrap:wrap} .icon-groups button {min-height:36px} }
 .icon-picker img {max-width:100%; height:auto}
 #access span { width:76px; flex:none; margin:0; display:flex; justify-content:center; white-space:nowrap }
 #access strong { flex:1; max-width:none }

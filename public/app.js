@@ -48,7 +48,7 @@ import {
   changeView,
   comparisonNote,
 } from './coach.js'
-import { iconFor, playerIcons } from './avatars.js'
+import { findIcons, iconFor, iconGroups, iconTaken, playerIcons } from './avatars.js'
 
 const $ = (selector) => document.querySelector(selector)
 const root = $('#root'),
@@ -252,8 +252,15 @@ function homeActions() {
 }
 function home() {
   document.body.classList.add('at-home')
-  if ($('#home-actions')) {
-    $('#home-actions').innerHTML = homeActions()
+  const actions = $('#home-actions')
+  if (actions) {
+    // The connection, sign-in and saved game each arrive on their own after the page opens. Only the
+    // first drawing gets the entrance animation, or the buttons would seem to reload every time.
+    const next = document.createElement('div')
+    next.innerHTML = homeActions()
+    if (next.innerHTML === actions.innerHTML) return
+    actions.classList.add('settled')
+    actions.replaceChildren(...next.childNodes)
     return
   }
   const letters = (word, start) => `<span class="home-word">${[...word].map((c, i) => `<i style="--i:${start + i}">${c}</i>`).join('')}</span>`
@@ -1009,6 +1016,21 @@ function dialog(heading, html, about) {
   if (!modal.open) modal.showModal()
   modal.scrollTop = 0
 }
+const iconChoices = (text, group) =>
+  findIcons(text, group)
+    .map((i) => {
+      const { label, color, src } = playerIcons[i]
+      return `<button data-do="avatar" data-id="${i}" title="${label}" aria-label="${label}" aria-pressed="${data.players[data.seat].avatar === i}" ${iconTaken(i, data.players, data.seat) ? 'disabled' : ''}><img class="avatar" alt="" loading="lazy" style="--bg:${color}" src="${src}"></button>`
+    })
+    .join('') || '<p>No icons found.</p>'
+function showIcons() {
+  modal.querySelector('.icon-picker').innerHTML = iconChoices(
+    modal.querySelector('#icon-search').value,
+    modal.querySelector('.icon-groups [aria-pressed=true]').textContent,
+  )
+  modal.scrollTop = 0
+}
+modal.addEventListener('input', (event) => event.target.id === 'icon-search' && showIcons())
 function help(page, html) {
   dialog(
     'How to play',
@@ -1161,15 +1183,13 @@ document.addEventListener('click', async (event) => {
     case 'icons':
       return dialog(
         'Choose your icon',
-        '<div class="icon-picker">' +
-          playerIcons
-            .map(({ label, color, src }, i) => {
-              const taken = data.players.some((p, j) => p.avatar === i && !p.level && j !== data.seat)
-              return `<button data-do="avatar" data-id="${i}" aria-label="${label}" aria-pressed="${data.players[data.seat].avatar === i}" ${taken ? 'disabled' : ''}><img class="avatar" alt="" loading="lazy" style="--bg:${color}" src="${src}"></button>`
-            })
-            .join('') +
-          '</div>',
+        `<div class="icon-tools"><input type="search" id="icon-search" placeholder="Search" aria-label="Search icons" autocomplete="off" enterkeyhint="search">
+          <div class="icon-groups" role="group" aria-label="Icon groups">${iconGroups.map((g, i) => `<button data-do="icon-group" aria-pressed="${!i}">${g}</button>`).join('')}</div></div>
+        <div class="icon-picker">${iconChoices()}</div>`,
       )
+    case 'icon-group':
+      for (const b of modal.querySelectorAll('.icon-groups button')) b.setAttribute('aria-pressed', b === button)
+      return showIcons()
     case 'avatar':
       modal.close()
       return send('avatar', value)

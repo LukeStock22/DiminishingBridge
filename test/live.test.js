@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { playerIcons } from '../public/avatars.js'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -191,6 +192,14 @@ test(
     while (guest.state.players.length < 3) await once(guest, 'message')
     await action(guest, 'avatar', 2)
     while (host.state.players[1].avatar !== 2) await once(host, 'message')
+    // A CPU's icon is refused while that CPU is at the table.
+    {
+      const before = guest.state
+      const reply = once(guest, 'message')
+      guest.send(JSON.stringify({ type: 'avatar', value: playerIcons.findIndex((p) => p.cpu === before.players[2].name), version: before.version }))
+      assert.match(JSON.parse((await reply)[0]).error, /CPU/)
+      guest.state = before
+    }
     // Live analysis starts off for everyone, and only the host can change it.
     assert.deepEqual(host.state.players.map((p) => p.analysis), [false, false, false])
     for (const message of [{ type: 'coach', value: true }, { type: 'analysis', value: 1, version: guest.state.version }]) {
