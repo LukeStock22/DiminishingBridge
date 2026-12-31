@@ -1,4 +1,4 @@
-import { roundOrders, roundSizes } from './rules.js'
+import { deckBacks, roundOrders, roundSizes } from './rules.js'
 
 // Quick start deals at once against CPUs. The last setup is kept for next time.
 const key = 'bridge.quickStart'
@@ -29,6 +29,10 @@ export function wantsExtra(on) {
 // The host's choice of round order, with the number of rounds it makes at this table.
 export const orderChoice = (order, players) => `<label class="order-choice"><b>Round order<small>${roundSizes(order, Math.max(2, players)).length} rounds</small></b><select id="round-order">${
   Object.entries(roundOrders).map(([id, name]) => `<option value="${id}" ${id === order ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
+
+// Only the site's creator is offered this one.
+export const deckChoice = (deck) => `<label class="order-choice"><b>Card deck</b><select id="card-deck"><option value="">Standard</option>${
+  Object.entries(deckBacks).map(([id, name]) => `<option value="${id}" ${id === deck?.back ? 'selected' : ''}>Family travel, ${name}</option>`).join('')}</select></label>`
 
 // Less common choices stay folded away. The same block serves the options here and the lobby.
 export const advanced = (extra, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>

@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { roundOrders } from './public/rules.js'
+import { deckBacks, roundOrders } from './public/rules.js'
 import { practiceLevels } from './public/quick-start.js'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -11,6 +11,7 @@ import { cpuName } from './cpu-names.js'
 import { playerIcons } from './public/avatars.js'
 import { botMove, cardSims } from './public/model.js'
 import { SearchStats } from './search-stats.js'
+import { DeckImages } from './deck-images.js'
 import { Referee, bustedSeat, movesMade } from './reactions.js'
 
 const fonts = {
@@ -101,7 +102,7 @@ const server = createServer(async (req, res) => {
         players: room.players.map((p) => ({ name: p.name, level: p.level, avatar: p.avatar, analysis: p.analysis,
           online: false, ...revealedCPU(p, true) })),
         view: game.view(game.active.indexOf(seat)), scores: game.scores, results: game.results,
-        finalists: game.finalists, history: game.history, archive: true, creator: isCreator(user),
+        finalists: game.finalists, history: game.history, archive: true, deck: deckView(room), creator: isCreator(user),
       }))
     }
     if (path === '/identity-sdk.js' && identityBundle) {
@@ -131,6 +132,11 @@ const server = createServer(async (req, res) => {
       if (cookies.length) headers['set-cookie'] = cookies
       res.writeHead(response.status, headers)
       return res.end(Buffer.from(await response.arrayBuffer()))
+    }
+    const picture = /^\/deck\/([\w.-]+)\/(\w+)\.webp$/.exec(path)
+    if (picture) {
+      const image = await deckImages.image(picture[1], picture[2])
+      return image ? sendFile(req, res, image, 'image/webp', 'private, max-age=172800, immutable') : res.writeHead(404, { 'Cache-Control': 'no-store' }).end()
     }
     if (path === '/') path = '/index.html'
     if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|webp|woff2)$/.test(path)) throw Error()
@@ -181,6 +187,9 @@ if (process.env.DATABASE_URL) {
     process.exit(1)
   }
 }
+// The secret already exists for sign-in, and only the creator, who signs in, can choose the deck.
+const deckImages = new DeckImages(store, process.env.NEON_AUTH_COOKIE_SECRET)
+const deckView = (room) => (room.deck ? { back: room.deck, key: deckImages.key() } : undefined)
 // Longest time Hard, Bold or Cautious may think about a card, in milliseconds. 0 removes the limit.
 const hardLimit = Number(process.env.HARD_LIMIT_MS ?? 3000)
 const hardStats = new SearchStats(store?.pool, hardLimit)
@@ -380,6 +389,8 @@ function sendTable(room, p) {
     })),
     host: room.host === p,
     allowAllHands: room.host === p && Boolean(p.creator),
+    allowDeck: room.host === p && Boolean(p.creator && p.deckReady),
+    deck: deckView(room),
     creator: Boolean(p.creator),
     version: room.version,
     live: live(p),
@@ -404,8 +415,11 @@ async function update(room, cosmetic = false) {
   if (room.bidReveal && room.bidReveal.endsAt <= Date.now()) room.bidReveal = null
   room.updated = Date.now()
   if (!cosmetic) room.version++
-  // If the creator hands over a lobby, All Hands goes with them.
-  if (!game && !room.host?.creator) for (const p of players) p.allHands = false
+  // If the creator hands over a lobby, All Hands and the family deck go with them.
+  if (!game && !room.host?.creator) {
+    for (const p of players) p.allHands = false
+    room.deck = null
+  }
   markAssisted(room)
   await save(room)
   if (game?.phase === 'over' && room.gameId) recordBook?.finished(room)
@@ -560,6 +574,7 @@ sockets.on('connection', (ws, request) => {
         }
         if (room && room !== next) await leave(room, player, ws)
         member.creator = isCreator(user)
+        member.deckReady = member.creator && await deckImages.ready()
         room = next
         player = member
         if (!room.host?.ws) room.host = player
@@ -631,6 +646,8 @@ sockets.on('connection', (ws, request) => {
         room.extra = value
       } else if (type === 'order' && !game && typeof value === 'string' && Object.hasOwn(roundOrders, value)) {
         room.order = value
+      } else if (type === 'deck' && player.creator && player.deckReady && !game && (value === null || (typeof value === 'string' && Object.hasOwn(deckBacks, value)))) {
+        room.deck = value
       } else if (type === 'cpu' && !game && levels.includes(value)) {
         add(room, null, null, value)
       } else if (

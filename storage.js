@@ -25,6 +25,7 @@ export function roomSnapshot(room) {
     bidReveal: room.bidReveal ?? null,
     extra: Boolean(room.extra),
     order: room.order ?? 'down',
+    deck: room.deck ?? null,
   }
 }
 
@@ -46,6 +47,7 @@ export function restoreRoom(snapshot) {
     bidReveal: snapshot.bidReveal && snapshot.bidReveal.endsAt > Date.now() ? snapshot.bidReveal : null,
     extra: Boolean(snapshot.extra),
     order: snapshot.order ?? 'down',
+    deck: snapshot.deck ?? null,
   }
 }
 
@@ -109,6 +111,14 @@ export class GameStore {
     await pool.query(`CREATE TABLE IF NOT EXISTS bridge_daily_analysis (
       day text PRIMARY KEY, analysis bytea NOT NULL
     )`)
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_deck_images (
+      name text PRIMARY KEY, image bytea NOT NULL
+    )`)
+  }
+
+  async deckImages() {
+    const result = await this.pool.query('SELECT name, image FROM bridge_deck_images')
+    return new Map(result.rows.map(({ name, image }) => [name, image]))
   }
 
   async dailyDeals(day) {
