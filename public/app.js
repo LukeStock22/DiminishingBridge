@@ -252,8 +252,15 @@ function homeActions() {
 }
 function home() {
   document.body.classList.add('at-home')
-  if ($('#home-actions')) {
-    $('#home-actions').innerHTML = homeActions()
+  const actions = $('#home-actions')
+  if (actions) {
+    // The connection, sign-in and saved game each arrive on their own after the page opens. Only the
+    // first drawing gets the entrance animation, or the buttons would seem to reload every time.
+    const next = document.createElement('div')
+    next.innerHTML = homeActions()
+    if (next.innerHTML === actions.innerHTML) return
+    actions.classList.add('settled')
+    actions.replaceChildren(...next.childNodes)
     return
   }
   const letters = (word, start) => `<span class="home-word">${[...word].map((c, i) => `<i style="--i:${start + i}">${c}</i>`).join('')}</span>`
