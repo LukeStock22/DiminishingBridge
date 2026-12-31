@@ -1,0 +1,1532 @@
+{
+  "task": "strategic",
+  "config": [
+    108000,
+    36000,
+    20,
+    124000000
+  ],
+  "results": {
+    "2": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.872,
+        "margin95": 0.010354844861369278
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 10.44575,
+        "margin95": 0.16797612174694437
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.39525,
+        "margin95": 0.015153196224359846
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0.2555,
+        "margin95": 0.013517867105530025
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": 0.00675,
+        "margin95": 0.01000514705123714
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": 0.13575,
+        "margin95": 0.09687271375078929
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": 0.194,
+        "margin95": 0.11512315718798816
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0.0029403675689206087
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0.29875,
+        "margin95": 0.0141863530383299
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": 0.0155,
+        "margin95": 0.010244964798667268
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": 0.32125,
+        "margin95": 0.10105271610517481
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": 0.45,
+        "margin95": 0.12113735495168769
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0.002,
+        "margin95": 0.002856851203633106
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0.31175,
+        "margin95": 0.014356768925440523
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": 0.01125,
+        "margin95": 0.010470508930530363
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": 0.29975,
+        "margin95": 0.10369121885286044
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": 0.452,
+        "margin95": 0.12385932068774762
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0.00125,
+        "margin95": 0.002898982649154704
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0.40125,
+        "margin95": 0.015191849704672645
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": -0.00425,
+        "margin95": 0.01263681427590676
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": 0.055000000000000014,
+        "margin95": 0.12460466512391365
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": 0.125,
+        "margin95": 0.1489217881129007
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": -0.00325,
+        "margin95": 0.0045698771011023695
+      }
+    },
+    "3": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.728,
+        "margin95": 0.013792103607879495
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 8.798,
+        "margin95": 0.15530441430840244
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.57925,
+        "margin95": 0.015301198627717411
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0.05975,
+        "margin95": 0.007346339506927089
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": -0.00225,
+        "margin95": 0.005300364274307954
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": -0.048749999999999995,
+        "margin95": 0.05147158420303471
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": -0.048125,
+        "margin95": 0.06095894455963133
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": -0.00175,
+        "margin95": 0.0018972239297615648
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0.02525,
+        "margin95": 0.004862478370026415
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": -0.001,
+        "margin95": 0.003250550894891521
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": -0.013249999999999996,
+        "margin95": 0.03192664588481482
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": -0.007375,
+        "margin95": 0.03667620719604635
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": -0.0005,
+        "margin95": 0.001200299995842708
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0.0215,
+        "margin95": 0.004495520829323529
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": -0.0015,
+        "margin95": 0.0030205827384827593
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": -0.018499999999999996,
+        "margin95": 0.029932398671382077
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": -0.01025,
+        "margin95": 0.03340543037695619
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0.0012004000333472233
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0.4405,
+        "margin95": 0.01538697935539724
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": -0.02325,
+        "margin95": 0.014544484496960372
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": -0.4175,
+        "margin95": 0.142614373722981
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": -0.4,
+        "margin95": 0.1598820640928952
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": -0.00425,
+        "margin95": 0.006369434448897303
+      }
+    },
+    "4": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.61675,
+        "margin95": 0.015068708447261402
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 8.36725,
+        "margin95": 0.14242794852522894
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.67375,
+        "margin95": 0.014531318390928768
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0.01875,
+        "margin95": 0.004204078727198876
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": -0.00225,
+        "margin95": 0.00298011044083267
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": -0.03125,
+        "margin95": 0.028955504048085046
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": -0.03666666666666668,
+        "margin95": 0.032683653164616334
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0.0013861025647765104
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0.00875,
+        "margin95": 0.0028865294711984193
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": -0.00075,
+        "margin95": 0.0018978567490883012
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": -0.011499999999999998,
+        "margin95": 0.018280474037419222
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": -0.020333333333333328,
+        "margin95": 0.021234175950349616
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0.0012004000333472233
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0.0085,
+        "margin95": 0.0028453532485048657
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": -0.0005,
+        "margin95": 0.001833575850653587
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": -0.008499999999999997,
+        "margin95": 0.017612988543724215
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": -0.0155,
+        "margin95": 0.020998012173799572
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0.0012004000333472233
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0.3385,
+        "margin95": 0.014666437304123961
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": -0.05175,
+        "margin95": 0.012856874176034958
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": -0.51575,
+        "margin95": 0.12720748876176383
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": -0.511833333333334,
+        "margin95": 0.13765177921262942
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0.005323427910771433
+      }
+    },
+    "5": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.53975,
+        "margin95": 0.015448047401439746
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 8.45675,
+        "margin95": 0.1277890700466235
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.746,
+        "margin95": 0.013491698932492574
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0.0035,
+        "margin95": 0.0018304296539827867
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": 0.001,
+        "margin95": 0.0015493998063572827
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": 0.007000000000000001,
+        "margin95": 0.014732874967269636
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": 0.00375,
+        "margin95": 0.014075458216555562
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0.00025,
+        "margin95": 0.00049
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0.002,
+        "margin95": 0.0013847157684665325
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": 0.00025,
+        "margin95": 0.0012965570716555498
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": 0.0005,
+        "margin95": 0.01237828200383
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": -0.001875,
+        "margin95": 0.013336609478493605
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0.0006930512823882552
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0.00275,
+        "margin95": 0.0016231129347336632
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": 0.00025,
+        "margin95": 0.0014701633650992738
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": 0.00075,
+        "margin95": 0.014194848826539225
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": -0.0009375,
+        "margin95": 0.015141893669036531
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0.00025,
+        "margin95": 0.0008487756358543788
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0.16275,
+        "margin95": 0.011441117505184617
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": -0.03375,
+        "margin95": 0.009533470833937416
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": -0.3225,
+        "margin95": 0.09531656891421027
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": -0.329375,
+        "margin95": 0.10026116081232855
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": -0.0025,
+        "margin95": 0.0038579681802238734
+      }
+    },
+    "6": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.4745,
+        "margin95": 0.015476930695261787
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 8.84725,
+        "margin95": 0.11177014649890685
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.82175,
+        "margin95": 0.01186219324923391
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0.00025,
+        "margin95": 0.00049
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": -0.00025,
+        "margin95": 0.00049
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": -0.003,
+        "margin95": 0.00588
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": -0.0031,
+        "margin95": 0.006076000000000001
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": -0.00025,
+        "margin95": 0.00049
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0.064,
+        "margin95": 0.0075859203889203025
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": -0.0195,
+        "margin95": 0.0063986126200032785
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": -0.18525,
+        "margin95": 0.06410205442355439
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": -0.18780000000000008,
+        "margin95": 0.06628013728269995
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": -0.0005,
+        "margin95": 0.001960183787332206
+      }
+    },
+    "7": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.42975,
+        "margin95": 0.015343377098285598
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 8.79925,
+        "margin95": 0.10913059979551072
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.8315,
+        "margin95": 0.011601427988952296
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0.0155,
+        "margin95": 0.0038287241585377428
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": -0.00325,
+        "margin95": 0.00313630592875116
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": -0.031,
+        "margin95": 0.03121100106127344
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": -0.029083333333333336,
+        "margin95": 0.031483040503514706
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": -0.0005,
+        "margin95": 0.00098
+      }
+    },
+    "8": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.3855,
+        "margin95": 0.015085284463736108
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 9.0245,
+        "margin95": 0.09851767127164646
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.8655,
+        "margin95": 0.010574870253115046
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0.0015,
+        "margin95": 0.0011994993954562564
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": -0.0005,
+        "margin95": 0.0006928779979043894
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": -0.005,
+        "margin95": 0.0069633549441357285
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": -0.005000000000000001,
+        "margin95": 0.007099280945806193
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      }
+    },
+    "9": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.33175,
+        "margin95": 0.014593360761647054
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 9.19525,
+        "margin95": 0.09078774694155423
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.891,
+        "margin95": 0.009659006765859818
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0.00025,
+        "margin95": 0.00049
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      }
+    },
+    "10": {
+      "liveWin": {
+        "n": 4000,
+        "mean": 0.3215,
+        "margin95": 0.014475906986118958
+      },
+      "livePoints": {
+        "n": 4000,
+        "mean": 9.26375,
+        "margin95": 0.08566509675226779
+      },
+      "liveHit": {
+        "n": 4000,
+        "mean": 0.90175,
+        "margin95": 0.009225495987699237
+      },
+      "exactChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "exactWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "pointsWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativePointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "relativeWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winChanged": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winHitDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winPointsDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winMarginDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      },
+      "winWinDelta": {
+        "n": 4000,
+        "mean": 0,
+        "margin95": 0
+      }
+    },
+    "medium": {
+      "liveWin": {
+        "n": 12006,
+        "mean": 0.5976178577377977,
+        "margin95": 0.008772151459717199
+      },
+      "livePoints": {
+        "n": 12006,
+        "mean": 9.043811427619524,
+        "margin95": 0.07167531046306626
+      },
+      "liveHit": {
+        "n": 12006,
+        "mean": 0.7515408962185574,
+        "margin95": 0.007729986857004403
+      },
+      "exactChanged": {
+        "n": 12006,
+        "mean": 0.03548225887056472,
+        "margin95": 0.0033092968764259012
+      },
+      "exactHitDelta": {
+        "n": 12006,
+        "mean": 0.0002498750624687656,
+        "margin95": 0.002208515619001893
+      },
+      "exactPointsDelta": {
+        "n": 12006,
+        "mean": 1.4795575873731888e-18,
+        "margin95": 0.021566195374749398
+      },
+      "exactMarginDelta": {
+        "n": 12006,
+        "mean": 0.0001735243489366412,
+        "margin95": 0.024332900699313435
+      },
+      "exactWinDelta": {
+        "n": 12006,
+        "mean": -0.0004997501249375312,
+        "margin95": 0.0006925894887161297
+      },
+      "pointsChanged": {
+        "n": 12006,
+        "mean": 0.037481259370314844,
+        "margin95": 0.003397712857382979
+      },
+      "pointsHitDelta": {
+        "n": 12006,
+        "mean": 0.0014992503748125937,
+        "margin95": 0.00212846153803492
+      },
+      "pointsPointsDelta": {
+        "n": 12006,
+        "mean": 0.02573713143428286,
+        "margin95": 0.020939803127683294
+      },
+      "pointsMarginDelta": {
+        "n": 12006,
+        "mean": 0.035503081792437115,
+        "margin95": 0.02389164053606027
+      },
+      "pointsWinDelta": {
+        "n": 12006,
+        "mean": -0.0001665833749791771,
+        "margin95": 0.0006530272275640818
+      },
+      "relativeChanged": {
+        "n": 12006,
+        "mean": 0.038564051307679495,
+        "margin95": 0.003444502414197704
+      },
+      "relativeHitDelta": {
+        "n": 12006,
+        "mean": 0.0009995002498750624,
+        "margin95": 0.0021285554066534833
+      },
+      "relativePointsDelta": {
+        "n": 12006,
+        "mean": 0.02498750624687656,
+        "margin95": 0.02122894484503979
+      },
+      "relativeMarginDelta": {
+        "n": 12006,
+        "mean": 0.03961213837525682,
+        "margin95": 0.024542261099572686
+      },
+      "relativeWinDelta": {
+        "n": 12006,
+        "mean": -0.0003331667499583542,
+        "margin95": 0.0006530068299183742
+      },
+      "winChanged": {
+        "n": 12006,
+        "mean": 0.14359486923205064,
+        "margin95": 0.006273127010026969
+      },
+      "winHitDelta": {
+        "n": 12006,
+        "mean": -0.01365983674829252,
+        "margin95": 0.004759089882778494
+      },
+      "winPointsDelta": {
+        "n": 12006,
+        "mean": -0.15225720473096785,
+        "margin95": 0.04729023633091646
+      },
+      "winMarginDelta": {
+        "n": 12006,
+        "mean": -0.13476277734148806,
+        "margin95": 0.051983734592957104
+      },
+      "winWinDelta": {
+        "n": 12006,
+        "mean": -0.0029985007496251873,
+        "margin95": 0.0020514264786521195
+      }
+    },
+    "all": {
+      "liveWin": {
+        "n": 36000,
+        "mean": 0.5221666666666667,
+        "margin95": 0.005160046870047835
+      },
+      "livePoints": {
+        "n": 36000,
+        "mean": 9.021972222222223,
+        "margin95": 0.04179383330456346
+      },
+      "liveHit": {
+        "n": 36000,
+        "mean": 0.7450833333333333,
+        "margin95": 0.00450207154984461
+      },
+      "exactChanged": {
+        "n": 36000,
+        "mean": 0.0375,
+        "margin95": 0.001962577682193318
+      },
+      "exactHitDelta": {
+        "n": 36000,
+        "mean": 0.0003611111111111111,
+        "margin95": 0.0013123386338778614
+      },
+      "exactPointsDelta": {
+        "n": 36000,
+        "mean": 0.006972222222222223,
+        "margin95": 0.01272053011312614
+      },
+      "exactMarginDelta": {
+        "n": 36000,
+        "mean": 0.012550925925925924,
+        "margin95": 0.015018480618456589
+      },
+      "exactWinDelta": {
+        "n": 36000,
+        "mean": -0.00016666666666666666,
+        "margin95": 0.0004217271962281223
+      },
+      "pointsChanged": {
+        "n": 36000,
+        "mean": 0.03719444444444445,
+        "margin95": 0.0019548758650287665
+      },
+      "pointsHitDelta": {
+        "n": 36000,
+        "mean": 0.0015555555555555555,
+        "margin95": 0.0012221860880244346
+      },
+      "pointsPointsDelta": {
+        "n": 36000,
+        "mean": 0.033,
+        "margin95": 0.01207269946250155
+      },
+      "pointsMarginDelta": {
+        "n": 36000,
+        "mean": 0.04671296296296296,
+        "margin95": 0.01441044545493133
+      },
+      "pointsWinDelta": {
+        "n": 36000,
+        "mean": 0.00016666666666666666,
+        "margin95": 0.0003772034856344413
+      },
+      "relativeChanged": {
+        "n": 36000,
+        "mean": 0.03833333333333333,
+        "margin95": 0.0019834051069042126
+      },
+      "relativeHitDelta": {
+        "n": 36000,
+        "mean": 0.0010277777777777778,
+        "margin95": 0.0012403017893146398
+      },
+      "relativePointsDelta": {
+        "n": 36000,
+        "mean": 0.030055555555555554,
+        "margin95": 0.01230792496005507
+      },
+      "relativeMarginDelta": {
+        "n": 36000,
+        "mean": 0.0469125,
+        "margin95": 0.014630379559314528
+      },
+      "relativeWinDelta": {
+        "n": 36000,
+        "mean": 0.0001388888888888889,
+        "margin95": 0.0003888138564183001
+      },
+      "winChanged": {
+        "n": 36000,
+        "mean": 0.1582222222222222,
+        "margin95": 0.003770017109157911
+      },
+      "winHitDelta": {
+        "n": 36000,
+        "mean": -0.01513888888888889,
+        "margin95": 0.0028998135919896953
+      },
+      "winPointsDelta": {
+        "n": 36000,
+        "mean": -0.158,
+        "margin95": 0.028672896733301843
+      },
+      "winMarginDelta": {
+        "n": 36000,
+        "mean": -0.14867685185185198,
+        "margin95": 0.03191902904208048
+      },
+      "winWinDelta": {
+        "n": 36000,
+        "mean": -0.0012222222222222222,
+        "margin95": 0.001162562776470541
+      }
+    },
+    "mixed": {
+      "liveWin": {
+        "n": 12006,
+        "mean": 0.4208728968848909,
+        "margin95": 0.008831559799765583
+      },
+      "livePoints": {
+        "n": 12006,
+        "mean": 8.964101282691987,
+        "margin95": 0.07302739830792228
+      },
+      "liveHit": {
+        "n": 12006,
+        "mean": 0.7388805597201399,
+        "margin95": 0.007857451560149364
+      },
+      "exactChanged": {
+        "n": 12006,
+        "mean": 0.03839746793270032,
+        "margin95": 0.003437352580765962
+      },
+      "exactHitDelta": {
+        "n": 12006,
+        "mean": 0.0001665833749791771,
+        "margin95": 0.002250361241969902
+      },
+      "exactPointsDelta": {
+        "n": 12006,
+        "mean": 0.009995002498750627,
+        "margin95": 0.021788008720318438
+      },
+      "exactMarginDelta": {
+        "n": 12006,
+        "mean": 0.016130823477150315,
+        "margin95": 0.02676205295578039
+      },
+      "exactWinDelta": {
+        "n": 12006,
+        "mean": 0.0001665833749791771,
+        "margin95": 0.0007301081563211744
+      },
+      "pointsChanged": {
+        "n": 12006,
+        "mean": 0.03764784274529402,
+        "margin95": 0.0034049602726337765
+      },
+      "pointsHitDelta": {
+        "n": 12006,
+        "mean": 0.0014992503748125937,
+        "margin95": 0.00212846153803492
+      },
+      "pointsPointsDelta": {
+        "n": 12006,
+        "mean": 0.03531567549558554,
+        "margin95": 0.021296961844446922
+      },
+      "pointsMarginDelta": {
+        "n": 12006,
+        "mean": 0.05226553389971681,
+        "margin95": 0.026007374491319603
+      },
+      "pointsWinDelta": {
+        "n": 12006,
+        "mean": 0.0006663334999167084,
+        "margin95": 0.0007300169311918532
+      },
+      "relativeChanged": {
+        "n": 12006,
+        "mean": 0.038314176245210725,
+        "margin95": 0.0034337711114801653
+      },
+      "relativeHitDelta": {
+        "n": 12006,
+        "mean": 0.000916208562385474,
+        "margin95": 0.0021963574206388713
+      },
+      "relativePointsDelta": {
+        "n": 12006,
+        "mean": 0.03165084124604365,
+        "margin95": 0.021874186418233788
+      },
+      "relativeMarginDelta": {
+        "n": 12006,
+        "mean": 0.05275973124548837,
+        "margin95": 0.02650865574546609
+      },
+      "relativeWinDelta": {
+        "n": 12006,
+        "mean": 0.0006663334999167084,
+        "margin95": 0.0007656574951112982
+      },
+      "winChanged": {
+        "n": 12006,
+        "mean": 0.18582375478927204,
+        "margin95": 0.006958006310897707
+      },
+      "winHitDelta": {
+        "n": 12006,
+        "mean": -0.019073796435115774,
+        "margin95": 0.005474961346794615
+      },
+      "winPointsDelta": {
+        "n": 12006,
+        "mean": -0.19640179910044978,
+        "margin95": 0.05422760617591479
+      },
+      "winMarginDelta": {
+        "n": 12006,
+        "mean": -0.19246249890927566,
+        "margin95": 0.06100785750395796
+      },
+      "winWinDelta": {
+        "n": 12006,
+        "mean": -0.0009995002498750624,
+        "margin95": 0.0020259058910144577
+      }
+    },
+    "diverse": {
+      "liveWin": {
+        "n": 11988,
+        "mean": 0.5480480480480481,
+        "margin95": 0.008909560260150294
+      },
+      "livePoints": {
+        "n": 11988,
+        "mean": 9.058058058058059,
+        "margin95": 0.07245289167808053
+      },
+      "liveHit": {
+        "n": 11988,
+        "mean": 0.7448281614948281,
+        "margin95": 0.007804502685545993
+      },
+      "exactChanged": {
+        "n": 11988,
+        "mean": 0.03862195528862195,
+        "margin95": 0.0034495706728932428
+      },
+      "exactHitDelta": {
+        "n": 11988,
+        "mean": 0.000667334000667334,
+        "margin95": 0.00235805290969789
+      },
+      "exactPointsDelta": {
+        "n": 11988,
+        "mean": 0.010927594260927594,
+        "margin95": 0.022729694081076418
+      },
+      "exactMarginDelta": {
+        "n": 11988,
+        "mean": 0.021361639417194975,
+        "margin95": 0.026867535685685597
+      },
+      "exactWinDelta": {
+        "n": 11988,
+        "mean": -0.0001668335001668335,
+        "margin95": 0.0007668942800169985
+      },
+      "pointsChanged": {
+        "n": 11988,
+        "mean": 0.03645311978645312,
+        "margin95": 0.003355093246652939
+      },
+      "pointsHitDelta": {
+        "n": 11988,
+        "mean": 0.001668335001668335,
+        "margin95": 0.002093655350254638
+      },
+      "pointsPointsDelta": {
+        "n": 11988,
+        "mean": 0.03795462128795462,
+        "margin95": 0.02048677285654861
+      },
+      "pointsMarginDelta": {
+        "n": 11988,
+        "mean": 0.05237876765654543,
+        "margin95": 0.024935784155008623
+      },
+      "pointsWinDelta": {
+        "n": 11988,
+        "mean": 0,
+        "margin95": 0.0005663932572743342
+      },
+      "relativeChanged": {
+        "n": 11988,
+        "mean": 0.038121454788121456,
+        "margin95": 0.0034280383399316796
+      },
+      "relativeHitDelta": {
+        "n": 11988,
+        "mean": 0.0011678345011678344,
+        "margin95": 0.0021191463901945556
+      },
+      "relativePointsDelta": {
+        "n": 11988,
+        "mean": 0.033533533533533534,
+        "margin95": 0.020837909629283554
+      },
+      "relativeMarginDelta": {
+        "n": 11988,
+        "mean": 0.04836781225670115,
+        "margin95": 0.02492821347849438
+      },
+      "relativeWinDelta": {
+        "n": 11988,
+        "mean": 0.00008341675008341675,
+        "margin95": 0.0005895189016132913
+      },
+      "winChanged": {
+        "n": 11988,
+        "mean": 0.14522856189522856,
+        "margin95": 0.006307421266714785
+      },
+      "winHitDelta": {
+        "n": 11988,
+        "mean": -0.012679346012679346,
+        "margin95": 0.004800642963562337
+      },
+      "winPointsDelta": {
+        "n": 11988,
+        "mean": -0.12529195862529197,
+        "margin95": 0.047128154135698784
+      },
+      "winMarginDelta": {
+        "n": 11988,
+        "mean": -0.11876042709376047,
+        "margin95": 0.05238089660653482
+      },
+      "winWinDelta": {
+        "n": 11988,
+        "mean": 0.000333667000333667,
+        "margin95": 0.0019620347046773587
+      }
+    }
+  }
+}

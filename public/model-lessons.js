@@ -414,10 +414,15 @@ function patternLesson() {
 export function historyLesson() {
   return `<h3>What did each test show?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play.</p>
-  <details><summary>Dec 30 · What are we testing next?</summary>
-    <p><b>Research only.</b> The first strategic test covered 10,000 decisions. Using specialist card play for everyone reduced the estimated chance of winning by 0.27 percentage points. Using it only for your seat cost 0.17. We kept Generation 6.</p>
+  <details><summary>Dec 30 · Five studies completed. Which forecasts improved?</summary>
+    <p><b>Two forecasts passed.</b> The largest gain came from correcting the combined forecast. The six-player specialist also improved the odds at 100,000 simulations. Neither has changed live analysis or review.</p>
+    <p>We measure forecast error with the Brier score. Lower is better. A 6.70% reduction in error does not mean you win 6.70% more games.</p>
+    <details><summary>Earlier card-play test · Why keep Generation 6?</summary>
+    <p>The first strategic test covered 10,000 decisions. Using specialist card play for everyone reduced the estimated chance of winning by 0.27 percentage points. Using it only for your seat cost 0.17. We kept Generation 6.</p>
     <p>We stopped the 100,000-trial follow-up after 3,983 of 4,371 disagreements. Both strategies had already failed a required test across all decisions. More trials on disagreements alone could not change that result.</p>
+    </details>
     <details><summary>1 · Do habits matter across a whole round?</summary>
+      <p><b>No clear gain.</b> Error in predicting an exact bid went from 0.113025 to 0.113079. The tiny difference could be noise.</p>
       <p>Suppose Felix often wins another trick after reaching his bid. We estimate whether he had a choice from 16 possible deals per past reply. We track each rival separately when below, at or above their bid.</p>
       <p>Across 21,600 fresh games, we compare ordinary play, adjusting only the next reply, and adjusting every eligible reply for the rest of the round. A forced play stays forced. The test measures how accurately we predict whether you hit your bid.</p>
     </details>
@@ -427,17 +432,26 @@ export function historyLesson() {
         <li><b>Dynamic weighting</b> learns how much to trust each source for each table size. We also test simulation plus the specialist alone.</li>
         <li><b>Joint correction</b> starts with live odds. A network looks at all three forecasts and game clues, including how many tricks the table called once bids are public. It learns to correct repeated errors.</li>
       </ul>
-      <p>Both approaches train on the same 48,000 games. We freeze them and compare their errors on 12,000 new games.</p>
+      <p>We trained on 48,000 games, froze the models and tested on 12,000 fresh games at 384 simulations per decision. Each approach saw the same simulated deals.</p>
+      <ul>
+        <li>Existing forecast · 0.44385</li>
+        <li>Simulation and specialist with new weights · 0.45221</li>
+        <li>All three sources with new weights · 0.44412</li>
+        <li><b>Joint correction · 0.41411, or 6.70% less error.</b></li>
+      </ul>
+      <p>Joint correction improved average forecasts at every tested size from three to six players. We still need to check whether the gain holds at 100,000 simulations and when different players occupy the seat being analyzed.</p>
     </details>
     <details><summary>4 · Can six-player results repeat?</summary>
-      <p>Six players looked promising in a smaller test. We kept the original specialist and mixing rule fixed. Each of 2,400 new games gets 100,000 simulated continuations of one decision. We check the odds for every seat against the eventual winner.</p>
+      <p><b>Yes, with a smaller gain.</b> At 100,000 simulations per decision the specialist reduced error from 0.55225 to 0.55054, a 0.31% improvement across 2,400 fresh six-player games. Both bidding and play improved on average. This test used the original mixing rule.</p>
     </details>
     <details><summary>5 · Which bid helps you win?</summary>
       <p>We replay a game with one bid changed. The same cards are dealt, but the lead and later plays can change. A network learns four differences from 108,000 pairs.</p>
       <ul><li>Chance of hitting your target</li><li>Your round points</li><li>Your points minus the average rival’s points that round</li><li>Chance of winning the game, including any tiebreak</li></ul>
-      <p>Across 36,000 new scenarios we compare each goal with the current bidder. Only neighboring bids and the rule-based estimate challenge the current call.</p>
+      <p><b>Keep the current bidder.</b> We tested one bid change per game on 36,000 fresh deals. The win-focused model changed 5,696 bids and finished with 44 fewer game wins overall. It also missed 545 more bids.</p>
+      <p>The points-focused model earned 0.033 more points per tested round on average. The gain came from two-player games, where it earned 0.321 more points. At six to ten seats it always kept the original bid.</p>
+      <p>We tested calls within two tricks of the original bid plus the rule-based estimate. A better choice outside that set could be missed.</p>
     </details>
-    <p>All five studies use simulated opponents and decreasing hand sizes. Passing a test still requires a separate release review.</p>
+    <p>These studies used decreasing hand sizes, the same learned strategy in the seat being analyzed and simulated rivals from before the CPU update. We need to check the results against today’s players before release.</p>
   </details>
   <details><summary>Dec 29 · Can the new models beat the live game?</summary>
     <p><b>Research only.</b> We froze the models before dealing fresh games. The same cards and opponents give each comparison a common starting point.</p>
