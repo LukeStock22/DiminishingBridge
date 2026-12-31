@@ -49,6 +49,11 @@ export function grade(r, metric, sign, total, guards, groups = []) {
     screenPassed: gain > margin && !adverse.length && !harm.length,
   }
 }
+// Interim futility decisions are final. Shared draws continue for the masked control.
+const retired = {
+  joint: 'Acting-seat bias, retired at 4,381 games',
+  fixed: 'Six-player Brier regression, retired at 2,188 games',
+}
 export function decisions(name, r) {
   const every = (keys) => keys.map((k) => r[k])
   if (name === 'odds') {
@@ -71,7 +76,9 @@ export function decisions(name, r) {
         ...screen,
         baseECE,
         modelECE,
-        screenPassed: screen.screenPassed && modelECE <= baseECE,
+        statisticalScreen: screen.screenPassed && modelECE <= baseECE,
+        retired: retired[k],
+        screenPassed: false,
       }
     })
   }
@@ -146,6 +153,9 @@ function status() {
       )
     }
     if (label === 'odds') {
+      const masked = list.reduce((sum, s) => sum + (s.stats.all?.maskedDelta?.[0] ?? 0), 0)
+      console.log('  hidden flag', masked + '/5616', ((100 * masked) / 5616).toFixed(2) + '%')
+      for (const [name, reason] of Object.entries(retired)) console.log(' ', name, reason)
       const six = list.reduce((sum, s) => sum + (s.stats[6]?.live[0] ?? 0), 0)
       console.log('  six-seat subset', six + '/2880', ((100 * six) / 2880).toFixed(2) + '%')
     }

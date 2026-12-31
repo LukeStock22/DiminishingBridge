@@ -433,7 +433,13 @@ function confirmationLesson() {
     ['Largest simulated share, also used by the mixing model', .25], ['Excess bids ÷ tricks, zero before reveal', 0],
   ]
   return `<details><summary>Dec 31 · Why test the same forecasts at 100,000 simulations?</summary>
-    <p><b>Five experiments in progress.</b> The new correction reduced prediction error by 6.70% at 384 simulations. We found a reason to be cautious. The research model gives extra credit to the player being analyzed.</p>
+    <p><b>Why marking your seat mattered.</b> An experimental correction cut prediction error by 6.70% in an earlier test at 384 simulations. At 100,000 with more varied opponents, it gave too much credit to whoever we asked it to analyze.</p>
+    <details open><summary>What happened in 4,237 matched games?</summary>
+      <p>The player under analysis won <b>22.52%</b> of these games. Here are the average chances each method gave that player before the result was known.</p>
+      <div class="lesson-example"><b>Live odds<br>24.05%</b><b>Seat marked<br>35.26%</b><b>Flag hidden<br>24.02%</b></div>
+      <p>We changed only one input on the same deals. Hiding the marker fixed most of the extra optimism. Across the whole table, prediction error (Brier, lower is better) fell from 0.60405 to 0.57297. Live scored 0.57316. That last gap is small enough to be chance.</p>
+      <p>We stopped considering the marked model and the separate six-player model for release. The latter also increased error. The hidden-flag test continues. These are interim results.</p>
+    </details>
     <details><summary>See the effect of changing one input</summary>
       <p>Imagine four players tied on 20 points, bidding with six cards each. Simulation, V2 and the specialist all give everyone 25%. We supply identical inputs for every seat except a flag marking your seat.</p>
       <div class="lesson-example"><b>Current forecast<br>25.00%</b><b>Research model<br>44.77%</b><b>Flag hidden<br>25.00%</b></div>
@@ -453,15 +459,15 @@ function confirmationLesson() {
       <p>The forecasting models see your hand and public evidence. They never receive the other players’ assigned strategies. We also check whether hiding the seat flag helps.</p>
     </details>
     <details><summary>3 · Does a two-player bidder help?</summary>
-      <p>Train on 64,000 pairs of games. In each pair, change one call and keep the deals identical. Test on 24,000 new scenarios. A points gain must hold up without an average drop in exact bids or game wins.</p>
+      <p>Train on 64,000 pairs of games. In each pair, change one call and keep the deals identical. Test on 24,000 new scenarios. The new bidder gained 6,305 trick points but made 220 fewer exact calls, giving up 2,200 bonus points. That leaves 4,105 extra points, or 0.171 per round tested. Its 36 extra game wins could be chance. We required it to protect exact calls too, so it stays in research.</p>
     </details>
     <details><summary>4 · Predict an opponent’s next card</summary>
       <p>We draw 128 possible hidden deals. On each, a network assigns a probability to each legal card. If a card is absent or illegal, it gets zero on that deal. We average the probabilities across deals.</p>
-      <p>Two networks learn from 24,000 games. Both see the situation. One also sees four clues from earlier play, including how often the rival trumped when out of the led suit. On 7,200 fresh games we check the actual card and whether the resulting simulations improve call and winner forecasts.</p>
+      <p>Two networks learn from 24,000 games. Both see the situation. One also sees four clues from earlier play, including how often the rival trumped when out of the led suit. On 7,200 fresh games we check the actual card and whether the resulting simulations improve call and winner forecasts. Those four clues gave no clear benefit on any of these tests.</p>
     </details>
     <details><summary>5 · What if you had bid differently?</summary>
       <p>Suppose calling three wins 15 of 32 simulated games and calling four wins 13 on the same deals. The training example favors three by 2 ÷ 32, or 6.25 percentage points. Repeating this across 36,000 scenarios gives the model information about alternatives even when the actual game ended in a loss.</p>
-      <p>We then change one bid in each of 18,000 fresh paired games and count real simulated game victories through tiebreaks. We also check your points and your margin over opponents.</p>
+      <p>We then change one bid in each of 18,000 fresh paired games and count real simulated game victories through tiebreaks. The new bidder won just seven extra games and averaged 0.021 fewer points. We cannot establish a win advantage.</p>
     </details>
     <p>All studies use simulated players and decreasing hand sizes. Live advice and review grades remain unchanged.</p>
   </details>`

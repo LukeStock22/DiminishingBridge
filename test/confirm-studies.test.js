@@ -104,3 +104,23 @@ test('secondary control is reproducible from archived evidence without the outco
   assert.deepEqual(corrected(xs, base), joint)
   assert.deepEqual(corrected(xs, base, true), masked)
 })
+
+test('lesson quotes matched forecasts and completed studies retain their release guards', async () => {
+  const { decisions } = await import('../scripts/confirm-run.js')
+  const { historyLesson } = await import('../public/model-lessons.js')
+  const { readFileSync } = await import('node:fs')
+  const read = (name) =>
+    JSON.parse(readFileSync(new URL('../research/confirm-v1/' + name + '.json', import.meta.url)))
+  const { matched, completed, excludedPerShard } = read('odds-interim')
+  const html = historyLesson()
+  const n = completed.reduce((sum, count) => sum + count - excludedPerShard, 0)
+  for (const key of ['actual', 'baseActor', 'jointActor', 'maskedActor']) {
+    assert.equal(matched[key].n, n)
+    assert(html.includes((100 * matched[key].mean).toFixed(2) + '%'))
+  }
+  for (const label of ['heads', 'actions', 'calls']) {
+    const { results, summary } = read(label + '-review')
+    assert.deepEqual(decisions(label, results), summary)
+    assert.equal(summary.screenPassed, false)
+  }
+})
