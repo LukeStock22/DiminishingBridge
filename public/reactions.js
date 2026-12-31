@@ -1,8 +1,10 @@
 // Extra animations: a full-screen joke about the player who just made a very good or very bad
 // choice. It sits above the page, so a table update cannot cut it short, and a tap ends it.
+import { faceOf } from './faces.js'
+
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
-// Where each animal's eyes and nose are, as shares of its picture, so everything lands on the face.
+// Where each plain animal's eyes and nose are, as shares of its picture, so everything lands on the face.
 const faces = {
   lion: { eyes: [0.375, 0.635, 0.45], nose: [0.53, 0.57] },
   fox: { eyes: [0.38, 0.605, 0.57], nose: [0.495, 0.71] },
@@ -255,7 +257,7 @@ function show({ kind, variant, animal, src, name }) {
     line.textContent = text
     go(line, [{ scale: 0, rotate: '-8deg' }, { scale: 1.18, rotate: '3deg', offset: 0.6 }, { scale: 1, rotate: '-2deg' }], 420, { delay })
   }
-  const time = scenes[sceneFor(kind, variant)]({ s, W, H, face, look: faces[animal], say, name })
+  const time = scenes[sceneFor(kind, variant)]({ s, W, H, face, look: faces[animal] ?? faceOf(animal), say, name })
   busyUntil = performance.now() + time
   if (still.matches) {
     // No movement, only the face and the line for a moment.

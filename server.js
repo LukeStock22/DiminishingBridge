@@ -569,6 +569,8 @@ sockets.on('connection', (ws, request) => {
       if (player.userId && player.userId !== user?.id) throw Error('Please sign in again to continue.')
       const { players, game } = room
       if (type === 'avatar' && Number.isInteger(value) && value >= 0 && value < icons) {
+        const { cpu } = playerIcons[value]
+        if (cpu && players.some((p) => p.level && p.name === cpu)) throw Error('A CPU at this table has this icon.')
         const other = players.find((p) => p.avatar === value)
         if (other && !other.level && other !== player) throw Error('Another player uses this icon.')
         if (other) other.avatar = player.avatar
