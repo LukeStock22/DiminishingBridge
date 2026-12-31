@@ -9,7 +9,7 @@ function apply() {
   const four = art?.id === 'block' || (deckStyle() === 'four' && !art?.key)
   useFourColors(four)
   document.documentElement.classList.toggle('four-colors', four)
-  document.documentElement.classList.toggle('dark-deck', art?.id === 'midnight')
+  document.documentElement.classList.toggle('dark-deck', ['midnight', 'neon'].includes(art?.id))
 }
 export function setDeck(style) {
   localStorage.setItem(key, style)

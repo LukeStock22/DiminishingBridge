@@ -8,17 +8,19 @@ export const label = (card) => face(card) + '♦♣♥♠'[suit(card)]
 let four = false
 export const useFourColors = (on) => { four = on }
 // Other decks a host can choose for the table. Each has its own folder of pictures.
-export const tableDecks = { midnight: 'Midnight', deco: 'Art deco', large: 'Large print', block: 'Color block' }
+export const tableDecks = { midnight: 'Midnight', deco: 'Art deco', large: 'Large print', block: 'Color block', courses: 'Golf courses', holes: 'Famous golf holes', neon: 'Neon', blueprint: 'Blueprint', glass: 'Stained glass', pixel: 'Pixel', botanical: 'Botanical' }
 // The family deck's pictures come from a private link that the table provides.
 export const familyDecks = { navy: 'Family travel, navy back', red: 'Family travel, red back' }
 let art = null
+// The famous holes are drawings with a pencil texture, which only suits a picture format.
+const type = (deck) => (deck.id === 'holes' ? '.webp' : '.svg')
 export const useArt = (deck) => { art = deck ?? null }
-export const backFile = (deck = art) => (!deck ? '/back.svg' : deck.key ? `/deck/${deck.key}/${deck.id}.webp` : `/cards/${deck.id}/back.svg`)
+export const backFile = (deck = art) => (!deck ? '/back.svg' : deck.key ? `/deck/${deck.key}/${deck.id}.webp` : `/cards/${deck.id}/back${type(deck)}`)
 export const file = (card, deck = art) => {
   if (!deck) return plainFile(card)
   const name = face(card) + 'DCHS'[suit(card)]
   // Color block already gives each suit its own color.
-  return deck.key ? `/deck/${deck.key}/${name}.webp` : `/cards/${deck.id}/${name}${four && suit(card) < 2 && deck.id !== 'block' ? '-4' : ''}.svg`
+  return deck.key ? `/deck/${deck.key}/${name}.webp` : `/cards/${deck.id}/${name}${four && suit(card) < 2 && deck.id !== 'block' ? '-4' : ''}${type(deck)}`
 }
 export const plainFile = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + (four && suit(card) < 2 ? '-4' : '') + (/[JQK]/.test(face(card)) ? '.webp' : '.svg')
 export const points = (call, won) => won + (call === won ? 10 : 0)

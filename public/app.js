@@ -35,6 +35,7 @@ import { gameShareText } from './game-share.js'
 import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
+import { loadFamily, openGallery } from './deck-gallery.js'
 import { advanced, cpuChoices, cpuSetup, deckChoice, deckPreview, orderChoice, quickDeck, setupText, wantsExtra } from './quick-start.js'
 import { backFile, file, label, legal, orderOf, roundOrders, suit, tableDecks, winner } from './rules.js'
 import {
@@ -1249,6 +1250,8 @@ document.addEventListener('click', async (event) => {
       return home()
     case 'records':
       return openRecords(dialog, escape)
+    case 'gallery':
+      return openGallery($('#card-deck'))
     case 'close':
       return modal.close()
     case 'new':
@@ -1277,6 +1280,7 @@ document.addEventListener('click', async (event) => {
       return leave?.()
     case 'setup':
       name = $('input[name=name]')?.value.trim() || name
+      if (isCreator()) void loadFamily()
       return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), wantsExtra(), isCreator()),
         '<p>With live analysis off, it stays out of the whole game. When you are signed in, finished games without it count toward your accuracy and the record book. You can still review every move afterwards.</p>')
     case 'setup-analysis':
@@ -1476,7 +1480,7 @@ document.addEventListener('change', (event) => {
     const id = event.target.value
     if (!event.target.closest('#quick-setup')) return send('deck', id || null)
     quickDeck(id)
-    $('#quick-setup .deck-preview').innerHTML = deckPreview(id ? { id } : null)
+    $('#quick-setup .deck-preview').innerHTML = deckPreview(id)
   }
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
   if (event.target.id === 'review-round')

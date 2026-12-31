@@ -48,6 +48,12 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify({ user, creator: isCreator(user) }))
     }
+    // Lets the creator see the family deck before choosing it.
+    if (path === '/api/deck-key') {
+      const allowed = isCreator(identity ? await identity.user(req) : null) && await deckImages.ready()
+      res.writeHead(allowed ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify(allowed ? { key: deckImages.key() } : {}))
+    }
     if (path === '/api/config') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify({ identity: Boolean(identity), rankedDaily: Boolean(identity && store) }))

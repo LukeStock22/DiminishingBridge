@@ -36,14 +36,24 @@ export function quickDeck(id) {
   const saved = localStorage.getItem(deckKey)
   return Object.hasOwn(tableDecks, saved ?? '') || Object.hasOwn(familyDecks, saved ?? '') ? saved : null
 }
-// Four cards and the back. The family deck only has pictures once a table has given it a link.
+// The family deck only has pictures once the server has given its creator a link.
+let familyKey
+export const setFamilyKey = (key) => { familyKey = key }
+// What the picture helpers need for a deck: nothing for the standard one, undefined if it cannot be shown yet.
+export const previewDeck = (id) => (!id ? null : !Object.hasOwn(familyDecks, id) ? { id } : familyKey ? { id, key: familyKey } : undefined)
+// Four cards and the back.
 const shown = [51, 36, 9, 18]
-export const deckPreview = (deck) => (Object.hasOwn(familyDecks, deck?.id ?? '') && !deck.key ? ''
-  : [backFile(deck ?? null), ...shown.map((card) => file(card, deck ?? null))].map((src) => `<img src="${src}" alt="">`).join(''))
+export function deckPreview(id) {
+  const deck = previewDeck(id)
+  return deck === undefined ? '' : [backFile(deck), ...shown.map((card) => file(card, deck))].map((src) => `<img src="${src}" alt="">`).join('')
+}
 // Only the site's creator is offered the family deck.
-export const deckChoice = (deck, family) => `<label class="order-choice"><b>Card deck</b><select id="card-deck"><option value="">Standard</option>${
-  Object.entries({ ...tableDecks, ...(family ? familyDecks : {}) }).map(([id, name]) => `<option value="${id}" ${id === deck?.id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
-    <div class="deck-preview" aria-hidden="true">${deckPreview(deck)}</div>`
+export function deckChoice(deck, family) {
+  if (deck?.key) familyKey = deck.key
+  return `<label class="order-choice"><b>Card deck</b><select id="card-deck"><option value="">Standard</option>${
+    Object.entries({ ...tableDecks, ...(family ? familyDecks : {}) }).map(([id, name]) => `<option value="${id}" ${id === deck?.id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+    <button type="button" class="deck-preview" data-do="gallery" aria-label="See every card">${deckPreview(deck?.id)}</button>`
+}
 
 // Less common choices stay folded away. The same block serves the options here and the lobby.
 export const advanced = (extra, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>

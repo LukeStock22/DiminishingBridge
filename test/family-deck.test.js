@@ -8,7 +8,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { WebSocket } from 'ws'
 import { DeckImages } from '../deck-images.js'
-import { deckChoice } from '../public/quick-start.js'
+import { deckChoice, deckPreview, setFamilyKey } from '../public/quick-start.js'
 import { backFile, deck, file, tableDecks, useArt, useFourColors } from '../public/rules.js'
 
 const names = deck.map((c) => file(c).slice(7).replace(/\.\w+$/, '')).concat('navy', 'red')
@@ -53,10 +53,19 @@ test('every extra deck has a readable picture for each card and a back', () => {
       useFourColors(false)
       useArt()
       assert.equal(new Set(paths).size, 53)
-      for (const path of paths) assert.match(readFileSync('public' + path, 'utf8'), /^<svg [^]*<\/svg>\n$/, path)
+      for (const path of paths) assert.match(readFileSync('public' + path, 'latin1'), path.endsWith('.webp') ? /^RIFF[^]{4}WEBP/ : /^<svg [^]*<\/svg>\n$/, path)
     }
   assert.doesNotMatch(deckChoice({ id: 'deco' }), /Family/)
   assert.match(deckChoice(undefined, true), /Family travel, navy back/)
+})
+
+test('every deck has a preview, and the family deck gets one once its link arrives', () => {
+  for (const id of ['', ...Object.keys(tableDecks)]) assert.equal(deckPreview(id).match(/<img/g).length, 5, id)
+  setFamilyKey()
+  assert.equal(deckPreview('navy'), '')
+  setFamilyKey('k')
+  assert.match(deckPreview('navy'), /deck\/k\/navy\.webp/)
+  setFamilyKey()
 })
 
 test('only the creator can choose the family deck, and only its players get the pictures', { timeout: 60000 }, async (t) => {
@@ -99,6 +108,10 @@ test('only the creator can choose the family deck, and only its players get the 
   other.send('deck', 'navy')
   await other.until((c) => c.error)
   assert.equal(other.state.deck, undefined)
+  const ask = async (email) => fetch(`http://${host}/api/deck-key`, { headers: email ? { cookie: '__Secure-neon-auth.session_token=' + email } : {} })
+  assert.deepEqual([(await ask()).status, (await ask('friend@example.org')).status], [404, 404])
+  const own = await (await ask('creator@example.org')).json()
+  assert.equal((await get(`/deck/${own.key}/AS.webp`)).body, 'AS')
   // Any host can choose the other decks, but only in the lobby and only for their own table.
   other.send('deck', 'midnight')
   await other.until((c) => c.state.deck)
