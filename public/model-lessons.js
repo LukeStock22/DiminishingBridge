@@ -148,22 +148,25 @@ export function cpuResults() {
   const head = `<thead><tr><th>Players</th>${sizes.map((n) => `<th>${n}</th>`).join('')}</tr></thead>`
   const even = `<tr><td>Equal share</td>${sizes.map((n) => `<td>${share(1 / n)}</td>`).join('')}</tr>`
   const styles = types.filter((type) => cpuStats.style[type]?.[4])
-  const missing = ['God', 'Greedy', 'Hard', 'Bold', 'Cautious'].filter((type) => sizes.some((n) => !cpuStats.medium[type]?.[n]))
-  const waiting = missing.length ? `Results for ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} will be added later.` : ''
+  const missing = (table, names) => names.filter((type) => sizes.some((n) => !cpuStats[table][type]?.[n]))
+    .join(', ').replace(/, ([^,]*)$/, ' and $1')
+  const strength = missing('medium', ['God', 'Greedy', 'Hard', 'Bold', 'Cautious'])
+  const live = missing('live', ['Hard', 'Bold', 'Cautious'])
   return `<h3>How strong is each CPU?</h3>
   <p>One CPU plays complete games against a table of Medium. An equal player would win an equal share.</p>
   <table class="cpu-table">${head}<tbody>${even}${statRows('medium', types)}</tbody></table>
+  ${strength ? `<p>Results for ${strength} will be added later.</p>` : ''}
   <h4>Following live analysis</h4>
   <p>One player always takes live analysis’s top choice against a full table of one type.</p>
   <table class="cpu-table">${head}<tbody>${even}${statRows('live', types.filter((type) => cpuStats.live[type]))}</tbody></table>
-  ${waiting ? `<p>${waiting}</p>` : ''}
+  ${live ? `<p>Live analysis results against ${live} will be added later.</p>` : ''}
   ${styles.length ? `<h4>How each type bids</h4>
   <p>Averages per round with four players, at a table of Medium.</p>
   <table class="cpu-table"><thead><tr><th>Type</th><th>Bid</th><th>Won</th><th>Exact</th><th>Points</th></tr></thead><tbody>${styles.map((type) => {
     const s = cpuStats.style[type][4]
     return `<tr><td><b>${type}</b></td><td>${s.bid.toFixed(2)}</td><td>${s.won.toFixed(2)}</td><td>${share(s.exact)}</td><td>${s.points.toFixed(1)}</td></tr>`
   }).join('')}</tbody></table>` : ''}
-  <details><summary>How these were measured</summary><p>Medium, Easy and Random each played 12,000 games per table size against Medium, on the same deals, so those results are within about 1 point. Live analysis played 453 games per table size against each of Medium and Easy, within about 5 points. It used 4,000 simulations per choice, which may slightly understate it with 3 or 4 players.</p></details>`
+  <details><summary>How these were measured</summary><p>Medium, Easy and Random each played 12,000 games per table size against Medium, on the same deals, so those results are within about 1 point. Hard, Bold and Cautious each played 4,000 games per table size against Medium, so theirs are within about 1.5 points. Live analysis played 453 games per table size against each of Medium and Easy, within about 5 points. It used 4,000 simulations per choice, which may slightly understate it with 3 or 4 players.</p></details>`
 }
 
 export function cpuLesson() {
