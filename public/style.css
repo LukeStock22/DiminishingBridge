@@ -3887,6 +3887,7 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .reaction { position: fixed; inset: 0; z-index: 20; overflow: hidden; cursor: pointer; }
 .reaction div { position: absolute; }
 .reaction svg { display: block; width: 100%; overflow: visible; }
+.reaction img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .reaction .drip { transform-origin: 0 54px; }
 .reaction .veil { inset: 0; background: radial-gradient(circle at 50% 45%, #07131199, #050c0bdd); }
 .reaction .who { left: 50%; top: 46%; }

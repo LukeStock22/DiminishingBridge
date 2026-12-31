@@ -238,11 +238,116 @@ const scenes = {
     say(name ? `There goes ${name}’s bid.` : 'There goes your bid.', 1900, { top: '40%', fontSize: 'clamp(30px, 6.5vw, 64px)' })
     return 3500
   },
+  // Collaborative games. `crew` is everyone at the table, and `at` is the player it is about.
+  boat({ W, H, crew, at, say, name }) {
+    veil()
+    const n = crew.length, w = Math.min(W * 0.86, 560), one = Math.min(w / (n * 0.62 + 0.6), H * 0.17, 96), sea = H * 0.6
+    const deck = add('', { left: px(W / 2 - w / 2), top: px(sea - one * 0.35), width: px(w), height: px(one), transformOrigin: '50% 100%' })
+    const spot = (i) => w / 2 + (i - (n - 1) / 2) * Math.min(one * 0.8, (w * 0.82 - one) / Math.max(1, n - 1)) - one / 2
+    const tilt = at < n / 2 ? -1 : 1
+    crew.forEach((src, i) => {
+      const person = add(`<img src="${src}" alt="">`, { left: px(spot(i)), top: px(-one * 0.72), width: px(one), height: px(one) }, deck)
+      if (i === at) go(person, [{ transform: `translateY(${-H * 0.75}px) scale(1.5) rotate(-30deg)`, easing: 'ease-in' }, { transform: 'translateY(12px) scale(1.5, 1.15)', offset: 0.85 }, { transform: 'scale(1.3)' }], 620, { delay: 750 })
+      else person.animate([{ transform: 'none' }, { transform: `translateY(${-one * 0.7}px) rotate(${i % 2 ? 20 : -20}deg)` }, { transform: 'none' }], { duration: 480, delay: 1300 + i * 25, easing: 'ease-out' })
+    })
+    add('<svg viewBox="0 0 400 90" preserveAspectRatio="none"><path d="M4 8h392c-10 44-40 76-84 76H88C44 84 14 52 4 8z" fill="#9a5b2c"/><path d="M4 8h392l-5 15H9z" fill="#c98548"/><path d="M22 44h356M46 65h308" stroke="#7a4520" stroke-width="4"/></svg>', { left: 0, top: px(one * 0.1), width: px(w) }, deck)
+    go(deck, [
+      { transform: 'none' }, { transform: 'translateY(-6px) rotate(1deg)', offset: 0.2 }, { transform: 'none', offset: 0.38 },
+      { transform: `translateY(${H * 0.05}px) rotate(${tilt * 9}deg)`, offset: 0.46 }, { transform: `translateY(${H * 0.03}px) rotate(${tilt * 5}deg)`, offset: 0.54 },
+      { transform: `translateY(${H * 0.55}px) rotate(${tilt * 32}deg)` },
+    ], 3300, { easing: 'ease-in-out' })
+    for (const [i, color] of ['#1f7fa8', '#14607f'].entries()) {
+      const water = add(`<svg viewBox="0 0 800 400" preserveAspectRatio="none" style="height:100%"><path d="M0 24${'q25-14 50 0t50 0'.repeat(8)}V400H0z" fill="${color}"/></svg>`, { left: '-25%', top: px(sea + one * (0.25 + i * 0.4)), width: '150%', height: px(H) })
+      water.animate([{ transform: 'none' }, { transform: `translateX(${(i ? -1 : 1) * W * 0.18}px)` }], { duration: 3600, fill: 'both' })
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = random(-0.3, 0.3) * W, r = random(6, 17)
+      go(add('', { className: 'puff', left: px(W / 2 - w / 2 + spot(at) + one / 2), top: px(sea), width: px(r), height: px(r), background: '#bfe9f7' }), [
+        { transform: 'none', opacity: 0 }, { transform: `translate(${x * 0.6}px, ${-random(0.1, 0.35) * H}px)`, opacity: 1, offset: 0.4 }, { transform: `translate(${x}px, ${H * 0.2}px)`, opacity: 0 },
+      ], 950, { delay: 1290, easing: 'ease-in-out' })
+    }
+    say(name ? `One too many, ${name}.` : 'One too many. Sorry, crew.', 1750, { top: '16%' })
+    return 3600
+  },
+  tower({ W, H, crew, at, say, name }) {
+    veil()
+    const n = crew.length, one = Math.min((H * 0.62) / (n * 0.74 + 0.3), W * 0.3, 120), floor = H * 0.93
+    const order = [...crew.keys()].filter((i) => i !== at)
+    const top = (level) => floor - one - level * one * 0.74
+    ;[...order, at].forEach((i, level) => {
+      const last = i === at
+      const person = add(`<img src="${crew[i]}" alt="">`, { left: px(W / 2 - one / 2), top: px(top(level)), width: px(one), height: px(one) })
+      const sway = (d) => `translateX(${d * level * one * 0.09}px) rotate(${d * 5}deg)`
+      const side = level % 2 ? 1 : -1, far = side * random(0.18, 0.46) * W
+      if (last) go(person, [{ transform: `translateY(${-H * 0.8}px)`, easing: 'ease-in' }, { transform: 'translateY(8px) scale(1.35, .9)', offset: 0.9 }, { transform: 'scale(1.2)' }], 520, { delay: 800 })
+      else go(person, [{ transform: `translateY(${H * 0.5}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 260, { delay: level * Math.min(80, 500 / n) })
+      later(() => go(person, [
+        { transform: 'none' }, { transform: sway(1), offset: 0.16 }, { transform: sway(-1.5), offset: 0.34 }, { transform: sway(2.2), offset: 0.52, easing: 'ease-in' },
+        { transform: `translate(${far}px, ${floor - one - top(level)}px) rotate(${side * random(260, 560)}deg)`, offset: 0.86 },
+        { transform: `translate(${far * 1.08}px, ${floor - one - top(level)}px) rotate(${side * 600}deg)` },
+      ], 1900, { easing: 'ease-in-out' }), 1330)
+    })
+    say(name ? `One too many, ${name}.` : 'One too many. Sorry, team.', 2300, { top: '26%' })
+    return 3700
+  },
+  cheer({ W, H, crew, say }) {
+    go(add('', { className: 'rays' }), [{ opacity: 0, rotate: '0deg' }, { opacity: 1, offset: 0.1 }, { opacity: 1, rotate: '40deg' }], 3200, { easing: 'linear' })
+    go(add('', { className: 'glow' }), [{ opacity: 0 }, { opacity: 1 }], 250)
+    const n = crew.length, rows = n > 5 && W < 700 ? 2 : 1, wide = Math.ceil(n / rows)
+    const one = Math.min((W * 0.92) / (wide * 0.86 + 0.14), H * 0.27, 170)
+    crew.forEach((src, i) => {
+      const row = Math.floor(i / wide), count = Math.min(wide, n - row * wide), j = i % wide
+      const x = W / 2 + (j - (count - 1) / 2) * one * 0.86 - one / 2, y = H * 0.44 - one / 2 + (row - (rows - 1) / 2) * one * 0.95
+      const person = add(`<img src="${src}" alt="">`, { left: px(x), top: px(y), width: px(one), height: px(one) })
+      go(person, [{ transform: `translateY(${H * 0.8}px) scale(.8, 1.2)` }, { transform: 'translateY(-26px)', offset: 0.7 }, { transform: 'none' }], 460, { delay: i * 55 })
+      for (let hop = 0; hop < 3; hop++)
+        person.animate([{ transform: 'none' }, { transform: `translateY(${-one * 0.42}px) rotate(${(i + hop) % 2 ? 9 : -9}deg)` }, { transform: 'scale(1.07, .93)', offset: 0.9 }, { transform: 'none' }], { duration: 520, delay: 1050 + hop * 560 + j * 45, easing: 'ease-out' })
+    })
+    for (let i = 0; i < 60; i++) {
+      const x = random(-0.55, 0.55) * W
+      go(add('', { left: '50%', top: '-3%', width: px(random(8, 15)), height: px(random(8, 18)), background: hues[i % 5] }), [
+        { transform: `translate(${x}px, 0)`, opacity: 1 }, { transform: `translate(${x + random(-80, 80)}px, ${H * 1.1}px) rotate(${random(400, 1300)}deg)`, opacity: 1 },
+      ], random(1300, 2300), { delay: random(450, 1500), easing: 'linear' })
+    }
+    say('Everyone made it!', 1000, { top: px(H * 0.44 + (one * 0.95 * rows) / 2 + 24) })
+    return 3300
+  },
+  // A big card flies past, and the player it nearly hit ducks.
+  duck({ s: full, W, H, face, say, name }) {
+    veil()
+    const s = full * 0.85, head = face(s)
+    go(head, [
+      { transform: `translateY(${H * 0.75}px)` }, { transform: 'none', offset: 0.18 }, { transform: 'none', offset: 0.36 },
+      { transform: `translateY(${s * 0.42}px) scale(1.18, .5)`, offset: 0.44 }, { transform: `translateY(${s * 0.42}px) scale(1.18, .5)`, offset: 0.6 },
+      { transform: 'translateY(-14px) scale(.96, 1.05)', offset: 0.7 }, { transform: 'none' },
+    ], 2100, { easing: 'ease-out' })
+    const wide = s * 0.62, y = H * 0.46 - s * 0.55
+    go(add('<svg viewBox="0 0 100 140"><rect x="2" y="2" width="96" height="136" rx="9" fill="#fff" stroke="#c9d2d6" stroke-width="2"/><path d="M50 32c18 22 32 30 32 46 0 17-20 21-28 8 1 11 4 16 10 22H36c6-6 9-11 10-22-8 13-28 9-28-8 0-16 14-24 32-46z" fill="#17242b"/></svg>', { left: 0, top: 0, width: px(wide) }), [
+      { transform: `translate(${W + wide}px, ${y - H * 0.08}px) rotate(0deg)` }, { transform: `translate(${-wide * 2}px, ${y}px) rotate(-900deg)` },
+    ], 640, { delay: 760, easing: 'linear' })
+    const drop = add('<svg viewBox="0 0 40 56"><path d="M20 2c10 18 17 25 17 35a17 17 0 0 1-34 0C3 27 10 20 20 2z" fill="#6fd0ff" stroke="#fff" stroke-width="2"/></svg>', { left: '82%', top: '6%', width: px(s * 0.15) }, head)
+    go(drop, [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none', offset: 0.25 }, { opacity: 1, transform: `translateY(${s * 0.3}px)`, offset: 0.85 }, { opacity: 0, transform: `translateY(${s * 0.38}px)` }], 900, { delay: 1500 })
+    say(name ? `Phew, ${name}.` : 'Phew.', 1480)
+    return 2500
+  },
+  hush({ W, H, crew, say }) {
+    veil()
+    const n = crew.length, rows = n > 5 && W < 700 ? 2 : 1, wide = Math.ceil(n / rows)
+    const one = Math.min((W * 0.9) / wide, H * 0.24, 140)
+    crew.forEach((src, i) => {
+      const row = Math.floor(i / wide), count = Math.min(wide, n - row * wide)
+      const person = add(`<img src="${src}" alt="">`, { left: px(W / 2 + ((i % wide) - (count - 1) / 2) * one - one / 2), top: px(H * 0.42 - one / 2 + (row - (rows - 1) / 2) * one), width: px(one), height: px(one) })
+      go(person, [{ scale: 0 }, { scale: 1.1, offset: 0.7 }, { scale: 0.92 }], 300, { delay: i * 30 })
+      person.animate(Array.from({ length: 15 }, (_, j) => ({ transform: j % 14 ? `translate(${j % 2 ? 3 : -3}px, ${(j % 3) - 1}px)` : 'none' })), { duration: 1300, delay: 520 })
+    })
+    say('Last trick. Nobody breathe.', 350, { top: px(H * 0.42 + (one * rows) / 2 + 26), fontSize: 'clamp(28px, 6.5vw, 60px)' })
+    return 2000
+  },
 }
 export const sceneFor = (kind, variant) =>
-  ({ blunder: variant ? 'clown' : 'tomatoes', mistake: 'banana', great: 'shades', bust: 'balloon' })[kind]
+  ({ blunder: variant ? 'clown' : 'tomatoes', mistake: 'banana', great: 'shades', bust: 'balloon', over: variant ? 'tower' : 'boat', made: 'cheer', dodge: 'duck', final: 'hush' })[kind]
 
-function show({ kind, variant, animal, src, name }) {
+function show({ kind, variant, animal, src, name, team: crew = [], at }) {
   clear()
   stage = document.createElement('div')
   stage.className = 'reaction'
@@ -257,7 +362,7 @@ function show({ kind, variant, animal, src, name }) {
     line.textContent = text
     go(line, [{ scale: 0, rotate: '-8deg' }, { scale: 1.18, rotate: '3deg', offset: 0.6 }, { scale: 1, rotate: '-2deg' }], 420, { delay })
   }
-  const time = scenes[sceneFor(kind, variant)]({ s, W, H, face, look: faces[animal] ?? faceOf(animal), say, name })
+  const time = scenes[sceneFor(kind, variant)]({ s, W, H, face, look: faces[animal] ?? faceOf(animal), say, name, crew, at })
   busyUntil = performance.now() + time
   if (still.matches) {
     // No movement, only the face and the line for a moment.

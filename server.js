@@ -13,7 +13,8 @@ import { botMove, cardSims } from './public/model.js'
 import { withoutTrump } from './secret-trump.js'
 import { SearchStats } from './search-stats.js'
 import { DeckImages } from './deck-images.js'
-import { Referee, bustedSeat, movesMade } from './reactions.js'
+import { roundMade } from './public/team.js'
+import { Referee, bustedSeat, dodgeSeat, judgedKinds, movesMade } from './reactions.js'
 
 const fonts = {
   '/sans.woff2': 'manrope/files/manrope-latin-wght-normal.woff2',
@@ -287,6 +288,7 @@ function startGame(room) {
     p.coach = true
   }
   room.game = new Game(room.players.length, undefined, room.order, room.hiddenTrump, room.team)
+  spinForFirst(room)
   room.gameId = randomUUID()
   room.gameOwners = room.players.map((p) => p.userId || null)
   room.gameOwnerCutoffs = room.players.map(() => null)
@@ -466,7 +468,7 @@ function sendTable(room, p) {
     live: live(p),
     withoutAnalysis: Boolean(game && p.analysis === false),
     view: playerView(game, seat, p, room.extra),
-    extra: Boolean(room.extra && !room.team),
+    extra: Boolean(room.extra),
     hiddenTrump: Boolean(room.hiddenTrump),
     team: Boolean(room.team),
     order: room.order ?? 'down',
@@ -475,6 +477,7 @@ function sendTable(room, p) {
     finalists: game?.finalists,
     bidReveal: room.bidReveal && {
       round: room.bidReveal.round,
+      first: Boolean(room.bidReveal.first),
       duration: room.bidReveal.duration,
       remaining: Math.max(0, room.bidReveal.endsAt - Date.now()),
     },
@@ -511,6 +514,7 @@ async function update(room, cosmetic = false) {
       if (room.game !== game || game.phase !== 'trick') return
       game.collect()
       await update(room)
+      cheerTable(room)
     }), 1500 + glowDelay(game.glow))
     return
   }
@@ -546,8 +550,8 @@ function react(room, { round, seat, move, kind }) {
   const { game } = room
   // Bids and cards are judged with spades as trump. Busted bids need no judging.
   if (game.secret && kind !== 'bust') return
-  // Reactions tease single players, and a bust ends a collaborative round at once.
-  if (game.team) return
+  // In a collaborative game only bids are graded.
+  if (game.team && move !== 0) return
   if (!room.extra || !['call', 'play', 'trick'].includes(game.phase) || round !== game.results.length + 1) return
   room.referee ??= new Referee()
   room.referee.start(round)
@@ -562,6 +566,23 @@ function announce(room, reaction) {
   const payload = { reaction: { code: room.code, player, kind: reaction.kind, variant: randomInt(2) } }
   for (const p of room.players) if (p.ws) send(p.ws, payload)
 }
+// A collaborative table shares its moments: the last trick with everyone still on course, and how
+// the round ended. Called once, right after a trick is taken.
+function cheerTable(room) {
+  const { game } = room
+  if (!room.extra || !game?.team) return
+  if (game.phase === 'round' || game.phase === 'over') {
+    const result = game.results.at(-1)
+    const over = result.won.findIndex((w, i) => w > result.calls[i])
+    return announce(room, { seat: Math.max(0, over), kind: roundMade(result) ? 'made' : 'over' })
+  }
+  const last = game.played.length / game.count + 1
+  if (last < 3 || last !== game.size) return
+  room.referee ??= new Referee()
+  room.referee.start(game.results.length + 1)
+  // One right after another would be too much.
+  if (!room.referee.tricks.has(last - 1)) announce(room, room.referee.offer({ seat: game.turn, move: last, kind: 'final' }))
+}
 function reactToTable(room) {
   const { game } = room
   if (!room.extra || !game || !['play', 'trick'].includes(game.phase) || bidding(room)) return
@@ -570,10 +591,21 @@ function reactToTable(room) {
   room.referee.start(round)
   announce(room, room.referee.release())
   if (game.phase !== 'trick') return
+  if (game.team) {
+    const seat = dodgeSeat(game)
+    if (seat >= 0 && !game.won.some((w, i) => w > game.calls[i])) announce(room, room.referee.offer({ seat, move: game.played.length / game.count + 1, kind: 'dodge' }))
+    return
+  }
   const seat = bustedSeat(game, (seat) => !room.players[game.active[seat]].level)
   if (seat >= 0) react(room, { round, seat, move: game.played.length / game.count + 1, kind: 'bust' })
 }
 
+// Collaborative rounds start with a wheel that lands on whoever bids first.
+function spinForFirst(room) {
+  if (!room.team) return
+  const duration = 5000
+  room.bidReveal = { round: room.game.results.length + 1, duration, endsAt: Date.now() + duration, first: true }
+}
 function submitCall(room, seat, value) {
   const game = room.game
   game.call(seat, value)
@@ -685,7 +717,7 @@ sockets.on('connection', (ws, request) => {
       if (type === 'judged') {
         const seat = game?.active.indexOf(index) ?? -1
         const { round, move, kind } = value ?? {}
-        if (seat >= 0 && Number.isInteger(move) && move >= 0 && move < movesMade(game, seat)) react(room, { round, seat, move, kind })
+        if (seat >= 0 && judgedKinds.includes(kind) && Number.isInteger(move) && move >= 0 && move < movesMade(game, seat)) react(room, { round, seat, move, kind })
         return
       }
       const me = game?.active.indexOf(index)
@@ -695,6 +727,7 @@ sockets.on('connection', (ws, request) => {
         game.phase === 'call' &&
         value.round === game.results.length + 1
       ) {
+        if (room.bidReveal && room.bidReveal.endsAt > Date.now()) throw Error('Wait for the wheel to stop.')
         submitCall(room, me, value.call)
       } else if (version !== room.version) {
         throw Error('The table changed. Try again.')
@@ -751,6 +784,7 @@ sockets.on('connection', (ws, request) => {
         startGame(room)
       } else if (type === 'next' && game?.phase === 'round') {
         game.nextRound()
+        spinForFirst(room)
       } else if (type === 'rematch' && game?.phase === 'over') {
         room.game = null
       } else {

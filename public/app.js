@@ -1,6 +1,6 @@
 import { openDaily, ordinal } from './daily-game.js'
 import { sceneMarkup, startScene } from './home-scene.js'
-import { bidReveal } from './bid-reveal.js'
+import { bidReveal, firstWheel } from './bid-reveal.js'
 import { liveScores, movement, standings } from './standings.js'
 import { openOpportunities, syncOpportunities } from './hand-opportunities.js'
 import { analyzeEveryone, byPlayer, retryAnalysis, scores as grades, syncAnalysis } from './game-analysis.js'
@@ -419,11 +419,11 @@ function connect() {
   }
 }
 function showReaction({ code, player, kind, variant }) {
-  const here = () => data?.code === code && !data.archive && review < 0 && ['play', 'trick'].includes(data.view?.phase) && Boolean($('.stage'))
+  const here = () => data?.code === code && !data.archive && review < 0 && !overall && ['play', 'trick', ...(data.view?.team ? ['round', 'over'] : [])].includes(data.view?.phase) && Boolean($('.stage'))
   const person = data?.players[player]
   if (!here() || !person) return
   const own = player === data.seat
-  playReaction({ kind, variant, animal: iconFor(person).id, src: iconFor(person).src, name: own ? '' : person.name }, Math.min(data.view.glow ? landing + glowTimes[data.view.glow] : 500, motionLeft()), here)
+  playReaction({ kind, variant, animal: iconFor(person).id, src: iconFor(person).src, name: own ? '' : person.name, team: data.players.map((p) => iconFor(p).src), at: player }, Math.min(data.view.glow ? landing + glowTimes[data.view.glow] : 500, motionLeft()), here)
 }
 function judgeOwn(before, next) {
   const choice = next.extra && !next.view?.secret && ownChoice(before, next.view)
@@ -461,7 +461,9 @@ function receive(next) {
   const ended = before && next.view?.phase === 'over' && before.phase !== 'over'
   const exact = before && next.view?.phase === 'round' && before.phase !== 'round' && next.view.me >= 0 && (next.view.team ? roundMade(next.view) : next.view.calls[next.view.me] === next.view.won[next.view.me])
   judgeOwn(before, next)
-  if (['round', 'over'].includes(next.view?.phase) || next.code !== data?.code) stopReactions()
+  if (data?.bidReveal?.first && before && !next.bidReveal && next.view?.phase === 'call' && next.view.turn === next.view.me) playSound('turn')
+  // How a collaborative round ended is shown over its results.
+  if ((next.view?.team ? ['call'] : ['round', 'over']).includes(next.view?.phase) || next.code !== data?.code) stopReactions()
   data = next
   setArt(data.deck)
   if (data.view?.phase !== 'over') setCoach(data.live)
@@ -485,8 +487,8 @@ function receive(next) {
     render()
     // Another player's icon or analysis switch should not clear a card chosen on a phone.
     if (smallScreen.matches && chosen !== undefined && isTurn()) selectCard(chosen)
-    if (ended && (!data.view.team || data.scores[0])) burst($('.winner'), { count: 110 })
-    else if (exact) burst($('.exact-stamp'), { count: 26, duration: 1500, power: 0.5 })
+    if (ended && (!data.view.team || (data.scores[0] && !data.extra))) burst($('.winner'), { count: 110 })
+    else if (exact && !(data.view.team && data.extra)) burst($('.exact-stamp'), { count: 26, duration: 1500, power: 0.5 })
   }
   // A newer update can arrive before the transition draws. It uses the latest data.
   if (leavingHome) return
@@ -504,7 +506,9 @@ const tricksDone = (v) => (v.hidden ?? 0) + v.played.length / v.active.length
 const isTurn = () => review < 0 && !data.bidReveal && !lesson?.state.waiting && view.phase === 'play' && view.turn === view.me
 // Someone who left a finished game is not offline in its review or in a saved game.
 const isAway = (p) => !p.level && !p.online && !data.archive && review < 0
-const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me] && (!view.team || view.turn === view.me)
+const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me] && (!view.team || (view.turn === view.me && !spinning()))
+// While the wheel spins, nothing else may say who it lands on.
+const spinning = () => review < 0 && Boolean(data.bidReveal?.first) && view.phase === 'call'
 
 // Decreasing games are the usual kind, so only the others point out where the next round goes.
 function direction({ sizes, round, size }) {
@@ -686,6 +690,7 @@ function center() {
     const open = `<p class="unclaimed">${left} of ${countText(size, 'trick')} unclaimed</p>`
     if (review >= 0 && view.team)
       return `<div class="call"><h2>${selfName(me)} ${data.history[review].given ? 'got the remaining' : 'called'} ${data.history[review].action}</h2>${open}${view.secret ? `<p>${title(view)}${shownTrump()}</p>` : ''}</div>`
+    if (spinning()) return firstWheel(view, selfName, (i) => avatar(player(i)), data.bidReveal)
     if (view.team && !isCalling())
       return `<div class="call"><h2>${selfName(turn)} is calling</h2>${open}</div>`
     const most = view.team ? left : size
@@ -861,6 +866,7 @@ function render() {
   view = nav ? nav.current.move.before : data.view
   const reviewingPlay = nav && view.phase === 'play'
   tableView = reviewingPlay && showCompleted ? completedTrick(data.history, review) : view
+  if (view && spinning()) tableView = { ...view, turn: null }
   if (!view) {
     stopCoach()
     lobby()

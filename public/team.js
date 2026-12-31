@@ -6,7 +6,7 @@ export const roundMade = ({ calls, won }) => calls.every((call, i) => call === w
 export const unclaimed = ({ size, calls }) => size - calls.reduce((total, call) => total + (call ?? 0), 0)
 
 export const teamRules = `<p>Everyone plays on the same side, and there are no CPUs.</p>
-<p>Bids go around the table, starting with a random player each round, and everyone sees them. You can only bid tricks that nobody has claimed yet. The last player gets whatever is left, so the bids always add up to the number of tricks.</p>
+<p>Bids go around the table, starting with whoever the wheel picks each round, and everyone sees them. You can only bid tricks that nobody has claimed yet. The last player gets whatever is left, so the bids always add up to the number of tricks.</p>
 <p>The highest bidder leads and the cards play as usual. If everyone wins exactly what they bid, the table scores 1 point. As soon as someone goes over, the round is lost and ends.</p>
 <p>No hints about your cards. The bids are the clues.</p>
 <p>There is no live analysis or move grading, and these games have their own section in the record book.</p>`

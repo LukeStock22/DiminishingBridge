@@ -10,6 +10,8 @@ import { seeded } from '../public/model.js'
 import { legal } from '../public/rules.js'
 import { gameShareText } from '../public/game-share.js'
 import { liveScores } from '../public/standings.js'
+import { dodgeSeat } from '../reactions.js'
+import { teamBidReaction } from '../public/team-bid.js'
 import { roundMade, unclaimed } from '../public/team.js'
 import { navigation } from '../public/review-navigation.js'
 
@@ -91,10 +93,11 @@ test('people play a collaborative game together, without CPUs or analysis', { ti
     const ws = new WebSocket(url)
     t.after(() => ws.close())
     await once(ws, 'open')
-    const seat = { errors: [], act(type, value) { ws.send(JSON.stringify({ type, value, version: seat.state.version })) },
+    const seat = { errors: [], reactions: [], act(type, value) { ws.send(JSON.stringify({ type, value, version: seat.state.version })) },
       async until(ready) { while (!(seat.state && ready(seat.state))) await once(ws, 'message') } }
     ws.on('message', (raw) => {
       const next = JSON.parse(raw)
+      if (next.reaction) return seat.reactions.push(next.reaction)
       next.error ? seat.errors.push(next.error) : (seat.state = next)
     })
     ws.send(JSON.stringify(first))
@@ -110,7 +113,7 @@ test('people play a collaborative game together, without CPUs or analysis', { ti
   await step('team', true, (s) => s.team)
   assert.equal(host.state.players.length, 1)
   assert.equal(host.state.players[0].analysis, false)
-  assert.equal(host.state.extra, false)
+  assert.equal(host.state.extra, true)
   host.act('cpu', 'Easy')
   while (!host.errors.length) await new Promise((r) => setTimeout(r, 10))
   await sit({ type: 'join', name: 'Bo', code: host.state.code })
@@ -118,6 +121,14 @@ test('people play a collaborative game together, without CPUs or analysis', { ti
   await host.until((s) => s.players.length === 3)
   await step('order', 'up', (s) => s.order === 'up')
   await step('start', null, (s) => s.view)
+  assert.ok(host.state.bidReveal.first)
+  const eager = seats[host.state.view.turn]
+  await eager.until((s) => s.view)
+  const before = eager.errors.length
+  eager.act('call', { round: 1, call: 0 })
+  while (eager.errors.length === before) await new Promise((r) => setTimeout(r, 10))
+  assert.match(eager.errors.pop(), /wheel/)
+  await host.until((s) => !s.bidReveal)
   for (let i = 0; i < 3 && host.state.view.phase === 'call'; i++) {
     const { version, view } = host.state
     const seat = seats[view.turn]
@@ -139,5 +150,26 @@ test('people play a collaborative game together, without CPUs or analysis', { ti
   }
   await host.until((s) => s.view.phase === 'round')
   assert.equal(host.state.scores[0], Number(roundMade(host.state.results[0])))
+  while (!host.reactions.length) await new Promise((r) => setTimeout(r, 10))
+  assert.equal(host.reactions.at(-1).kind, roundMade(host.state.results[0]) ? 'made' : 'over')
   assert.deepEqual(seats.slice(1).flatMap((s) => s.errors), [])
+})
+
+test('a dodge is a high card that was winning for someone who already has their tricks', () => {
+  const trick = [{ seat: 0, card: 9 }, { seat: 1, card: 10 }, { seat: 2, card: 12 }]
+  assert.equal(dodgeSeat({ calls: [1, 1, 2], won: [0, 1, 1], trick, turn: 2 }), 1)
+  assert.equal(dodgeSeat({ calls: [1, 2, 2], won: [0, 1, 1], trick, turn: 2 }), -1, 'still needs a trick')
+  assert.equal(dodgeSeat({ calls: [1, 1, 2], won: [0, 1, 1], trick: [trick[2], trick[1], trick[0]], turn: 2 }), -1, 'never winning')
+  assert.equal(dodgeSeat({ calls: [1, 1, 2], won: [0, 1, 1], trick: [{ seat: 1, card: 2 }, trick[2]], turn: 2 }), -1, 'a low card was no danger')
+})
+
+test('bid reactions judge how likely the bid was, and never punish helping the table', () => {
+  const view = (hand, calls, extra) => ({ before: { team: true, phase: 'call', me: 0, active: [0, 1, 2, 3], round: 9, rounds: 13, size: hand.length, hand, trick: [], played: [], won: [0, 0, 0, 0], scores: [3, 3, 3, 3], calls, called: calls.map((c) => c !== null), turn: 0, ...extra } })
+  const aces = [51, 50, 49, 48, 47], nothing = [0, 1, 13, 14, 26]
+  const react = (hand, calls, action) => teamBidReaction({ ...view(hand, calls), action })
+  assert.equal(react(aces, [null, null, null, null], 0), 'blunder')
+  assert.equal(react(aces, [null, null, null, null], 5), 'great')
+  assert.equal(react(aces, [null, 1, 1, null], 3), null, 'as many as were left')
+  assert.equal(react(nothing, [null, null, null, null], 4), 'blunder')
+  assert.equal(react(nothing, [null, 0, 0, null], 2), null, 'the table still had five tricks to cover')
 })

@@ -13,8 +13,8 @@ export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
   const rounds = game.results.filter((round) => round.active.includes(seat))
   const own = (round, key) => round[key]?.[round.active.indexOf(seat)]
   return {
-    // Collaborative games have their own section. Hidden trump stays out of the book there too.
-    team: Boolean(game.team && !game.secret),
+    // Collaborative games have their own section. Hidden trump and Extra animations keep a game out there too.
+    team: Boolean(game.team && !game.secret && game.results.every((round) => round.assisted?.every((helped) => !helped))),
     seatName: players[seat].name,
     players: players.length,
     cpus: players.filter((player) => player.level).length,

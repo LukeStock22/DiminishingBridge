@@ -119,6 +119,11 @@
     to { transform: rotate(var(--spin)); }
   }
 }
+.first-wheel { --wheel: 156px; }
+.first-wheel .reveal-wheel-wrap { width: var(--wheel); height: var(--wheel); margin: 0 auto 10px; }
+.first-wheel .reveal-wheel span { left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--angle)) translateY(calc(var(--wheel) * -0.35)); }
+.first-wheel .avatar { position: absolute; width: calc(var(--wheel) * 0.18); height: calc(var(--wheel) * 0.18); margin: calc(var(--wheel) * -0.09); max-width: none; }
+.first-wheel h2.reveal-leader { margin: 0; font-size: 28px; color: #f7f5ec; }
 @media (max-width: 540px) {
   .bid-reveal { inset: 8px; padding: 12px; }
   .reveal-bids div { padding: 4px 8px; font-size: 12px; }

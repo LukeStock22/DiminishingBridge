@@ -59,6 +59,9 @@
   .layout .stage :is(.call, .plays).call.call, .layout .stage :is(.call, .plays).plays.plays { top: calc((100% - 112px) / 2); width: calc(100% - 2 * clamp(108px, 16.4vw, 138px) - 8px); }
   .layout .stage.deep :is(.call, .plays).call.call, .layout .stage.deep :is(.call, .plays).plays.plays { top: calc((100% - 112px) / 2); }
   .layout .stage :is(.flourish, .call p, .plays > small) { display: none; }
+  .layout .stage .first-wheel { --wheel: 112px; }
+  .layout .stage .first-wheel .reveal-wheel-wrap { margin-bottom: 4px; }
+  .layout .stage .first-wheel h2 { margin: 0; }
   .layout .stage .call .unclaimed { display: block; margin: -6px 0 8px; font-size: 13px; }
   .layout .stage .call h2 { margin: 0 0 10px; font-size: 20px; }
   .layout .stage .plays h2 { margin: 3px 0 0; font-size: 17px; }

@@ -65,7 +65,7 @@ const option = (id, action, name, note, on) => `<div class="analysis-choice"><sp
 export const advanced = ({ extra, hiddenTrump, team }, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
     ${more}
     ${option('hidden-choice', 'hidden-trump', 'Hidden trump', 'A random secret trump suit every round. A trump glows when it beats another suit. No live analysis, and these games stay out of the record book.', hiddenTrump)}
-    ${team ? '' : option('extra-choice', 'extra', 'Extra animations', 'Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.', extra)}</details>`
+    ${option('extra-choice', 'extra', 'Extra animations', (team ? 'Reacts to bids, close calls and how each round ends.' : 'Reacts to good and bad plays.') + ' May hint at hidden cards, so these games stay out of the record book.', extra)}</details>`
 
 export function cpuChoices(profiles, analysis, { extra, hiddenTrump }, family) {
   const id = quickDeck()
