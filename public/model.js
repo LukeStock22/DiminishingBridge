@@ -3,7 +3,7 @@ import { informationTree } from './search-tree.js'
 import { deal, deck, laterSizes, leader, legal, orderOf, points, shuffle, suit } from './rules.js'
 import { chooseCard, estimateCall, finish, observations, observe, seeded } from './strategy.js'
 import { learnedCall } from './bidding.js'
-import { cpuCall, personalityFor } from './cpu-bidding.js'
+import { cpuCall } from './cpu-bidding.js'
 import { solveEndgame } from './endgame.js'
 
 export { chooseCard, estimateCall, seeded } from './strategy.js'
@@ -520,6 +520,11 @@ export function hardSearch(view, levels, { random = Math.random, budget, futures
   return { action: search.results().rows[0].action, trials: Math.min(target, Math.round(work / choices)), target }
 }
 
+// Simulations per legal card for the CPUs that search their card play. All three bid without a search.
+export const cardSims = { Hard: 128, Bold: 32, Cautious: 32 }
+export const cardSearch = (view, type, options) =>
+  hardSearch(view, view.calls.map(() => null), { ...options, budget: cardSims[type], focus: true })
+
 export function hardDecision(view, levels, random = Math.random, budget, futures = []) {
   return hardSearch(view, levels, { random, budget, futures }).action
 }
@@ -555,21 +560,21 @@ export function botMove(view, levels, random = Math.random) {
     const choices = legal(hand, trick)
     return choices[Math.floor(random() * choices.length)]
   }
-  if (level === 'Hard') return hardDecision(view, levels, random)
   if (level === 'God') return liveDecision(view).action
   if (level === 'Greedy') return liveDecision(view, { objective: 'score' }).action
   if (view.phase === 'call') {
-    if (['Medium', 'Cautious', 'Bold'].includes(level)) return cpuCall(hand, levels.length, level)
+    if (['Medium', 'Hard', 'Cautious', 'Bold'].includes(level)) return cpuCall(hand, levels.length, level)
     const prediction = estimateCall(hand, levels.length)
     return level === 'Easy'
       ? Math.max(0, Math.min(view.size, prediction + Math.floor(random() * 3) - 1))
       : prediction
   }
+  if (cardSims[level]) return cardSearch(view, level, { random }).action
   const info = observations(levels.length, [...view.played, ...trick])
   return chooseCard(hand, trick, calls[me] - won[me], levels.length, random, level === 'Easy', {
     seat: me,
     info,
     calls,
     won,
-  }, personalityFor(level, levels.length))
+  })
 }

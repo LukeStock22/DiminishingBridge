@@ -31,27 +31,17 @@ export function selectBid(rows, style = 'Medium', tolerance = 0.05) {
   return (style === 'Bold' ? Math.max : Math.min)(...choices.map((r) => r.call))
 }
 
-// Settings confirmed on 12,000 fresh games each at 3, 4, 6 and 8 players
-// (research/cpu-program/round-4). `tolerance` is the exact-call chance a bid may
-// give up; `slack` is how far a card may fall below the ordinary choice in
-// heuristic score; `focus` skips deviations that only waste cards.
-export const personalities = {
-  Bold: {
-    3: { tolerance: 0.03, slack: 5, focus: true }, 4: { tolerance: 0.05, slack: 6, focus: true },
-    6: { tolerance: 0.1, slack: 8, focus: true }, 8: { tolerance: 0.1, slack: 8, focus: false },
-  },
-  Cautious: {
-    3: { tolerance: 0.01, slack: 4, focus: true }, 4: { tolerance: 0.03, slack: 5, focus: true },
-    6: { tolerance: 0.03, slack: 6, focus: true }, 8: { tolerance: 0.03, slack: 8, focus: true },
-  },
+// How much of the best exact-call chance each style gives up for a higher or lower bid.
+// Stronger card play (`cardSims` in model.js) makes up for it. Measured at these table sizes;
+// others, including smaller playoff tables, use the nearest size below.
+export const tolerances = {
+  Bold: { 3: 0.08, 4: 0.12, 6: 0.2, 8: 0.4 },
+  Cautious: { 3: 0.1, 4: 0.1, 6: 0.1, 8: 0.1 },
 }
+const sizeFor = (count) => (count >= 8 ? 8 : count >= 6 ? 6 : count >= 4 ? 4 : 3)
+export const toleranceFor = (style, count) => tolerances[style]?.[sizeFor(count)]
 
-// Untested sizes, including smaller playoff tables, use the nearest tested size below.
-export function personalityFor(style, count) {
-  const sizes = personalities[style]
-  return sizes && { style, ...sizes[count >= 8 ? 8 : count >= 6 ? 6 : count >= 4 ? 4 : 3] }
-}
-
+// Hard bids like Medium.
 export function cpuCall(hand, count, style = 'Medium') {
-  return selectBid(bidOptions(hand, count), style, personalityFor(style, count)?.tolerance)
+  return selectBid(bidOptions(hand, count), style in tolerances ? style : 'Medium', toleranceFor(style, count))
 }

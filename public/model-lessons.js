@@ -1,3 +1,4 @@
+import { tolerances } from './cpu-bidding.js'
 import { cpuStats } from './cpu-stats.js'
 import second from './value-v2.js'
 import blind from './value-v2-blind.js'
@@ -143,18 +144,18 @@ const statRows = (table, types) => types
 
 // Measured results for each CPU type. A run that has not finished shows as "…".
 export function cpuResults() {
-  const types = ['Hard', 'Medium', 'Bold', 'Cautious', 'Easy', 'Random']
+  const types = ['God', 'Greedy', 'Hard', 'Bold', 'Cautious', 'Medium', 'Easy', 'Random'].filter((type) => cpuStats.medium[type])
   const head = `<thead><tr><th>Players</th>${sizes.map((n) => `<th>${n}</th>`).join('')}</tr></thead>`
   const even = `<tr><td>Equal share</td>${sizes.map((n) => `<td>${share(1 / n)}</td>`).join('')}</tr>`
   const styles = types.filter((type) => cpuStats.style[type]?.[4])
-  const missing = ['Hard', 'God', 'Greedy'].filter((type) => sizes.some((n) => !cpuStats.medium[type]?.[n]))
+  const missing = ['God', 'Greedy', 'Hard', 'Bold', 'Cautious'].filter((type) => sizes.some((n) => !cpuStats.medium[type]?.[n]))
   const waiting = missing.length ? `Results for ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} will be added later.` : ''
   return `<h3>How strong is each CPU?</h3>
   <p>One CPU plays complete games against a table of Medium. An equal player would win an equal share.</p>
   <table class="cpu-table">${head}<tbody>${even}${statRows('medium', types)}</tbody></table>
   <h4>Following live analysis</h4>
   <p>One player always takes live analysis’s top choice against a full table of one type.</p>
-  <table class="cpu-table">${head}<tbody>${even}${statRows('live', types.filter((type) => type !== 'Random'))}</tbody></table>
+  <table class="cpu-table">${head}<tbody>${even}${statRows('live', types.filter((type) => cpuStats.live[type]))}</tbody></table>
   ${waiting ? `<p>${waiting}</p>` : ''}
   ${styles.length ? `<h4>How each type bids</h4>
   <p>Averages per round with four players, at a table of Medium.</p>
@@ -181,18 +182,18 @@ export function cpuLesson() {
     ],
     [
       'Hard',
-      'Monte Carlo search',
-      'Tries every legal call or card on shared possible deals. It uses learned and formula strategies inside those simulations, plus a solver when the ending is small and known. It ranks game win first, then round points and exact calls. A forced move needs no search.',
+      'Medium’s bids, searched cards',
+      'Bids exactly like Medium. For cards, it tries every legal choice on shared possible deals, averaging 128 simulations per choice. It uses learned and formula strategies inside those simulations, plus a solver when the ending is small and known. It ranks game win first, then round points and exact calls. A forced move needs no search.',
     ],
     [
       'Cautious',
-      'Lower bids, saves strength',
-      'Chooses the lowest candidate bid within 3 percentage points of the best estimated exact-call probability, tightened to 1 point at two or three players. It starts from Medium’s card scores, then among cards that score close to the best it saves strong cards when it wants tricks and sheds dangerous ones when it does not. The estimates are learned probabilities, not guarantees.',
+      'Lower bids, stronger cards',
+      'Uses Medium’s bid estimates, then chooses the lowest bid that gives up no more than a set part of the best exact-call chance. That costs it some exact calls. It makes up for them with better card play, using the same search as Hard with 32 simulations per choice.',
     ],
     [
       'Bold',
-      'Higher bids, plays strength early',
-      'Chooses the highest candidate bid within a set distance of the best estimated exact-call probability: 3 percentage points at two or three players, 5 at four or five, and 10 at six or more. It starts from Medium’s card scores, then plays the strongest card that scores close to the best. Below eight players it follows Medium when it wants to lose tricks.',
+      'Higher bids, stronger cards',
+      'Uses Medium’s bid estimates, then chooses the highest bid that gives up no more than a set part of the best exact-call chance. That costs it some exact calls. It makes up for them with better card play, using the same search as Hard with 32 simulations per choice.',
     ],
     [
       'Random',
@@ -219,7 +220,11 @@ export function cpuLesson() {
     .join('')}
   <h4>What changes after a call?</h4>
   <p>Suppose Medium calls two. With one win, it seeks another. With two, it tries to lose. With three, the bonus is gone and it seeks extra points. Needing every remaining trick makes winning urgent.</p>
-  <details><summary>Hard’s search budget</summary><p>Count the cards originally dealt to each seat in this round. Hard averages 384 trials per choice above 16 cards, 1,024 for 9–16 and 2,048 for 1–8. A time limit can stop it sooner. Along the way it drops the weaker half of the choices several times and gives their trials to the rest. Choices still in the running are always compared on the same simulated deals. A solved final trick can stop after one evaluation. Hidden-hand follow-up search can use up to 512 extra practice trials. See Simulation for the formulas and Endgames for search limits.</p></details>
+  <details><summary>How far Bold and Cautious stretch</summary><p>If the best bid has a 60% chance of being exact and the limit is 10 points, any bid with at least a 50% chance is allowed. Bold takes the highest of them and Cautious the lowest.</p>
+  <table class="cpu-table"><thead><tr><th>Players</th>${sizes.map((n) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${Object.entries(tolerances).map(([type, by]) =>
+    `<tr><td><b>${type}</b></td>${sizes.map((n) => `<td>${Math.round(by[n] * 100)} pts</td>`).join('')}</tr>`).join('')}</tbody></table>
+  <p>Other table sizes use the nearest smaller size shown.</p></details>
+  <details><summary>The card search</summary><p>Hard averages 128 simulations per legal card, Bold and Cautious 32. Along the way the search drops the weaker half of the choices several times and gives their trials to the rest. Choices still in the running are always compared on the same simulated deals. A solved final trick can stop after one evaluation. Hidden-hand follow-up search adds up to as many practice trials. A three-second limit can stop it sooner. See Simulation for the formulas and Endgames for search limits.</p></details>
   <p>The live analysis panel has its own larger budget. It ignores the CPU labels and uses what players have revealed through play. Its recommendation can differ from Hard’s move.</p>
   ${cpuResults()}`
 }

@@ -9,7 +9,7 @@ import { Game, hidePast } from './game.js'
 import { cpuProfiles, resolveProfile, revealedCPU } from './public/opponents.js'
 import { cpuName } from './cpu-names.js'
 import { playerIcons } from './public/avatars.js'
-import { botMove } from './public/model.js'
+import { botMove, cardSims } from './public/model.js'
 import { SearchStats } from './search-stats.js'
 import { Referee, bustedSeat, movesMade } from './reactions.js'
 
@@ -181,10 +181,9 @@ if (process.env.DATABASE_URL) {
     process.exit(1)
   }
 }
-// Longest time Hard may think, in milliseconds. 0 removes the limit.
+// Longest time Hard, Bold or Cautious may think about a card, in milliseconds. 0 removes the limit.
 const hardLimit = Number(process.env.HARD_LIMIT_MS ?? 3000)
-const hardBidLimit = Number(process.env.HARD_BID_LIMIT_MS ?? 5000)
-const hardStats = new SearchStats(store?.pool, hardLimit, hardBidLimit)
+const hardStats = new SearchStats(store?.pool, hardLimit)
 const flushStats = () => hardStats.flush().catch(() => console.warn('Could not save the Hard search counts.'))
 setInterval(flushStats, 60000).unref()
 process.once('SIGTERM', async () => {
@@ -265,11 +264,12 @@ function add(room, name, ws, level, user) {
 // Keep search off the socket thread, and discard replies to obsolete positions.
 const jobs = new Map()
 let nextJob = 0
-const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { workerData: { limit: hardLimit, bidLimit: hardBidLimit } })
+const botWorker = new Worker(new URL('./bot-worker.js', import.meta.url), { workerData: { limit: hardLimit } })
 let godWorker
 const deepLimit = Number(process.env.GOD_LIMIT_MS ?? 30000)
 const isDeepCPU = (type) => type === 'God' || type === 'Greedy'
-const isSearchCPU = (type) => type === 'Hard' || isDeepCPU(type)
+// Hard, Bold and Cautious search their cards but bid at once.
+const isSearchCPU = (type, calling) => isDeepCPU(type) || (!calling && type in cardSims)
 const handleBotReply = ({ id, value, error, search }) => {
   const job = jobs.get(id)
   jobs.delete(id)
@@ -339,7 +339,7 @@ function startHardSearch(room, seat, calling) {
     godWorker.on('message', handleBotReply)
   }
   const worker = isDeepCPU(job.strategy) ? godWorker : botWorker
-  worker.postMessage({ id, view, objective: job.strategy === 'Greedy' ? 'score' : 'win', at: Date.now() })
+  worker.postMessage({ id, view, strategy: job.strategy, objective: job.strategy === 'Greedy' ? 'score' : 'win', at: Date.now() })
 }
 
 // Only the site's creator, signed in with this verified address, can offer All Hands to a table.
@@ -431,13 +431,13 @@ async function update(room, cosmetic = false) {
   const calling = game.phase === 'call'
   if (calling) {
     bots.forEach((level, seat) => {
-      if (isSearchCPU(level) && game.calls[seat] === null) startHardSearch(room, seat, true)
+      if (isSearchCPU(level, true) && game.calls[seat] === null) startHardSearch(room, seat, true)
     })
   }
-  const seat = calling ? bots.findIndex((level, i) => level && !isSearchCPU(level) && game.calls[i] === null) : game.turn
+  const seat = calling ? bots.findIndex((level, i) => level && !isSearchCPU(level, true) && game.calls[i] === null) : game.turn
   if (calling && seat < 0) return
   if (seat === null || !bots[seat]) return
-  if (!calling && isSearchCPU(bots[seat])) return startHardSearch(room, seat, false)
+  if (!calling && isSearchCPU(bots[seat], false)) return startHardSearch(room, seat, false)
   room.timer = setTimeout(
     () => enqueue(async () => {
       if (room.game !== game || !players.some((p) => p.ws) ||

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-test('hard bidding survives other sealed bids while faster CPUs can bid independently', { timeout: 60000 }, async (t) => {
+test('sealed bids from every CPU type arrive together', { timeout: 60000 }, async (t) => {
   const server = spawn(process.execPath, ['server.js'], {
     env: { ...process.env, PORT: '0', HOST: '127.0.0.1' },
   })
@@ -65,8 +65,8 @@ test('faster bids complete during search and God does not block Hard', { timeout
   await writeFile(join(root, 'bot-worker.js'), `
     import { parentPort, workerData } from 'node:worker_threads'
     import { appendFileSync } from 'node:fs'
-    parentPort.on('message', ({ id, view }) => {
-      appendFileSync(process.env.BOT_TRACE, view.phase + (workerData?.god ? ':God' : '') + '\\n')
+    parentPort.on('message', ({ id, view, strategy }) => {
+      appendFileSync(process.env.BOT_TRACE, view.phase + ':' + (workerData?.god ? 'God' : strategy) + '\\n')
       setTimeout(() => parentPort.postMessage({ id, value: view.phase === 'call' ? view.size : view.hand[0] }), workerData?.god ? 5000 : 1500)
     })
   `)
@@ -94,13 +94,10 @@ test('faster bids complete during search and God does not block Hard', { timeout
   await send('cpu', 'Medium')
   await send('start')
   await send('call', { round: state.view.round, call: 1 })
-  while (state.view.phase === 'call' && !(state.view.called[2] && state.view.called[3]))
-    await once(ws, 'message')
-  assert.equal(state.view.phase, 'call')
-  assert.equal(state.view.called[1], false)
   while (state.view.phase === 'call') await once(ws, 'message')
-  assert.equal(state.view.called[1], true)
-  assert.deepEqual((await readFile(trace, 'utf8')).trim().split('\n'), ['call'])
+  assert.ok(state.view.called.every(Boolean))
+  // Hard bids without a search, so nothing went to the worker.
+  await assert.rejects(readFile(trace, 'utf8'))
 
   ws.terminate()
   const host = new WebSocket('ws://127.0.0.1:' + start.toString().trim().split(' ').at(-1))
@@ -135,7 +132,7 @@ test('faster bids complete during search and God does not block Hard', { timeout
   resumed.send(JSON.stringify({ type: 'resume', code, token }))
   await response
   while (!resumedState.view.trick.length) await once(resumed, 'message')
-  assert.deepEqual((await readFile(trace, 'utf8')).trim().split('\n'), ['call', 'call', 'play'])
+  assert.deepEqual((await readFile(trace, 'utf8')).trim().split('\n'), ['play:Hard'])
 
   async function resumedSend(type, value) {
     const response = once(resumed, 'message')
@@ -148,7 +145,7 @@ test('faster bids complete during search and God does not block Hard', { timeout
   await resumedSend('cpu', 'Easy')
   await resumedSend('start')
   await resumedSend('call', { round: resumedState.view.round, call: 0 })
-  while (!resumedState.view.called[2]) await once(resumed, 'message')
+  while (!(resumedState.view.called[2] && resumedState.view.called[3])) await once(resumed, 'message')
   assert.equal(resumedState.view.phase, 'call')
   assert.equal(resumedState.view.called[1], false)
   assert.equal(resumedState.view.called[3], true)

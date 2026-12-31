@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bidOptions, cpuCall, selectBid } from '../public/cpu-bidding.js'
-import { botMove, futureScores, liveDecision, seeded } from '../public/model.js'
+import { bidOptions, cpuCall, selectBid, toleranceFor } from '../public/cpu-bidding.js'
+import { botMove, cardSearch, cardSims, futureScores, liveDecision, seeded } from '../public/model.js'
 import { estimateCall } from '../public/strategy.js'
 import { forecastSearch } from '../public/forecast.js'
 import { resolveProfile, revealedCPU } from '../public/opponents.js'
 import { deal, laterSizes } from '../public/rules.js'
 import { Game } from '../game.js'
 
-test('personality tolerances are absolute percentage points and choose the extremes', () => {
+test('bidding tolerances are absolute percentage points and choose the extremes', () => {
   const rows = [
     { call: 0, exact: 0.54, score: 5.4 }, { call: 1, exact: 0.58, score: 6.8 },
     { call: 2, exact: 0.60, score: 8 }, { call: 3, exact: 0.56, score: 8.6 },
@@ -29,8 +29,7 @@ test('CPU bids stay legal across table sizes and are invariant to hand order', (
       const call = cpuCall(hand, count, style)
       assert.ok(Number.isInteger(call) && call >= 0 && call <= size)
       assert.equal(call, cpuCall([...hand].reverse(), count, style))
-      const tolerance = style === 'Bold' ? (count <= 3 ? 0.03 : count < 6 ? 0.05 : 0.1) : (count <= 3 ? 0.01 : 0.03)
-      if (style !== 'Medium') assert.ok(rows.find((r) => r.call === call).exact >= best - tolerance)
+      if (style !== 'Medium') assert.ok(rows.find((r) => r.call === call).exact >= best - toleranceFor(style, count))
     }
     const view = { hand, me: 0, phase: 'call', size, calls: Array(count).fill(null) }
     for (const draw of [0, 0.34, 0.67, 0.99999]) {
@@ -38,6 +37,23 @@ test('CPU bids stay legal across table sizes and are invariant to hand order', (
         Math.max(0, Math.min(size, estimateCall(hand, count) + Math.floor(draw * 3) - 1)))
       assert.equal(botMove(view, Array(count).fill('Random'), () => draw), Math.floor(draw * (size + 1)))
     }
+  }
+})
+
+test('Hard bids like Medium, and Hard, Bold and Cautious search their cards', () => {
+  assert.deepEqual(cardSims, { Hard: 128, Bold: 32, Cautious: 32 })
+  const game = new Game(4, seeded(26122911)), all = (type) => Array(4).fill(type)
+  for (let seat = 0; seat < 4; seat++) {
+    const view = game.view(seat)
+    assert.equal(botMove(view, all('Hard')), botMove(view, all('Medium')))
+    assert.ok(botMove(view, all('Cautious')) <= botMove(view, all('Bold')))
+  }
+  for (let seat = 0; seat < 4; seat++) game.call(seat, 3)
+  const view = game.view(game.turn)
+  for (const type of ['Hard', 'Bold', 'Cautious']) {
+    const { action, trials } = cardSearch(view, type, { random: seeded(5) })
+    assert.equal(trials, cardSims[type])
+    assert.equal(botMove(view, all(type), seeded(5)), action)
   }
 })
 

@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { Game } from './game.js'
-import { hardSearch, liveDecision, seeded } from './public/model.js'
+import { cardSearch, hardSearch, liveDecision, seeded } from './public/model.js'
 import { laterSizes } from './public/rules.js'
 
 // Future deals are independent of the hands currently at this table.
@@ -8,12 +8,11 @@ let pool = [],
   key,
   scheduled = false
 const limit = workerData?.limit || Infinity
-const bidLimit = (workerData?.bidLimit ?? workerData?.limit) || Infinity
 const queue = []
 const god = workerData?.god ?? false
 let futureRandom = seeded(4928347)
 
-// Searches waiting together share the time left, so several Hard CPUs still answer
+// Searches waiting together share the time left, so several CPUs still answer
 // within about one limit. `at` is when the server asked.
 parentPort.on('message', (job) => {
   queue.push(job)
@@ -21,11 +20,10 @@ parentPort.on('message', (job) => {
   scheduled = true
 })
 function next() {
-  const { id, view, objective = 'win', at = Date.now() } = queue.shift()
+  const { id, view, strategy = 'Hard', objective = 'win', at = Date.now() } = queue.shift()
   const levels = view.calls.map(() => null)
   const start = Date.now()
-  const phaseLimit = god ? limit : view.phase === 'call' ? bidLimit : limit
-  const until = start + Math.max(0, at + phaseLimit - start) / (queue.length + 1)
+  const until = start + Math.max(0, at + limit - start) / (queue.length + 1)
   try {
     const rounds = laterSizes(view).join() + '-' + levels.length
     if (key !== rounds) {
@@ -35,9 +33,9 @@ function next() {
     }
     const { action, trials, target } = god
       ? liveDecision(view, { objective, futures: pool, futureRandom, until })
-      : hardSearch(view, levels, { futures: pool, until, focus: true })
+      : cardSearch(view, strategy, { futures: pool, until })
     parentPort.postMessage({ id, value: action, search: { trials, target, ms: Date.now() - start, waited: start - at,
-      limit: Number.isFinite(phaseLimit) ? phaseLimit : 0 } })
+      limit: Number.isFinite(limit) ? limit : 0 } })
   } catch (error) {
     parentPort.postMessage({ id, error: error.message })
   }
@@ -56,4 +54,4 @@ function warmUp() {
   hardSearch(game.view(game.turn ?? 0), [null, null, null, null], { until: Date.now() + 50, focus: true })
   setTimeout(warmUp, 100)
 }
-if (!god && (limit < Infinity || bidLimit < Infinity)) setTimeout(warmUp, 500)
+if (!god && limit < Infinity) setTimeout(warmUp, 500)

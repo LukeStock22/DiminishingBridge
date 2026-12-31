@@ -79,9 +79,9 @@ export function playEvidence(view, levels, styles) {
 export const cpuProfiles = {
   Easy: 'Plays like Medium 65% of the time. Otherwise picks a random legal card. Bids vary by up to one.',
   Medium: 'Chooses a bid using learned exact-call and trick estimates, then plays toward its target.',
-  Hard: 'Searches legal choices for the best chance to win the game.',
-  Cautious: 'Bids a little lower when it is close, holds strong cards back, and sheds risky ones when it wants to lose tricks.',
-  Bold: 'Bids a little higher when it is close, and plays strong cards early to take control.',
+  Hard: 'Bids like Medium, then searches its cards for the best chance to win the game.',
+  Cautious: 'Bids low and makes up for it with better card play than Medium.',
+  Bold: 'Bids high and makes up for it with better card play than Medium.',
   Random: 'Chooses uniformly among legal calls and legal cards.',
   Mystery: 'Draws one hidden CPU profile at the start of each game.',
   God: '⚠ Live-analysis recommendations at up to 5,000 simulations per choice. A move can take 30 seconds.',

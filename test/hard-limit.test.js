@@ -51,63 +51,52 @@ test('dropped choices keep the others comparable', () => {
   for (const row of some) assert.deepEqual(row, all.find(({ action }) => action === row.action))
 })
 
-test('Hard CPUs that ask together all answer within about one limit', { timeout: 30000 }, async (t) => {
-  const worker = new Worker(new URL('../bot-worker.js', import.meta.url), { workerData: { limit: 100, bidLimit: 300 } })
+test('searches that wait together all answer within about one limit', { timeout: 30000 }, async (t) => {
+  const worker = new Worker(new URL('../bot-worker.js', import.meta.url), { workerData: { limit: 30, practice: 0 } })
   t.after(() => worker.terminate())
   const game = new Game(4, seeded(3))
-  await new Promise((resolve) => {
-    worker.once('message', resolve)
-    worker.postMessage({ id: 0, view: game.view(0), at: Date.now() })
-  })
-  const at = Date.now()
+  for (let seat = 0; seat < 4; seat++) game.call(seat, 3)
+  const view = game.view(game.turn), at = Date.now()
   const replies = await new Promise((resolve) => {
     const all = []
     worker.on('message', (reply) => all.push(reply) === 3 && resolve(all))
-    for (const id of [1, 2, 3]) worker.postMessage({ id, view: game.view(id), at })
+    for (const id of [1, 2, 3]) worker.postMessage({ id, view, strategy: 'Hard', at })
   })
   assert.deepEqual(replies.map((reply) => reply.id), [1, 2, 3])
   for (const { value, search } of replies) {
-    assert.ok(Number.isInteger(value) && value >= 0 && value <= 13)
-    assert.equal(search.limit, 300)
+    assert.ok(view.hand.includes(value))
+    assert.equal(search.limit, 30)
+    assert.equal(search.target, 128)
     assert.ok(search.trials < search.target)
   }
   // Generous, because a busy test machine can pause a worker.
   assert.ok(Date.now() - at < 2000)
 })
 
-test('Hard uses separate bid and play limits, including an unlimited phase', { timeout: 30000 }, async (t) => {
-  const worker = new Worker(new URL('../bot-worker.js', import.meta.url), {
-    workerData: { limit: 25, bidLimit: 0, practice: 0 },
-  })
+test('each CPU type gets its own number of simulations, and no limit lets them finish', { timeout: 30000 }, async (t) => {
+  const worker = new Worker(new URL('../bot-worker.js', import.meta.url), { workerData: { limit: 0, practice: 0 } })
   t.after(() => worker.terminate())
   const game = new Game(4, seeded(3))
-  game.size = 1
-  game.hands = game.hands.map((hand) => hand.slice(0, 1))
-  const ask = (view) => new Promise((resolve) => {
-    worker.once('message', resolve)
-    worker.postMessage({ id: 1, view, at: Date.now() })
-  })
-  const bid = await ask(game.view(0))
-  assert.equal(bid.error, undefined)
-  assert.equal(bid.search.limit, 0)
-  assert.equal(bid.search.trials, bid.search.target)
-  for (let seat = 0; seat < 4; seat++) game.call(seat, 0)
-  const play = await ask(game.view(game.turn))
-  assert.equal(play.error, undefined)
-  assert.equal(play.search.limit, 25)
+  for (let seat = 0; seat < 4; seat++) game.call(seat, 3)
+  for (const [strategy, sims] of [['Hard', 128], ['Bold', 32], ['Cautious', 32]]) {
+    const { error, search } = await new Promise((resolve) => {
+      worker.once('message', resolve)
+      worker.postMessage({ id: 1, view: game.view(game.turn), strategy, at: Date.now() })
+    })
+    assert.equal(error, undefined)
+    assert.deepEqual([search.limit, search.trials, search.target], [0, sims, sims])
+  }
 })
 
-test('search statistics keep bid and play limits separate', async () => {
-  const stats = new SearchStats(null, 3000, 5000)
-  const view = { phase: 'call', size: 13, active: [0, 1, 2, 3] }
-  const search = { trials: 100, target: 1024, ms: 50, waited: 0 }
+test('search statistics record the limit that applied', async () => {
+  const stats = new SearchStats(null, 3000)
+  const view = { phase: 'play', size: 13, active: [0, 1, 2, 3] }
+  const search = { trials: 100, target: 128, ms: 50, waited: 0 }
   stats.add(view, search)
-  stats.add({ ...view, phase: 'play' }, search)
   stats.add(view, { ...search, limit: 0 })
-  const { limit, bidLimit, rows } = await stats.summary()
+  const { limit, rows } = await stats.summary()
   assert.equal(limit, 3000)
-  assert.equal(bidLimit, 5000)
-  assert.deepEqual(rows.map((row) => [row.phase, row.limit_ms]), [['call', 5000], ['play', 3000], ['call', 0]])
+  assert.deepEqual(rows.map((row) => row.limit_ms), [3000, 0])
 })
 
 test('God worker uses 5,000 simulations and stops at its own time limit', { timeout: 30000 }, async (t) => {
