@@ -434,11 +434,27 @@ function confirmationLesson() {
   ]
   return `<details><summary>Dec 31 · Why test the same forecasts at 100,000 simulations?</summary>
     <p><b>Why marking your seat mattered.</b> An experimental correction cut prediction error by 6.70% in an earlier test at 384 simulations. At 100,000 with more varied opponents, it gave too much credit to whoever we asked it to analyze.</p>
-    <details open><summary>What happened in 4,237 matched games?</summary>
-      <p>The player under analysis won <b>22.52%</b> of these games. Here are the average chances each method gave that player before the result was known.</p>
-      <div class="lesson-example"><b>Live odds<br>24.05%</b><b>Seat marked<br>35.26%</b><b>Flag hidden<br>24.02%</b></div>
-      <p>We changed only one input on the same deals. Hiding the marker fixed most of the extra optimism. Across the whole table, prediction error (Brier, lower is better) fell from 0.60405 to 0.57297. Live scored 0.57316. That last gap is small enough to be chance.</p>
-      <p>We stopped considering the marked model and the separate six-player model for release. The latter also increased error. The hidden-flag test continues. These are interim results.</p>
+    <details open><summary>What happened in 5,616 matched games?</summary>
+      <p>The player under analysis won <b>22.44%</b> of these games. Here are the average chances each method gave that player before the result was known.</p>
+      <div class="lesson-example"><b>Live odds<br>23.82%</b><b>Seat marked<br>35.05%</b><b>Flag hidden<br>23.79%</b></div>
+      <p>We changed only one input on the same deals. Hiding the marker fixed most of the extra optimism. Across the whole table, prediction error (Brier, lower is better) fell from 0.60632 to 0.57625. Live scored 0.57638. That last gap is small enough to be chance.</p>
+      <p>We stopped considering the marked model and the separate six-player model for release. The latter also increased error. The hidden-flag test is complete. Calibration error rose slightly from 0.929% to 0.962%, so we kept live odds unchanged.</p>
+    </details>
+    <details><summary>Where did the extra 1.38 percentage points come from?</summary>
+      <p>Live odds averaged 23.82% for a player who won 22.44% of the time. The gap depended on how we generated the games.</p>
+      <ul><li><b>Hard with occasional mistakes</b> · In 1,440 games we predicted 19.91% and observed 14.79%. That is 5.12 percentage points high.</li>
+      <li><b>Other players combined</b> · In 4,176 games the gap was only 0.10 percentage points.</li></ul>
+      <p>This is a clue from simulations. It would be premature to subtract 1.38 points from a human player’s odds. We are checking fresh games, including tables where everyone uses the same strategy.</p>
+    </details>
+    <details><summary>Next tests · Can we improve without identifying your seat?</summary>
+      <p><b>Fresh network.</b> We removed the marker before learning. Each seat supplies 23 values to 24 shared neurons. A separate output for each table size adjusts that seat’s log probability. We convert the adjusted numbers back to probabilities that sum to 100%.</p>
+      <details><summary>See all 23 inputs in the four-player example</summary>
+        <ol start="0">${fields.filter((_, i) => i !== 5).map(([label, value], i) => `<li>${label} · <code>x[${i}] = ${Number(value.toFixed(6))}</code></li>`).join('')}</ol>
+      </details>
+      <p>Four shuffled passes over 5,616 archived games train the model. We then freeze it for 6,912 new games with 100,000 simulated continuations per decision.</p>
+      <ul><li><b>Varied play.</b> Some simulated players occasionally take the second-ranked distinct choice, try to win with high cards, or shift from bold to cautious as hands shrink. These are artificial stress tests.</li>
+      <li><b>Two players.</b> A new bid must predict more than 0.05 extra points and at least the same chance of hitting the call. For example, a gain of 0.3 points with a fall from 40% to 39% exact is rejected. We check actual outcomes on 48,000 new pairs.</li>
+      <li><b>Reading a rival.</b> We separate chasing a bid, needing every trick, protecting an exact bid and having already missed. In each situation we track overtakes, spades, card rank and overtaking someone one trick short. A forced play can look deliberate, so we compare predictions against a model without these memories on 12,000 fresh games.</li></ul>
     </details>
     <details><summary>See the effect of changing one input</summary>
       <p>Imagine four players tied on 20 points, bidding with six cards each. Simulation, V2 and the specialist all give everyone 25%. We supply identical inputs for every seat except a flag marking your seat.</p>

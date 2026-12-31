@@ -111,7 +111,7 @@ test('lesson quotes matched forecasts and completed studies retain their release
   const { readFileSync } = await import('node:fs')
   const read = (name) =>
     JSON.parse(readFileSync(new URL('../research/confirm-v1/' + name + '.json', import.meta.url)))
-  const { matched, completed, excludedPerShard } = read('odds-interim')
+  const { matched, completed, excludedPerShard } = read('odds-final')
   const html = historyLesson()
   const n = completed.reduce((sum, count) => sum + count - excludedPerShard, 0)
   for (const key of ['actual', 'baseActor', 'jointActor', 'maskedActor']) {

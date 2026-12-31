@@ -64,7 +64,7 @@ function payoff(g, round) {
   ]
 }
 
-function bids(state, n, seed, rate, i, heads, trials) {
+export function bids(state, n, seed, rate, i, heads, trials, constrained = false) {
   const rng = seeded(seed ^ 725123),
     size = 1 + Math.floor(rng() * Math.floor(52 / n))
   const rival = opponents[Math.floor(i / (heads ? 1 : 4)) % 4]
@@ -114,11 +114,12 @@ function bids(state, n, seed, rate, i, heads, trials) {
     basePoints: 10 * base[1],
     baseWin: base[3],
   }
-  for (const old of [false, true]) {
+  for (const old of constrained ? [false] : [false, true]) {
     let call = ref,
       best = old ? 0 : heads ? 0.005 : 0.002
     for (const item of predictions) {
       const pred = old ? item.old : item.score
+      if (constrained && pred[0] < 0) continue
       if (!old && !heads && pred[1] < -0.01) continue
       if (pred[objective] > best) {
         call = item.c

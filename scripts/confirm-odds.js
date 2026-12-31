@@ -31,7 +31,7 @@ export function decide(v, level, rng) {
 }
 
 // Keep deal, roster, policy and search random streams separate.
-export function replay(n, seed, levels, visit, bidOverride) {
+export function replay(n, seed, levels, visit, bidOverride, policy = decide) {
   const g = new Game(n, seeded(seed))
   while (g.phase !== 'over') {
     if (g.phase === 'trick') {
@@ -53,7 +53,7 @@ export function replay(n, seed, levels, visit, bidOverride) {
         Math.imul(275131, v.round) ^
         Math.imul(912193, call ? 0 : v.won.reduce((s, t) => s + t, 1)),
     )
-    let a = decide(v, levels[id], rng)
+    let a = policy(v, levels[id], rng)
     if (call && bidOverride && g.results.length < g.rounds) a = bidOverride(v, a)
     if (v.size > 1) visit?.(v, a)
     if (call) g.call(seat, a)
@@ -74,7 +74,7 @@ export function schedule(i) {
     population: rivals[Math.floor(cell / 8) % 3],
   }
 }
-function calibration(row, name, p, y) {
+export function calibration(row, name, p, y) {
   for (let j = 0; j < 10; j++) row[name + 'Bin' + j] = 0
   p.forEach(
     (q, i) => (row[name + 'Bin' + Math.min(9, Math.floor(q * 10))] += (q - +(i === y)) / p.length),
