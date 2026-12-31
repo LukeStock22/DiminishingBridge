@@ -81,6 +81,7 @@ export class GameStore {
       this.pool.on('connect', (client) => client.on('error', () => {}))
     }
     this.finals = new Map()
+    this.profiles = new Map()
   }
 
   async initialize(pool = this.pool) {
@@ -114,6 +115,53 @@ export class GameStore {
     await pool.query(`CREATE TABLE IF NOT EXISTS bridge_deck_images (
       name text PRIMARY KEY, image bytea NOT NULL
     )`)
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_player_names (
+      player_id text PRIMARY KEY, name text NOT NULL
+    )`)
+    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_player_profiles (
+      player_id text PRIMARY KEY, username text, icon integer
+    )`)
+    await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS bridge_usernames ON bridge_player_profiles (lower(username))')
+  }
+
+  // The leaderboard name and icon someone chose. Each is null until then. Kept in memory, so
+  // asking again does not wake the database.
+  async profile(player) {
+    let profile = this.profiles.get(player)
+    if (!profile) {
+      const { rows } = await this.pool.query('SELECT username, icon FROM bridge_player_profiles WHERE player_id = $1', [player])
+      profile = this.keepProfile(player, rows[0] ?? { username: null, icon: null })
+    }
+    return profile
+  }
+
+  keepProfile(player, profile) {
+    this.profiles.set(player, profile)
+    if (this.profiles.size > 5000) this.profiles.delete(this.profiles.keys().next().value)
+    return profile
+  }
+
+  async saveIcon(player, icon) {
+    const { rows } = await this.pool.query(`INSERT INTO bridge_player_profiles (player_id, icon) VALUES ($1, $2)
+      ON CONFLICT (player_id) DO UPDATE SET icon = EXCLUDED.icon RETURNING username, icon`, [player, icon])
+    return this.keepProfile(player, rows[0])
+  }
+
+  // Null goes back to the name from the email. Returns null when someone else goes by this name,
+  // whether they chose it or it comes from their email.
+  async saveUsername(player, username) {
+    if (username) {
+      const taken = await this.pool.query('SELECT 1 FROM bridge_player_names WHERE player_id <> $1 AND lower(name) = lower($2)', [player, username])
+      if (taken.rows.length) return null
+    }
+    try {
+      const { rows } = await this.pool.query(`INSERT INTO bridge_player_profiles (player_id, username) VALUES ($1, $2)
+        ON CONFLICT (player_id) DO UPDATE SET username = EXCLUDED.username RETURNING username, icon`, [player, username])
+      return this.keepProfile(player, rows[0])
+    } catch (error) {
+      if (error.code === '23505') return null
+      throw error
+    }
   }
 
   async deckImages() {
@@ -416,10 +464,11 @@ export class GameStore {
   // The top 100, plus the viewer's own row when they rank lower. Equal scores share a rank.
   async dailyLeaderboard(day, player) {
     const result = await this.pool.query(`SELECT * FROM (
-        SELECT display_name, score, player_id = $2 AS you, count(*) OVER ()::int AS players,
+        SELECT coalesce(u.username, display_name) AS display_name, score, a.player_id = $2 AS you, count(*) OVER ()::int AS players,
           rank() OVER (ORDER BY score DESC)::int AS rank,
           row_number() OVER (ORDER BY score DESC, completed_at ASC)::int AS position
-        FROM bridge_daily_attempts WHERE day = $1 AND result IS NOT NULL
+        FROM bridge_daily_attempts a LEFT JOIN bridge_player_profiles u ON u.player_id = a.player_id
+        WHERE day = $1 AND result IS NOT NULL
       ) ranked WHERE position <= 100 OR you ORDER BY position`, [day, player ?? null])
     // Days nobody finished have no leaderboard, so stepping skips them.
     const around = await this.pool.query(`SELECT max(day) FILTER (WHERE day < $1) AS previous,

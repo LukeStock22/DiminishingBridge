@@ -42,6 +42,7 @@ function accuracy(phase) {
 // filter only has to be added once.
 const counted = `bridge_game_records r
   LEFT JOIN bridge_player_names n ON n.player_id = r.player_id
+  LEFT JOIN bridge_player_profiles u ON u.player_id = r.player_id
   LEFT JOIN bridge_game_analysis a ON a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1
   WHERE r.clean AND (r.cpus = 0 OR $1::boolean)`
 
@@ -80,9 +81,6 @@ export class RecordBook {
     )`)
     // Every game before round orders existed went one way.
     await pool.query('ALTER TABLE bridge_game_records ADD COLUMN IF NOT EXISTS two_way boolean NOT NULL DEFAULT false')
-    await pool.query(`CREATE TABLE IF NOT EXISTS bridge_player_names (
-      player_id text PRIMARY KEY, name text NOT NULL
-    )`)
   }
 
   async remember(playerId, name) {
@@ -158,7 +156,7 @@ export class RecordBook {
           SELECT *, rank() OVER (${group} ORDER BY value DESC)::int AS rank,
             row_number() OVER (${group} ORDER BY value DESC, finished_at, game_id, player_id)::int AS position
           FROM (SELECT r.game_id, r.player_id, r.players, r.two_way, r.rounds, r.finished_at, ${value} AS value,
-              coalesce(n.name, r.seat_name) AS name, r.player_id = $2 AS you
+              coalesce(u.username, n.name, r.seat_name) AS name, r.player_id = $2 AS you
             FROM ${counted}) games
           WHERE value IS NOT NULL
         ) ranked WHERE position <= $3 ORDER BY players, position`, [includeCpus, viewer, recordLimit])
@@ -178,7 +176,7 @@ export class RecordBook {
         sum(points)::int AS points, sum(exact)::int AS exact, sum(rounds)::int AS rounds,
         avg(bidding)::float8 AS bidding, count(bidding)::int AS bidding_games,
         avg(card_play)::float8 AS card_play, count(card_play)::int AS card_play_games
-      FROM (SELECT r.player_id, r.players, r.two_way, r.points, r.exact, r.rounds, coalesce(n.name, r.seat_name) AS name,
+      FROM (SELECT r.player_id, r.players, r.two_way, r.points, r.exact, r.rounds, coalesce(u.username, n.name, r.seat_name) AS name,
           ${accuracy('call')} AS bidding, ${accuracy('play')} AS card_play FROM ${counted}) games
       GROUP BY GROUPING SETS ((player_id), (player_id, players), (player_id, two_way), (player_id, two_way, players))`, [includeCpus])
     const career = (twoWay) => {

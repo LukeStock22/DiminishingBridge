@@ -73,6 +73,35 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify(summary))
     }
+    if (path === '/api/account/profile') {
+      if (!['GET', 'POST'].includes(req.method)) return res.writeHead(405).end()
+      const user = identity && await identity.user(req)
+      if (!user) return res.writeHead(401).end()
+      if (!store) return res.writeHead(503).end()
+      const reply = (status, body) => {
+        res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        res.end(JSON.stringify(body))
+      }
+      let profile
+      if (req.method === 'GET') profile = await store.profile(user.id)
+      else {
+        if (req.headers.origin !== new URL(appOrigin).origin) return res.writeHead(403).end()
+        let body = '', input
+        for await (const chunk of req) {
+          body += chunk
+          if (body.length > 1024) return res.writeHead(413).end()
+        }
+        try { input = JSON.parse(body) } catch {}
+        if (validIcon(input?.icon)) profile = await store.saveIcon(user.id, input.icon)
+        else {
+          const username = cleanUsername(input?.username)
+          if (username === undefined) return reply(400, { error: 'Use 2 to 18 letters, numbers or spaces.' })
+          profile = await store.saveUsername(user.id, username)
+          if (!profile) return reply(409, { error: 'That username is taken.' })
+        }
+      }
+      return reply(200, { ...profile, name: publicName(user) })
+    }
     if (path === '/api/records') {
       if (req.method !== 'GET') return res.writeHead(405).end()
       const user = identity && await identity.user(req)
@@ -156,12 +185,13 @@ const server = createServer(async (req, res) => {
 })
 
 const rooms = new Map()
-let identity, identityBundle, publicName
+let identity, identityBundle, publicName, cleanUsername
 const appOrigin = process.env.APP_ORIGIN
 if (process.env.NEON_AUTH_BASE_URL || process.env.NEON_AUTH_COOKIE_SECRET) {
   try {
     const auth = await import('./auth.js')
     publicName = auth.publicName
+    cleanUsername = auth.cleanUsername
     const { build } = await import('esbuild')
     identity = auth.createIdentityService({ baseUrl: process.env.NEON_AUTH_BASE_URL, secret: process.env.NEON_AUTH_COOKIE_SECRET, origin: appOrigin })
     const bundle = await build({ entryPoints: ['./public/identity-entry.js'], bundle: true, write: false, platform: 'browser', format: 'esm', minify: true })
@@ -233,7 +263,7 @@ async function save(room) {
   }
 }
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const icons = playerIcons.length
+const validIcon = (value) => Number.isInteger(value) && value >= 0 && value < playerIcons.length
 const levels = Object.keys(cpuProfiles)
 function startGame(room) {
   for (const p of room.players) {
@@ -260,9 +290,19 @@ async function createRoom() {
   return room
 }
 
-function add(room, name, ws, level, user) {
+// Gives a person this icon, or says why they can't have it. A CPU showing its own icon gives up its number.
+function takeIcon(room, player, value) {
+  const { cpu } = playerIcons[value]
+  if (cpu && room.players.some((p) => p.level && p.name === cpu)) return 'A CPU at this table has this icon.'
+  const other = room.players.find((p) => p.avatar === value)
+  if (other && !other.level && other !== player) return 'Another player uses this icon.'
+  if (other) other.avatar = player.avatar
+  player.avatar = value
+}
+
+function add(room, name, ws, level, user, icon) {
   if (room.game || room.players.length >= 10) throw Error('This table is full or in play.')
-  const avatar = Array.from({ length: icons }, (_, i) => i).find((i) => !room.players.some((p) => p.avatar === i))
+  const avatar = playerIcons.findIndex((_, i) => !room.players.some((p) => p.avatar === i))
   if (level) name = cpuName(level, room.players, randomInt)
   if (typeof name !== 'string' || !name.trim()) throw Error('Enter a player name.')
   const player = {
@@ -277,6 +317,8 @@ function add(room, name, ws, level, user) {
     userId: user?.id,
   }
   room.players.push(player)
+  // If someone here already has it, the first free icon stays.
+  if (validIcon(icon)) takeIcon(room, player, icon)
   return player
 }
 
@@ -540,7 +582,7 @@ sockets.on('connection', (ws, request) => {
   ws.on('message', (bytes) => enqueue(async () => {
     ws.used = Date.now()
     try {
-      const { type, name, code, token, value, version, coach, cpus, extra, deck } = JSON.parse(bytes)
+      const { type, name, code, token, value, version, coach, cpus, extra, deck, icon } = JSON.parse(bytes)
       const user = identity ? await identity.user(request).catch(() => undefined) : null
       if (identity && user === undefined) return send(ws, { error: 'Sign-in is temporarily unavailable. Please reconnect.' })
       if (['create', 'join', 'practice', 'resume'].includes(type)) {
@@ -573,7 +615,9 @@ sockets.on('connection', (ws, request) => {
           member.ws = ws
         } else {
           if (user && next.players.some((p) => p.userId === user.id && !p.level)) throw Error('Your account already has a seat at this table.')
-          member = add(next, name, ws, undefined, user)
+          // The account's icon goes with the player to any device. Without one, the browser remembers its last.
+          const saved = user && store ? await store.profile(user.id).catch(() => null) : null
+          member = add(next, name, ws, undefined, user, saved?.icon ?? icon)
           if (type === 'practice') {
             member.analysis = coach === true
             next.extra = extra === true
@@ -594,13 +638,11 @@ sockets.on('connection', (ws, request) => {
       if (!room || player.ws !== ws) throw Error('Join a table first.')
       if (player.userId && player.userId !== user?.id) throw Error('Please sign in again to continue.')
       const { players, game } = room
-      if (type === 'avatar' && Number.isInteger(value) && value >= 0 && value < icons) {
-        const { cpu } = playerIcons[value]
-        if (cpu && players.some((p) => p.level && p.name === cpu)) throw Error('A CPU at this table has this icon.')
-        const other = players.find((p) => p.avatar === value)
-        if (other && !other.level && other !== player) throw Error('Another player uses this icon.')
-        if (other) other.avatar = player.avatar
-        player.avatar = value
+      if (type === 'avatar' && validIcon(value)) {
+        const problem = takeIcon(room, player, value)
+        if (problem) throw Error(problem)
+        // Not remembering it for next time must not stop this change.
+        if (user && store) await store.saveIcon(user.id, value).catch(() => console.warn('Could not save an icon.'))
         return await update(room, true)
       }
       // The version stays the same, so other players' moves in flight stay valid.

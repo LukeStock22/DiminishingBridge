@@ -18,20 +18,65 @@ dialog .paneltitle h2:focus {
   gap: 12px;
   margin-top: 18px;
 }
+.account-user .account-icon,
+.account-user .account-name {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  opacity: 1;
+}
+.account-user .avatar,
+.account-user i {
+  display: block;
+  width: 48px;
+  height: 48px;
+}
 .account-user i {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 42px;
-  height: 42px;
   color: #12201e;
   background: var(--gold);
   border-radius: 50%;
   font: 700 19px/1 var(--serif);
 }
-.account-user span {
+.account-user .account-name {
+  display: block;
   flex: 1;
   min-width: 0;
+  min-height: 48px;
+  text-align: left;
+}
+.account-name span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.account-name .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.account-rename {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.account-rename[hidden] {
+  display: none;
+}
+.account-rename label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.account-rename input {
+  width: 100%;
+  font-size: 16px;
 }
 .account-user strong,
 .account-user small {

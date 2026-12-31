@@ -90,10 +90,11 @@ const recentRoomInfoKey = 'bridge.lastRoomInfo'
 let signedIn = false
 let accountRoom
 let isCreator = () => false
+let identity
 const identityReady = wakeFetch('/api/config').then(async (response) => {
   if (!(await response.json()).identity) return
-  const identity = await import('/identity-sdk.js')
-  signedIn = Boolean(await identity.initializeIdentity())
+  identity = await import('/identity-sdk.js')
+  signedIn = Boolean(await identity.initializeIdentity(playerIcons))
   isCreator = identity.isCreator
 }).catch(() => {})
 document.querySelectorAll('[data-icon]').forEach((i) => {
@@ -437,7 +438,7 @@ function receive(next) {
     // Help, records, sign-in and a new game being set up have nothing to do with the round, so they stay open.
     // Arriving at another table is different, because these forms are how someone gets there.
     const same = next.code === data?.code
-    if (!modal.querySelector('.help-tabs, #records, .account, #identity-email, #identity-code' + (same ? ', #roomform, #quick-setup' : ''))) modal.close()
+    if (!modal.querySelector('.help-tabs, #records, .account, .for-account, #identity-email, #identity-code' + (same ? ', #roomform, #quick-setup' : ''))) modal.close()
   }
   if (next.view && $('#access')) modal.close()
   if (next.view) localStorage['bridge.played'] = '1'
@@ -1020,11 +1021,27 @@ function dialog(heading, html, about) {
   if (!modal.open) modal.showModal()
   modal.scrollTop = 0
 }
+// The last icon chosen here, for the next table. An account's own icon comes first.
+const iconKey = 'bridge.icon'
+const lastIcon = () => {
+  const saved = localStorage.getItem(iconKey)
+  return saved !== null && playerIcons[saved] ? Number(saved) : undefined
+}
+let iconForAccount = false
+function openIcons(account) {
+  iconForAccount = account
+  dialog(
+    'Choose your icon',
+    `<div class="icon-tools"><input type="search" id="icon-search" placeholder="Search" aria-label="Search icons" autocomplete="off" enterkeyhint="search">
+      <div class="icon-groups" role="group" aria-label="Icon groups">${iconGroups.map((g, i) => `<button data-do="icon-group" aria-pressed="${!i}">${g}</button>`).join('')}</div></div>
+    <div class="icon-picker${account ? ' for-account' : ''}">${iconChoices()}</div>`,
+  )
+}
 const iconChoices = (text, group) =>
   findIcons(text, group)
     .map((i) => {
       const { label, color, src } = playerIcons[i]
-      return `<button data-do="avatar" data-id="${i}" title="${label}" aria-label="${label}" aria-pressed="${data.players[data.seat].avatar === i}" ${iconTaken(i, data.players, data.seat) ? 'disabled' : ''}><img class="avatar" alt="" loading="lazy" style="--bg:${color}" src="${src}"></button>`
+      return `<button data-do="avatar" data-id="${i}" title="${label}" aria-label="${label}" aria-pressed="${(iconForAccount ? identity.accountIcon() : data.players[data.seat].avatar) === i}" ${!iconForAccount && iconTaken(i, data.players, data.seat) ? 'disabled' : ''}><img class="avatar" alt="" loading="lazy" style="--bg:${color}" src="${src}"></button>`
     })
     .join('') || '<p>No icons found.</p>'
 function showIcons() {
@@ -1048,7 +1065,7 @@ function roomForm(code) {
   dialog(
     join ? 'Join table' : 'New game',
     `<form id="roomform">
-    <label>Your name<input name="name" autocomplete="nickname" maxlength="18" placeholder="Player name" required value="${escape(name === 'You' ? '' : name)}"></label>
+    <label>Your name<input name="name" autocomplete="nickname" maxlength="18" placeholder="Player name" required value="${escape(name === 'You' ? identity?.username() ?? '' : name)}"></label>
     ${
       join
         ? `<label>Table code<input name="code" maxlength="6" minlength="6" required value="${escape(code)}" placeholder="ABC123"></label>`
@@ -1069,6 +1086,7 @@ function roomForm(code) {
     modal.close()
     beforeLeaving(() => send(join ? 'join' : 'create', null, {
       name,
+      icon: lastIcon(),
       code: form.get('code')?.toUpperCase(),
     }))
   }
@@ -1185,17 +1203,17 @@ document.addEventListener('click', async (event) => {
   const value = Number(button.dataset.id)
   switch (action) {
     case 'icons':
-      return dialog(
-        'Choose your icon',
-        `<div class="icon-tools"><input type="search" id="icon-search" placeholder="Search" aria-label="Search icons" autocomplete="off" enterkeyhint="search">
-          <div class="icon-groups" role="group" aria-label="Icon groups">${iconGroups.map((g, i) => `<button data-do="icon-group" aria-pressed="${!i}">${g}</button>`).join('')}</div></div>
-        <div class="icon-picker">${iconChoices()}</div>`,
-      )
+      return openIcons(false)
+    case 'account-icon':
+      return openIcons(true)
     case 'icon-group':
       for (const b of modal.querySelectorAll('.icon-groups button')) b.setAttribute('aria-pressed', b === button)
       return showIcons()
     case 'avatar':
+      if (iconForAccount) return identity.chooseIcon(value)
       modal.close()
+      localStorage.setItem(iconKey, value)
+      identity?.iconChosen(value)
       return send('avatar', value)
     case 'access':
       return dialog('Live analysis', accessPanel())
@@ -1274,7 +1292,7 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, { name, icon: lastIcon(), coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
     case 'leave-game':
       modal.close()
       return leave?.()
@@ -1295,7 +1313,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'setup-start':
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, { name, icon: lastIcon(), coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
     case 'copy':
       if (canShare()) {
         try {

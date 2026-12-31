@@ -20,14 +20,14 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
   const analysis = new DailyAnalysis({ store, simulate, hold })
   const finishing = new Map()
   // The score is saved even if the player leaves while it is being worked out.
-  function finish(job, id, day, bids, name) {
+  function finish(job, id, day, bids) {
     const key = id + ' ' + day
     if (!finishing.has(key)) {
       const score = job.promise.then(async (analysis) => {
         const result = scoreAnalysis(analysis, bids)
         // A guest's run stays unpublished until it belongs to an account.
         if (id.startsWith('guest:') || await store.finishDaily(id, day, result)) return result
-        return (await store.dailyAttempt(id, day, name)).result
+        return (await store.peekDaily(id, day)).result
       }).finally(() => finishing.delete(key))
       score.catch(() => {})
       finishing.set(key, score)
@@ -94,12 +94,13 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
       let guest = guestId(req), id, name, state, result
       if (user?.id) {
         id = user.id
-        name = publicName(user)
+        const ownName = publicName(user)
+        name = (await store.profile(id)).username ?? ownName
         if (guest) {
-          await store.claimDaily(guest, id, day, name)
+          await store.claimDaily(guest, id, day, ownName)
           setGuest('', 0)
         }
-        ;({ state, result } = await store.dailyAttempt(id, day, name))
+        ;({ state, result } = await store.dailyAttempt(id, day, ownName))
       } else {
         // Opening Daily Bid stores nothing. A run is only kept once its first hand is dealt.
         if (!guest && input?.action === 'start') {
@@ -141,7 +142,7 @@ export function createDailyHandler({ store, identity, origin, clock = Date.now, 
         const job = analysis.job(day, hands, true)
         let timer
         const wait = new Promise((resolve) => { timer = setTimeout(resolve, patience) })
-        result = await Promise.race([finish(job, id, day, state.bids, name), wait]).finally(() => clearTimeout(timer))
+        result = await Promise.race([finish(job, id, day, state.bids), wait]).finally(() => clearTimeout(timer))
         // Scoring can take minutes on a slow server, so say how far it is and let the page ask again.
         if (!result)
           return reply(200, { guest: !user?.id, state: { day, bids: state.bids, deadline: 0 }, now: clock(), name, handCount, result: null, scoring: job.done })

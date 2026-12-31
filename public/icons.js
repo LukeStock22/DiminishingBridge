@@ -29,6 +29,7 @@ const paths = {
   eye: '<path d="M2 12Q12-4 22 12 12 28 2 12z"/><circle cx="12" cy="12" r="3"/>',
   group:
     '<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 0 4 6"/>',
+  edit: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
   history: '<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2"/>',
 }
 export const icon = (key) =>
