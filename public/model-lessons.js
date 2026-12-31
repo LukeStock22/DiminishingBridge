@@ -416,9 +416,58 @@ function patternLesson() {
   </details>`
 }
 
+function confirmationLesson() {
+  const fields = [
+    ['Constant', 1], ['Player count ÷ 10', .4], ['Cards each ÷ 26', 6 / 26],
+    ['Bidding now', 1], ['Fraction of tricks complete', 0], ['Seat under analysis', 1],
+    ['Simulated win share', .25], ['Current displayed share', .25], ['Display minus simulation', 0],
+    ['V2 weight in the current blend', .7015548], ['Scaled gap from the average score', 0],
+    ['Simulated chance of an exact bid', .6], ['Sampling noise √(32 ÷ 100,000)', Math.sqrt(32 / 100000)],
+    ['Effective trials ÷ total trials', 1], ['Largest simulated win share', .25],
+    ['Simulated share × (1 − share)', .1875], ['V2 forecast', .25], ['Specialist forecast', .25],
+    ['Specialist minus V2', 0], ['Evidence of mixed play, centered at zero', 0],
+    ['Rounds left after this round ÷ 12', 5 / 12], ['Scaled disagreement between specialist and simulation', 0],
+    ['Largest simulated share, also used by the mixing model', .25], ['Excess bids ÷ tricks, zero before reveal', 0],
+  ]
+  return `<details><summary>Dec 31 · Why test the same forecasts at 100,000 simulations?</summary>
+    <p><b>Five experiments in progress.</b> The new correction reduced prediction error by 6.70% at 384 simulations. We found a reason to be cautious. The research model gives extra credit to the player being analyzed.</p>
+    <details><summary>See the effect of changing one input</summary>
+      <p>Imagine four players tied on 20 points, bidding with six cards each. Simulation, V2 and the specialist all give everyone 25%. We supply identical inputs for every seat except a flag marking your seat.</p>
+      <div class="lesson-example"><b>Current forecast<br>25.00%</b><b>Research model<br>44.77%</b><b>Flag hidden<br>25.00%</b></div>
+      <p>The model learned on games where the player being analyzed always used the same strategy. It may have learned to treat that flag as a clue about skill. This example measures the model’s response to invented inputs at the 100,000-trial setting. It does not measure your true win chance.</p>
+      <details><summary>Inspect all 24 inputs</summary>
+        <p>Every seat passes through the same 24 hidden neurons. The network adjusts each seat’s log probability, then converts all the scores into shares adding up to 100%. Hide the flag by setting input 5 to zero for everyone.</p>
+        <ol start="0">${fields.map(([label, value], i) => `<li>${label} · <code>x[${i}] = ${Number(value.toFixed(6))}</code></li>`).join('')}</ol>
+      </details>
+      <details><summary>Does it happen at other table sizes?</summary>
+        <p>Equal starting odds → prediction for the marked player, with the same six-card example.</p>
+        <ul><li>3 players · 33.33% → 54.27%</li><li>4 players · 25.00% → 44.77%</li><li>5 players · 20.00% → 36.64%</li><li>6 players · 16.67% → 31.39%</li></ul>
+      </details>
+    </details>
+    <details><summary>1 and 2 · Test the forecasts against different playing styles</summary>
+      <p>We sample one bid or play in each of 5,760 games. For each decision we simulate 100,000 possible continuations and compare the forecasts with the eventual winner. The 2,880 six-player games also test the specialist on its own inside the current blend.</p>
+      <p>We vary the seat and strategy under analysis. One version of Hard makes a random legal play or shifts its bid by one on 30% of decisions. This tests sensitivity to mistakes. Real people may play differently.</p>
+      <p>The forecasting models see your hand and public evidence. They never receive the other players’ assigned strategies. We also check whether hiding the seat flag helps.</p>
+    </details>
+    <details><summary>3 · Does a two-player bidder help?</summary>
+      <p>Train on 64,000 pairs of games. In each pair, change one call and keep the deals identical. Test on 24,000 new scenarios. A points gain must hold up without an average drop in exact bids or game wins.</p>
+    </details>
+    <details><summary>4 · Predict an opponent’s next card</summary>
+      <p>We draw 128 possible hidden deals. On each, a network assigns a probability to each legal card. If a card is absent or illegal, it gets zero on that deal. We average the probabilities across deals.</p>
+      <p>Two networks learn from 24,000 games. Both see the situation. One also sees four clues from earlier play, including how often the rival trumped when out of the led suit. On 7,200 fresh games we check the actual card and whether the resulting simulations improve call and winner forecasts.</p>
+    </details>
+    <details><summary>5 · What if you had bid differently?</summary>
+      <p>Suppose calling three wins 15 of 32 simulated games and calling four wins 13 on the same deals. The training example favors three by 2 ÷ 32, or 6.25 percentage points. Repeating this across 36,000 scenarios gives the model information about alternatives even when the actual game ended in a loss.</p>
+      <p>We then change one bid in each of 18,000 fresh paired games and count real simulated game victories through tiebreaks. We also check your points and your margin over opponents.</p>
+    </details>
+    <p>All studies use simulated players and decreasing hand sizes. Live advice and review grades remain unchanged.</p>
+  </details>`
+}
+
 export function historyLesson() {
   return `<h3>What did each test show?</h3>
   <p><b>Live today</b> · Second learned bidder and Generation 6 card play.</p>
+  ${confirmationLesson()}
   <details><summary>Dec 30 · Five studies completed. Which forecasts improved?</summary>
     <p><b>Two forecasts passed.</b> The largest gain came from correcting the combined forecast. The six-player specialist also improved the odds at 100,000 simulations. Neither has changed live analysis or review.</p>
     <p>We measure forecast error with the Brier score. Lower is better. A 6.70% reduction in error does not mean you win 6.70% more games.</p>
