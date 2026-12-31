@@ -3912,3 +3912,19 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .advanced .order-choice small { margin: 0; }
 .order-choice select { width: 100%; }
 .tableinfo .direction { color: var(--gold); font-style: normal; font-weight: 700; }
+.deck-preview { display: flex; gap: 6px; width: fit-content; height: auto; margin: -4px 0 16px; padding: 4px; border: 0; background: none; }
+.deck-preview:empty { display: none; }
+.deck-preview img { width: 44px; aspect-ratio: 5/7; border-radius: 5.1%; box-shadow: 0 1px 4px #0006; }
+#deck-gallery { width: min(760px, 96vw); max-height: 92dvh; padding: 0 18px 18px; }
+#deck-gallery .paneltitle { position: sticky; top: 0; z-index: 1; gap: 8px; margin: 0 -18px; padding: 14px 18px; background: inherit; }
+#deck-gallery h2 { min-width: 0; margin: 0; }
+#deck-gallery .paneltitle .plain { flex: none; width: 44px; height: 44px; padding: 0; }
+#deck-gallery [data-step='1'] { margin-right: auto; }
+.gallery-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.gallery-cards button { height: auto; min-height: 0; padding: 0; border: 0; background: none; }
+.gallery-cards img { display: block; width: 100%; aspect-ratio: 5/7; border-radius: 5.1%; }
+#deck-gallery .full { position: sticky; bottom: 0; margin-top: 14px; }
+.gallery-large { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: #030b0be0; }
+.gallery-large img { width: min(80vw, 60dvh); aspect-ratio: 5/7; border-radius: 5.1%; }
+/* Midnight's and Neon's cards are dark already, so the ones that cannot be played fade further. */
+.dark-deck .held.illegal { filter: brightness(0.42) saturate(0.7); }

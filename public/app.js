@@ -10,7 +10,7 @@ import { openGuide } from './guide.js'
 import { openRecords } from './records.js'
 import { openRetry, retryList } from './retry.js'
 import { shownExample, whyNote, whyPanel } from './why.js'
-import { deckStyle, setArt, setDeck } from './deck.js'
+import { deckStyle, fixedColors, setArt, setDeck } from './deck.js'
 import { motionLeft, playMotion, queueMotion } from './motion.js'
 import {
   completedTrick,
@@ -35,8 +35,9 @@ import { gameShareText } from './game-share.js'
 import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
-import { advanced, cpuChoices, cpuSetup, deckChoice, orderChoice, setupText, wantsExtra } from './quick-start.js'
-import { backFile, file, label, legal, orderOf, roundOrders, suit, winner } from './rules.js'
+import { loadFamily, openGallery } from './deck-gallery.js'
+import { advanced, cpuChoices, cpuSetup, deckChoice, deckPreview, orderChoice, quickDeck, setupText, wantsExtra } from './quick-start.js'
+import { backFile, file, label, legal, orderOf, roundOrders, suit, tableDecks, winner } from './rules.js'
 import {
   markCards,
   coachPanel,
@@ -870,7 +871,7 @@ function render() {
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
       ${review < 0 ? `<button class="plain sound-toggle" data-do="sound" aria-label="Sound and vibration" title="Sound and vibration" aria-pressed="${soundOn()}">${icon(soundOn() ? 'sound' : 'mute')}</button>` : ''}
-      ${data.deck ? '' : `<button class="plain deck-toggle" data-do="deck" aria-label="Four-color deck" title="Four-color deck" aria-pressed="${deckStyle() === 'four'}"><i>♦</i><i>♣</i><i>♥</i><i>♠</i></button>`}
+      ${fixedColors() ? '' : `<button class="plain deck-toggle" data-do="deck" aria-label="Four-color deck" title="Four-color deck" aria-pressed="${deckStyle() === 'four'}"><i>♦</i><i>♣</i><i>♥</i><i>♠</i></button>`}
     </div>
   </div>${lesson ? '' : `<aside data-panel="${plain || resting ? 'board' : mobilePanel}">${plain || resting ? '' : panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}${plain ? '' : '<section class="panel" id="coach"></section>'}${review >= 0 ? board() : ''}</aside>`}</div>`
   if (nav) {
@@ -936,8 +937,8 @@ function lobby() {
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
-    ${host ? advanced(data.extra, advancedOpen, orderChoice(data.order, players.length) + (data.allowDeck ? deckChoice(data.deck) : ''))
-      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.deck && 'Family travel deck', data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
+    ${host ? advanced(data.extra, advancedOpen, orderChoice(data.order, players.length) + deckChoice(data.deck, data.allowFamily))
+      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.deck && (data.deck.key ? 'Family travel deck' : tableDecks[data.deck.id] + ' deck'), data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
   </section>`
 }
 
@@ -1249,6 +1250,8 @@ document.addEventListener('click', async (event) => {
       return home()
     case 'records':
       return openRecords(dialog, escape)
+    case 'gallery':
+      return openGallery($('#card-deck'))
     case 'close':
       return modal.close()
     case 'new':
@@ -1271,13 +1274,14 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
     case 'leave-game':
       modal.close()
       return leave?.()
     case 'setup':
       name = $('input[name=name]')?.value.trim() || name
-      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), wantsExtra()),
+      if (isCreator()) void loadFamily()
+      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), wantsExtra(), isCreator()),
         '<p>With live analysis off, it stays out of the whole game. When you are signed in, finished games without it count toward your accuracy and the record book. You can still review every move afterwards.</p>')
     case 'setup-analysis':
       localStorage.coach = wantsAnalysis() ? 'off' : 'on'
@@ -1291,7 +1295,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'setup-start':
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, { name, coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
     case 'copy':
       if (canShare()) {
         try {
@@ -1472,7 +1476,12 @@ document.addEventListener('change', (event) => {
     if (!data) home()
   }
   if (event.target.id === 'round-order') send('order', event.target.value)
-  if (event.target.id === 'card-deck') send('deck', event.target.value || null)
+  if (event.target.id === 'card-deck') {
+    const id = event.target.value
+    if (!event.target.closest('#quick-setup')) return send('deck', id || null)
+    quickDeck(id)
+    $('#quick-setup .deck-preview').innerHTML = deckPreview(id)
+  }
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
   if (event.target.id === 'review-round')
     goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')

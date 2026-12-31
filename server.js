@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { deckBacks, roundOrders } from './public/rules.js'
+import { familyDecks, roundOrders, tableDecks } from './public/rules.js'
 import { practiceLevels } from './public/quick-start.js'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -47,6 +47,12 @@ const server = createServer(async (req, res) => {
       if (user && recordBook) void recordBook.remember(user.id, publicName(user)).catch(() => {})
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify({ user, creator: isCreator(user) }))
+    }
+    // Lets the creator see the family deck before choosing it.
+    if (path === '/api/deck-key') {
+      const allowed = isCreator(identity ? await identity.user(req) : null) && await deckImages.ready()
+      res.writeHead(allowed ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify(allowed ? { key: deckImages.key() } : {}))
     }
     if (path === '/api/config') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -139,7 +145,7 @@ const server = createServer(async (req, res) => {
       return image ? sendFile(req, res, image, 'image/webp', 'private, max-age=172800, immutable') : res.writeHead(404, { 'Cache-Control': 'no-store' }).end()
     }
     if (path === '/') path = '/index.html'
-    if (!/^\/(cards\/|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|webp|woff2)$/.test(path)) throw Error()
+    if (!/^\/(cards\/([a-z]+\/)?|avatars\/)?[\w-]+\.(html|js|json|css|svg|png|webp|woff2)$/.test(path)) throw Error()
     const file = fonts[path] ? './node_modules/@fontsource-variable/' + fonts[path] : './public' + path
     const body = await readFile(new URL(file, import.meta.url))
     return sendFile(req, res, body, mime[path.split('.').pop()], /\.(svg|png|webp|woff2)$/.test(path) ? 'public, max-age=86400' : 'no-cache')
@@ -189,7 +195,11 @@ if (process.env.DATABASE_URL) {
 }
 // The secret already exists for sign-in, and only the creator, who signs in, can choose the deck.
 const deckImages = new DeckImages(store, process.env.NEON_AUTH_COOKIE_SECRET)
-const deckView = (room) => (room.deck ? { back: room.deck, key: deckImages.key() } : undefined)
+const isFamily = (deck) => Object.hasOwn(familyDecks, deck ?? '')
+const deckView = ({ deck }) => (deck ? { id: deck, ...(isFamily(deck) ? { key: deckImages.key() } : {}) } : undefined)
+// Any host can choose a deck, but only the creator can choose the family one.
+const mayUse = (player, deck) => deck === null || (typeof deck === 'string' &&
+  (Object.hasOwn(tableDecks, deck) || (isFamily(deck) && Boolean(player.creator && player.deckReady))))
 // Longest time Hard, Bold or Cautious may think about a card, in milliseconds. 0 removes the limit.
 const hardLimit = Number(process.env.HARD_LIMIT_MS ?? 3000)
 const hardStats = new SearchStats(store?.pool, hardLimit)
@@ -389,7 +399,7 @@ function sendTable(room, p) {
     })),
     host: room.host === p,
     allowAllHands: room.host === p && Boolean(p.creator),
-    allowDeck: room.host === p && Boolean(p.creator && p.deckReady),
+    allowFamily: room.host === p && Boolean(p.creator && p.deckReady),
     deck: deckView(room),
     creator: Boolean(p.creator),
     version: room.version,
@@ -418,7 +428,7 @@ async function update(room, cosmetic = false) {
   // If the creator hands over a lobby, All Hands and the family deck go with them.
   if (!game && !room.host?.creator) {
     for (const p of players) p.allHands = false
-    room.deck = null
+    if (isFamily(room.deck)) room.deck = null
   }
   markAssisted(room)
   await save(room)
@@ -530,7 +540,7 @@ sockets.on('connection', (ws, request) => {
   ws.on('message', (bytes) => enqueue(async () => {
     ws.used = Date.now()
     try {
-      const { type, name, code, token, value, version, coach, cpus, extra } = JSON.parse(bytes)
+      const { type, name, code, token, value, version, coach, cpus, extra, deck } = JSON.parse(bytes)
       const user = identity ? await identity.user(request).catch(() => undefined) : null
       if (identity && user === undefined) return send(ws, { error: 'Sign-in is temporarily unavailable. Please reconnect.' })
       if (['create', 'join', 'practice', 'resume'].includes(type)) {
@@ -575,6 +585,7 @@ sockets.on('connection', (ws, request) => {
         if (room && room !== next) await leave(room, player, ws)
         member.creator = isCreator(user)
         member.deckReady = member.creator && await deckImages.ready()
+        if (type === 'practice' && mayUse(member, deck ?? null)) next.deck = deck
         room = next
         player = member
         if (!room.host?.ws) room.host = player
@@ -646,7 +657,7 @@ sockets.on('connection', (ws, request) => {
         room.extra = value
       } else if (type === 'order' && !game && typeof value === 'string' && Object.hasOwn(roundOrders, value)) {
         room.order = value
-      } else if (type === 'deck' && player.creator && player.deckReady && !game && (value === null || (typeof value === 'string' && Object.hasOwn(deckBacks, value)))) {
+      } else if (type === 'deck' && !game && mayUse(player, value)) {
         room.deck = value
       } else if (type === 'cpu' && !game && levels.includes(value)) {
         add(room, null, null, value)
