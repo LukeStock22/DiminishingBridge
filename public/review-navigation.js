@@ -9,7 +9,7 @@ export function completedTrick(history, index) {
   const remaining = before.active.length - before.trick.length
   const last = history[index + remaining - 1]
   const trick = [...last.before.trick, { seat: last.before.me, card: last.action }]
-  const turn = winner(trick).seat
+  const turn = winner(trick, before.trump).seat
   return {
     ...before,
     phase: 'trick',

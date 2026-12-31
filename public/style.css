@@ -3928,3 +3928,14 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .gallery-large img { width: min(80vw, 60dvh); aspect-ratio: 5/7; border-radius: 5.1%; }
 /* Midnight's and Neon's cards are dark already, so the ones that cannot be played fade further. */
 .dark-deck .held.illegal { filter: brightness(0.42) saturate(0.7); }
+
+/* Hidden trump games. A trump that beats the suit led is outlined in light. */
+.trump-glow { position: absolute; inset: 0 0 auto; z-index: 1; width: 100%; aspect-ratio: 5/7; overflow: visible; pointer-events: none; }
+.trump-glow rect { fill: none; stroke: #4fd6ff; stroke-dasharray: 1 1; }
+/* Each layer is one soft blur, so the light fades out without visible steps. */
+.trump-glow .glow-far { stroke-width: 12; opacity: .55; filter: blur(9px); }
+.trump-glow .glow-near { stroke-width: 6; filter: blur(3.5px); }
+.trump-glow .glow-line { stroke: #effdff; stroke-width: 2.4; filter: blur(.4px); }
+.trump-glow .glow-spark { opacity: 0; stroke: #fff; stroke-width: 6; stroke-dasharray: .02 .98; stroke-linecap: round; filter: blur(1.6px); }
+.played.trumped { z-index: 2; }
+.trumped small { color: #a9efff; }

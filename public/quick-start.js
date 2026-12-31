@@ -26,6 +26,11 @@ export function wantsExtra(on) {
   if (on !== undefined) localStorage.setItem(extraKey, on ? 'on' : 'off')
   return localStorage.getItem(extraKey) === 'on'
 }
+const hiddenKey = 'bridge.hiddenTrump'
+export function wantsHiddenTrump(on) {
+  if (on !== undefined) localStorage.setItem(hiddenKey, on ? 'on' : 'off')
+  return localStorage.getItem(hiddenKey) === 'on'
+}
 // The host's choice of round order, with the number of rounds it makes at this table.
 export const orderChoice = (order, players) => `<label class="order-choice"><b>Round order<small>${roundSizes(order, Math.max(2, players)).length} rounds</small></b><select id="round-order">${
   Object.entries(roundOrders).map(([id, name]) => `<option value="${id}" ${id === order ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
@@ -56,10 +61,13 @@ export function deckChoice(deck, family) {
 }
 
 // Less common choices stay folded away. The same block serves the options here and the lobby.
-export const advanced = (extra, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
-    ${more}    <div class="analysis-choice"><span><b id="extra-choice">Extra animations</b><small>Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.</small></span><button type="button" role="switch" aria-labelledby="extra-choice" aria-checked="${Boolean(extra)}" data-do="extra"><i></i></button></div></details>`
+const option = (id, action, name, note, on) => `<div class="analysis-choice"><span><b id="${id}">${name}</b><small>${note}</small></span><button type="button" role="switch" aria-labelledby="${id}" aria-checked="${Boolean(on)}" data-do="${action}"><i></i></button></div>`
+export const advanced = ({ extra, hiddenTrump }, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
+    ${more}
+    ${option('hidden-choice', 'hidden-trump', 'Hidden trump', 'A random secret trump suit every round. A trump glows when it beats another suit. No live analysis, and these games stay out of the record book.', hiddenTrump)}
+    ${option('extra-choice', 'extra', 'Extra animations', 'Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.', extra)}</details>`
 
-export function cpuChoices(profiles, analysis, extra, family) {
+export function cpuChoices(profiles, analysis, { extra, hiddenTrump }, family) {
   const id = quickDeck()
   const deck = id && (family || Object.hasOwn(tableDecks, id)) ? { id } : null
   const { count, level } = cpuSetup()
@@ -68,8 +76,8 @@ export function cpuChoices(profiles, analysis, extra, family) {
     <fieldset class="chips counts"><legend>CPU players</legend>${Array.from({ length: 9 }, (_, i) => `<label><input type="radio" name="count" value="${i + 1}" ${i + 1 === count ? 'checked' : ''}><span>${i + 1}</span></label>`).join('')}</fieldset>
     <fieldset class="chips"><legend>Playing style</legend>${levels.map((name) => `<label><input type="radio" name="level" value="${name}" ${name === level ? 'checked' : ''}><span>${name}</span></label>`).join('')}</fieldset>
     <p id="quick-hint">${profiles[level] ?? 'Medium, Hard and Easy in turn.'}</p>
-    <div class="analysis-choice"><b id="analysis-choice">Live analysis</b><button type="button" role="switch" aria-labelledby="analysis-choice" aria-checked="${analysis}" data-do="setup-analysis"><i></i></button></div>
-    ${advanced(extra, Boolean(extra || deck), deckChoice(deck, family))}
+    <div class="analysis-choice"><b id="analysis-choice">Live analysis</b><button type="button" role="switch" aria-labelledby="analysis-choice" aria-checked="${analysis}" data-do="setup-analysis" ${hiddenTrump ? 'disabled' : ''}><i></i></button></div>
+    ${advanced({ extra, hiddenTrump }, Boolean(extra || hiddenTrump || deck), deckChoice(deck, family))}
     <button type="button" class="gold full" data-do="setup-start">Deal</button>
   </form>`
 }

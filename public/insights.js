@@ -1,3 +1,4 @@
+import { tradeSuit } from './alias.js'
 import { face, suit } from './rules.js'
 import { observations } from './strategy.js'
 import { playerTags } from './opponents.js'
@@ -40,11 +41,15 @@ export function tableEvidence(view, names, prediction, open, timing) {
     : `<h3>Unseen cards</h3>
  <p>${unseen.length} unseen · ${unseen.length - blind} in other hands · ${blind} out of play. Led counts tricks opened in that suit.${holdings ? ' Live is the estimated number in other hands.' : ''}</p>
  <table><thead><tr><th>Ranks</th><th>Led</th><th>Unseen</th>${holdings ? '<th>Live</th>' : ''}</tr></thead><tbody>${suits}</tbody></table>`
+  // Holdings count the trump suit, whichever it is.
+  const trump = view.trump ?? 3
+  const plain = [3, 2, 1, 0].filter((s) => s !== trump)
+  const name = ['Diamonds', 'Clubs', 'Hearts', 'Spades'][trump]
   const risks = holdings
     ? `<h3>${open ? 'Trump holdings' : 'Estimated trump risk'}</h3>
- <p>Spades shows ${open ? 'the actual' : 'the expected'} count left. Each plain suit shows the chance of holding a spade and no cards in that suit right now.</p>
- <div class="scroll"><table><thead><tr><th>Player</th><th>Spades</th><th>No ♠</th><th>♥</th><th>♣</th><th>♦</th></tr></thead><tbody>
- ${holdings.map((h, i) => (!h ? '' : `<tr><td>${names[i]}</td><td>${h.spades.toFixed(1)}</td><td>${pct(h.noTrump)}</td>${[2, 1, 0].map((s) => `<td>${pct(h.ruff[s])}</td>`).join('')}</tr>`)).join('')}
+ <p>${name} shows ${open ? 'the actual' : 'the expected'} count left. Each plain suit shows the chance of holding a ${name.toLowerCase().slice(0, -1)} and no cards in that suit right now.</p>
+ <div class="scroll"><table><thead><tr><th>Player</th><th>${name}</th><th>No ${symbols[trump]}</th>${plain.map((s) => `<th>${symbols[s]}</th>`).join('')}</tr></thead><tbody>
+ ${holdings.map((h, i) => (!h ? '' : `<tr><td>${names[i]}</td><td>${h.spades.toFixed(1)}</td><td>${pct(h.noTrump)}</td>${plain.map((s) => `<td>${pct(h.ruff[tradeSuit(s, trump)])}</td>`).join('')}</tr>`)).join('')}
  </tbody></table></div>`
     : ''
   return `<h3>Public clues</h3>

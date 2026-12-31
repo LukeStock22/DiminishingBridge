@@ -1,3 +1,4 @@
+import { aliasMove, realGrade } from './alias.js'
 import { oddsMoments } from './game-odds.js'
 import { playerMoves } from './review-navigation.js'
 
@@ -58,7 +59,7 @@ function jobs(seat) {
     if (scores.has(index)) continue
     const { round } = move.before
     if (!rounds.has(round)) rounds.set(round, [])
-    rounds.get(round).push({ index, move: { action: move.action, before: { ...move.before, known: undefined } } })
+    rounds.get(round).push({ index, move: aliasMove({ action: move.action, before: { ...move.before, known: undefined } }) })
   }
   return [...rounds.values()].map((items) => ({ seat, items }))
 }
@@ -72,7 +73,7 @@ function next(worker) {
 function work() {
   while (workers.length < Math.min(limit, workers.length + queue.length)) {
     const worker = new Worker('/review-worker.js', { type: 'module' })
-    worker.onmessage = ({ data }) => (data.done ? next(worker) : record(data.index, data))
+    worker.onmessage = ({ data }) => (data.done ? next(worker) : record(data.index, realGrade(data, game.history[data.index].before)))
     worker.onerror = fail
     workers.push(worker)
     next(worker)
@@ -86,7 +87,7 @@ function startOdds() {
     changed()
   }
   oddsWorker.onerror = fail
-  oddsWorker.postMessage({ history: game.history, results: game.results })
+  oddsWorker.postMessage({ history: game.history.map(aliasMove), results: game.results })
 }
 
 // Your own moves start as soon as the game ends. The rest wait until the review is opened.

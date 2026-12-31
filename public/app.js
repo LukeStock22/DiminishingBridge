@@ -36,8 +36,8 @@ import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
 import { loadFamily, openGallery } from './deck-gallery.js'
-import { advanced, cpuChoices, cpuSetup, deckChoice, deckPreview, orderChoice, quickDeck, setupText, wantsExtra } from './quick-start.js'
-import { backFile, file, label, legal, orderOf, roundOrders, suit, tableDecks, winner } from './rules.js'
+import { advanced, cpuChoices, cpuSetup, deckChoice, deckPreview, orderChoice, quickDeck, setupText, wantsExtra, wantsHiddenTrump } from './quick-start.js'
+import { backFile, file, glowTimes, label, landing, legal, orderOf, roundOrders, suit, tableDecks, winner } from './rules.js'
 import {
   markCards,
   coachPanel,
@@ -188,7 +188,8 @@ function beforeLeaving(go) {
     <div class="leave-choices"><button class="gold" data-do="close">Keep playing</button><button class="outline" data-do="leave-game">Leave</button></div>`)
 }
 // The choice for the next quick start. In a room the host decides instead.
-const wantsAnalysis = () => localStorage.coach === 'on'
+const wantsAnalysis = () => localStorage.coach === 'on' && !wantsHiddenTrump()
+const practiceSetup = () => ({ name, icon: lastIcon(), coach: wantsAnalysis(), extra: wantsExtra(), hiddenTrump: wantsHiddenTrump(), deck: quickDeck(), cpus: cpuSetup() })
 function savedRoom() {
   let local
   try { local = JSON.parse(localStorage.getItem(recentRoomInfoKey)) } catch {}
@@ -243,7 +244,7 @@ function homeActions() {
     ? 'Return to your table'
     : `${countText(room.players, 'player')} · ${!playing ? 'In lobby' : room.round > room.rounds ? 'Playoff' : `Round ${room.round} of ${room.rounds}`}`
   return `${room ? `<button class="gold home-main" data-do="continue"><span><b>Continue game</b><small>${escape(summary)}</small></span>${playing && room.round <= room.rounds ? roundSteps(room.round, room) : icon('right')}</button>` : ''}
-    <div class="home-quick"><button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>${setupText(cpuSetup())} · <i>Live analysis ${wantsAnalysis() ? 'on' : 'off'}</i></small></span>${icon('right')}</button>
+    <div class="home-quick"><button class="${room ? 'home-second' : 'gold'} home-main" data-do="practice"><span><b>Quick start</b><small>${setupText(cpuSetup())} · <i>${wantsHiddenTrump() ? 'Hidden trump' : 'Live analysis ' + (wantsAnalysis() ? 'on' : 'off')}</i></small></span>${icon('right')}</button>
     <button class="home-setup" data-do="setup" aria-label="Quick start options" title="Quick start options">${icon('sliders')}</button></div>
     <div class="home-pair">
       <button data-do="new">${icon('group')}<b>Create room</b></button>
@@ -420,13 +421,20 @@ function showReaction({ code, player, kind, variant }) {
   const person = data?.players[player]
   if (!here() || !person) return
   const own = player === data.seat
-  playReaction({ kind, variant, animal: iconFor(person).id, src: iconFor(person).src, name: own ? '' : person.name }, Math.min(500, motionLeft()), here)
+  playReaction({ kind, variant, animal: iconFor(person).id, src: iconFor(person).src, name: own ? '' : person.name }, Math.min(data.view.glow ? landing + glowTimes[data.view.glow] : 500, motionLeft()), here)
 }
 function judgeOwn(before, next) {
-  const choice = next.extra && ownChoice(before, next.view)
+  const choice = next.extra && !next.view?.secret && ownChoice(before, next.view)
   if (choice) judge(choice, (verdict) => {
     if (data?.code === next.code && !data.archive && ready) send('judged', verdict)
   })
+}
+function analyzeGame() {
+  // The end of a hidden trump game tells which suit each round had. Its review uses it throughout.
+  if (data.view?.secret && data.history)
+    for (const { before } of data.history) before.trump = data.results[before.round - 1].trump
+  syncOpportunities(data)
+  syncAnalysis(data)
 }
 function receive(next) {
   if (next.code !== data?.code || next.view?.round !== data?.view?.round) {
@@ -455,8 +463,7 @@ function receive(next) {
   if (data.view?.phase !== 'over') setCoach(data.live)
   else if (!before) restoreReview()
   restored = true
-  syncOpportunities(data)
-  syncAnalysis(data)
+  analyzeGame()
   preview = undefined
   sessionStorage['seat-' + data.code] = data.token
   if (data.view?.phase === 'over') {
@@ -506,7 +513,7 @@ function tableInfo() {
     <strong>${title(view)} ${view.round <= view.rounds ? `<span>of ${view.rounds}${direction(view)}</span>` : ''}</strong>
     <span class="divider"></span>
     <span>${icon('cards')}${countText(view.size, 'card')} each</span>
-    <span class="trump">${icon('spade')}Spades trump</span>
+    <span class="trump">${view.secret ? icon('lock') + 'Trump hidden' : icon('spade') + 'Spades trump'}</span>
   </div>`
 }
 function fan(count) {
@@ -663,11 +670,14 @@ function hand() {
     .join('')}</div>`
 }
 
+const outline = { far: 2, near: 1.5, line: 1, spark: 1 }
+const trumpGlow = `<svg class="trump-glow" viewBox="0 0 100 140" aria-hidden="true">${Object.entries(outline).map(([name, out]) => `<rect class="glow-${name}" x="-${out}" y="-${out}" width="${100 + 2 * out}" height="${140 + 2 * out}" rx="${5 + out}" pathLength="1"/>`).join('')}</svg>`
+const shownTrump = () => (review >= 0 && view.secret ? ' · Trump ' + '♦♣♥♠'[view.trump] : '')
 function center() {
   const { phase, me, calls, turn, trick, won, size } = tableView
   if (phase === 'call') {
     if (review >= 0)
-      return `<div class="call"><h2>${selfName(me)} called ${data.history[review].action}</h2></div>`
+      return `<div class="call"><h2>${selfName(me)} called ${data.history[review].action}</h2>${view.secret ? `<p>${title(view)}${shownTrump()}</p>` : ''}</div>`
     if (isCalling())
       return `<div class="call">
       <div class="flourish">◆</div>
@@ -692,10 +702,13 @@ function center() {
         : review >= 0
           ? selfName(me) + ' played ' + label(data.history[review].action)
           : lesson && turn === me ? 'Your lead' : selfName(turn) + ' to play'
+  // With the suit still hidden, only a finished trick shows who is winning.
+  const best = !trick.length || (view.secret && phase !== 'trick' && tableView.trump === null) ? null : winner(trick, tableView.trump)
+  const glowing = view.secret && phase === 'trick' && suit(best.card) === tableView.trump && suit(trick[0].card) !== tableView.trump
   return `<div class="plays">
-    <div class="tricklabel">Trick ${tricksDone(view) + 1} of ${size}</div>
+    <div class="tricklabel">Trick ${tricksDone(view) + 1} of ${size}${shownTrump()}</div>
     <div class="pile" style="--count:${trick.length};--columns:${trick.length > 5 ? Math.ceil(trick.length / 2) : Math.max(1, trick.length)}">
-      ${trick.map(({ seat, card }) => `<div data-seat="${seat}" data-card="${card}" class="played ${seat === winner(trick).seat ? 'winning' : ''}">${cardImage(card)}<small>${selfName(seat)}</small></div>`).join('') || icon('spade')}
+      ${trick.map(({ seat, card }) => `<div data-seat="${seat}" data-card="${card}" class="played ${seat !== best?.seat ? '' : glowing ? 'trumped' : 'winning'}">${cardImage(card)}${glowing && seat === best.seat ? trumpGlow : ''}<small>${selfName(seat)}</small></div>`).join('') || icon(view.secret ? 'lock' : 'spade')}
     </div><h2 aria-live="polite">${status}</h2>
     ${review < 0 && me >= 0 ? `<small>You’ve won ${won[me]} of ${calls[me]} called</small>` : ''}
   </div>`
@@ -919,7 +932,7 @@ function lobby() {
     <h2>Table lobby</h2>
     <button class="outline copy" data-do="copy">Table ${code} ${canShare() ? icon('share') + ' Share invite' : icon('copy') + ' Copy invite link'}</button>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
-    ${host ? `<button class="outline" data-do="access">Live analysis · ${allowed ? allowed + ' on' : 'Off'}</button>` : `<span>${!analysis ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
+    ${host ? `<button class="outline" data-do="access" ${data.hiddenTrump ? 'disabled' : ''}>Live analysis · ${allowed ? allowed + ' on' : 'Off'}</button>` : `<span>${!analysis ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
     ${players
       .map(
         (p, i) => `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>
@@ -938,8 +951,8 @@ function lobby() {
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
-    ${host ? advanced(data.extra, advancedOpen, orderChoice(data.order, players.length) + deckChoice(data.deck, data.allowFamily))
-      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.deck && (data.deck.key ? 'Family travel deck' : tableDecks[data.deck.id] + ' deck'), data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
+    ${host ? advanced(data, advancedOpen, orderChoice(data.order, players.length) + deckChoice(data.deck, data.allowFamily))
+      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.deck && (data.deck.key ? 'Family travel deck' : tableDecks[data.deck.id] + ' deck'), data.hiddenTrump && 'Hidden trump on', data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
   </section>`
 }
 
@@ -1101,7 +1114,7 @@ function showProfile(i) {
   dialog(
     selfName(i) + ' · Player history',
     `${view.active[i] === data.seat && review < 0 && !data.archive ? '<button class="outline full" data-do="icons">Change icon</button>' : player(i).level ? '<p>' + cpuProfiles[player(i).level] + '</p>' : ''}${player(i).revealedProfile ? `<p>Mystery revealed: ${escape(player(i).revealedProfile)}.</p>` : ''}<div id="player-history" data-id="${i}">${profileDetails(i)}</div>`,
-    '<p>Based on this game through the selected position. These patterns can change as you play. Some cards may have been forced. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>' + timingNote,
+    '<p>Based on this game through the selected position. These patterns can change as you play. Some cards may have been forced. Calling tags need at least three rounds. Trump and overtake tags need five opportunities.</p>' + (view.secret ? '' : timingNote),
   )
 }
 function profileDetails(i) {
@@ -1127,8 +1140,8 @@ function profileDetails(i) {
  <div class="points-breakdown">${rounds} completed ${rounds === 1 ? 'round' : 'rounds'}</div>
  <h3>Observed patterns</h3>
  ${tags.map((t) => `<p><b class="tendency">${t.label}</b> · ${t.detail}</p>`).join('') || '<p>No clear pattern yet.</p>'}
- <p>Played a spade when void in a plain suit · ${info.ruffs}/${info.voidPlays}<br>Overtook while on target · ${info.overtakes}/${info.onTarget}</p>
- ${timingPanel(view, i, timing[i])}
+ ${view.secret ? '' : `<p>Played a spade when void in a plain suit · ${info.ruffs}/${info.voidPlays}<br>Overtook while on target · ${info.overtakes}/${info.onTarget}</p>
+ ${timingPanel(view, i, timing[i])}`}
  ${rows.length ? `<table><thead><tr><th>Round</th><th>Call</th><th>Won</th><th>Result</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}`
 }
 function showScores() {
@@ -1155,7 +1168,7 @@ function showHistory() {
   const plays = tableView.phase === 'trick' ? [...view.played, ...tableView.trick] : view.played
   for (let i = 0; i < plays.length; i += n) {
     const trick = plays.slice(i, i + n)
-    const winningSeat = winner(trick).seat
+    const winningSeat = winner(trick, view.trump).seat
     tricks.unshift(
       `<h3>Trick ${(view.hidden ?? 0) + i / n + 1} · ${selfName(winningSeat)} won</h3><div class="past">${trick
         .map(
@@ -1292,14 +1305,14 @@ document.addEventListener('click', async (event) => {
       name = $('input[name=name]')?.value.trim() || name
       localStorage.bridgeName = name
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, icon: lastIcon(), coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, practiceSetup()))
     case 'leave-game':
       modal.close()
       return leave?.()
     case 'setup':
       name = $('input[name=name]')?.value.trim() || name
       if (isCreator()) void loadFamily()
-      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), wantsExtra(), isCreator()),
+      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), { extra: wantsExtra(), hiddenTrump: wantsHiddenTrump() }, isCreator()),
         '<p>With live analysis off, it stays out of the whole game. When you are signed in, finished games without it count toward your accuracy and the record book. You can still review every move afterwards.</p>')
     case 'setup-analysis':
       localStorage.coach = wantsAnalysis() ? 'off' : 'on'
@@ -1311,9 +1324,19 @@ document.addEventListener('click', async (event) => {
       if (button.closest('.lobby')) return send('extra', on)
       return button.setAttribute('aria-checked', String(wantsExtra(on)))
     }
+    case 'hidden-trump': {
+      const on = button.getAttribute('aria-checked') !== 'true'
+      if (button.closest('.lobby')) return send('hiddenTrump', on)
+      button.setAttribute('aria-checked', String(wantsHiddenTrump(on)))
+      const analysis = $('[data-do=setup-analysis]')
+      analysis.disabled = on
+      analysis.setAttribute('aria-checked', String(wantsAnalysis()))
+      if (!data) home()
+      return
+    }
     case 'setup-start':
       if (modal.open) modal.close()
-      return beforeLeaving(() => send('practice', null, { name, icon: lastIcon(), coach: wantsAnalysis(), extra: wantsExtra(), deck: quickDeck(), cpus: cpuSetup() }))
+      return beforeLeaving(() => send('practice', null, practiceSetup()))
     case 'copy':
       if (canShare()) {
         try {
@@ -1534,8 +1557,7 @@ if (params.has('history')) {
     if (!response.ok) throw Error()
     data = await response.json()
     setArt(data.deck)
-    syncOpportunities(data)
-    syncAnalysis(data)
+    analyzeGame()
     restoreReview()
     render()
     // New game and Quick start need the server from here too.

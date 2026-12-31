@@ -1,7 +1,7 @@
 import { trickTiming } from './public/timing.js'
 import { emptyProfile, recordPlay, recordRound } from './public/opponents.js'
 import { randomInt } from 'node:crypto'
-import { deal, leader, legal, points, roundSizes, winner } from './public/rules.js'
+import { deal, leader, legal, points, roundSizes, suit, winner } from './public/rules.js'
 
 const random = () => randomInt(2 ** 32) / 2 ** 32
 
@@ -27,7 +27,7 @@ export class Game {
     return game
   }
 
-  constructor(count, rng = random, order = 'down') {
+  constructor(count, rng = random, order = 'down', secret = false) {
     this.random = rng
     if (!Number.isInteger(count) || count < 2 || count > 10) throw Error('Choose 2–10 players.')
     this.active = Array.from({ length: count }, (_, i) => i)
@@ -38,6 +38,8 @@ export class Game {
     this.profiles = this.active.map(emptyProfile)
     this.results = []
     this.history = []
+    // Hidden trump: every round draws its trump suit at random, and nobody is told which.
+    if (secret) this.secret = true
     this.phase = 'round'
     this.nextRound()
   }
@@ -55,6 +57,11 @@ export class Game {
     this.played = []
     this.assisted = Array(this.count).fill(false)
     this.phase = 'call'
+    if (this.secret) {
+      this.trump = Math.floor(this.random() * 4)
+      this.found = false
+      this.glow = null
+    }
   }
 
   // Records that a player had live analysis at some point in this round. It is never undone,
@@ -85,6 +92,8 @@ export class Game {
       calls: this.calls.map((c, i) => (this.phase !== 'call' || i === me ? c : null)),
       trick: [...this.trick],
       played: [...this.played],
+      // The suit itself stays here until a trump beats another suit, which everyone sees.
+      ...(this.secret ? { secret: true, trump: this.found ? this.trump : null, glow: this.glow } : {}),
     }
   }
 
@@ -110,11 +119,18 @@ export class Game {
     const hand = this.hands[me]
     if (!legal(hand, this.trick).includes(card)) throw Error('Choose a legal card and follow suit.')
     this.history.push({ before: this.view(me, true), action: card })
-    recordPlay(this.profiles[this.active[me]], this.trick, card, this.calls[me] - this.won[me])
+    // These habits are about spades, and would give a hidden suit away.
+    if (!this.secret) recordPlay(this.profiles[this.active[me]], this.trick, card, this.calls[me] - this.won[me])
     hand.splice(hand.indexOf(card), 1)
     this.trick.push({ seat: me, card })
     if (this.trick.length === this.count) {
-      this.turn = winner(this.trick).seat
+      const best = winner(this.trick, this.trump)
+      this.turn = best.seat
+      // Only a trump that beats another suit gives itself away. One that was led could win anyway.
+      if (this.secret && suit(best.card) === this.trump && suit(this.trick[0].card) !== this.trump) {
+        this.glow = this.found ? 'again' : 'first'
+        this.found = true
+      }
       this.won[this.turn]++
       this.phase = 'trick'
     } else {
@@ -126,6 +142,7 @@ export class Game {
     if (this.phase !== 'trick') throw Error('Trick still in progress.')
     this.played.push(...this.trick)
     this.trick = []
+    if (this.secret) this.glow = null
     if (this.hands[0].length) {
       this.phase = 'play'
       return
@@ -134,8 +151,8 @@ export class Game {
     this.active.forEach((seat, i) =>
       recordRound(this.profiles[seat], this.calls[i], this.won[i], this.count, this.size),
     )
-    const timing = trickTiming(this.played, this.count)
-    this.results.push({ active: this.active, calls: this.calls, won: this.won, earned, timing, assisted: this.assisted })
+    const timing = this.secret ? null : trickTiming(this.played, this.count)
+    this.results.push({ active: this.active, calls: this.calls, won: this.won, earned, timing, assisted: this.assisted, ...(this.secret ? { trump: this.trump } : {}) })
     earned.forEach((value, i) => {
       this.scores[this.active[i]] += value
     })

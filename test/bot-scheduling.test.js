@@ -59,6 +59,7 @@ test('faster bids complete during search and God does not block Hard', { timeout
   await cp(new URL('../daily-analysis.js', import.meta.url), join(root, 'daily-analysis.js'))
   await cp(new URL('../search-stats.js', import.meta.url), join(root, 'search-stats.js'))
   await cp(new URL('../reactions.js', import.meta.url), join(root, 'reactions.js'))
+  await cp(new URL('../secret-trump.js', import.meta.url), join(root, 'secret-trump.js'))
   await cp(new URL('../deck-images.js', import.meta.url), join(root, 'deck-images.js'))
   await writeFile(join(root, 'package.json'), '{"type":"module"}')
   await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(root, 'node_modules'))

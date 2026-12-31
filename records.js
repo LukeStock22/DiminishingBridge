@@ -20,8 +20,8 @@ export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
     exact: rounds.filter((round) => own(round, 'calls') === own(round, 'won')).length,
     rounds: rounds.length,
     twoWay: twoWay(orderOf(game.sizes)),
-    // A CPU finished the game for a replaced player.
-    clean: rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) &&
+    // A CPU finished the game for a replaced player. Hidden trump is a different game.
+    clean: !game.secret && rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) &&
       rounds.every((round) => own(round, 'assisted') === false),
   }
 }

@@ -2,7 +2,7 @@
 // timed effects, and playMotion() picks each one up where it was after every render.
 // Every effect measures first and returns a function that starts it, so that all the
 // measuring happens in one layout pass.
-import { backFile } from './rules.js'
+import { backFile, glowDelay, glowTimes, landing } from './rules.js'
 
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 let running = []
@@ -178,7 +178,31 @@ function settle(root, elapsed, { places }) {
   }
 }
 
-function collect(root, elapsed, { end, winner }) {
+// A trump that beats another suit in a hidden trump game. The first one each round has its outline drawn
+// around the card. After that the whole outline lights up at once.
+function shine(root, elapsed, { glow }) {
+  const outline = root.querySelector('.trump-glow')
+  if (!outline) return
+  const time = glowTimes[glow]
+  return () => {
+    const [far, near, line, spark] = ['.glow-far', '.glow-near', '.glow-line', '.glow-spark'].map((name) => outline.querySelector(name))
+    const pulse = (from, delay, length) => run(far, [{ opacity: from }, { opacity: 0.75, offset: 0.4 }, { opacity: 0.55 }], elapsed, length, delay, 'none', 'ease-in-out')
+    if (glow === 'first') {
+      const path = 'cubic-bezier(.45,.05,.35,1)'
+      for (const layer of [far, near, line]) run(layer, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], elapsed, 1700, landing, 'backwards', path)
+      run(spark, [{ strokeDashoffset: 1.02, opacity: 1 }, { strokeDashoffset: 0.02, opacity: 1 }], elapsed, 1700, landing, 'none', path)
+      run(spark, [{ strokeDashoffset: 0.02, opacity: 1 }, { strokeDashoffset: 0.02, opacity: 0 }], elapsed, 250, landing + 1700, 'none')
+      pulse(0.55, landing + 1700, time - 1700)
+    } else {
+      run(outline, [{ opacity: 0 }, { opacity: 1 }], elapsed, 260, landing, 'backwards', 'ease-out')
+      pulse(0.55, landing, time)
+    }
+    run(outline, [{ opacity: 1 }, { opacity: 0 }], elapsed, 200, landing + time - 160, 'forwards')
+  }
+}
+
+function collect(root, now, { end, winner, wait }) {
+  const elapsed = now - wait
   const best = root.querySelector(`.played[data-seat="${winner}"] .card`)
   const pile = rest(best?.closest('.played'), root)
   if (!pile || !end) return
@@ -244,7 +268,8 @@ function collect(root, elapsed, { end, winner }) {
     })
   }
 }
-function credit(root, elapsed, { winner }) {
+function credit(root, now, { winner, wait }) {
+  const elapsed = now - wait
   return () =>
     run(
       root.querySelector(`[data-seat="${winner}"] .badge`),
@@ -349,8 +374,10 @@ export function queueMotion(previous, next, root) {
     const taker = root.querySelector(
       next.turn === next.me ? '.own-seat' : `.seat[data-seat="${next.turn}"]`,
     )
-    add(collect, 1600, { end: spot(taker, root), winner: next.turn })
-    add(credit, 1800, { winner: next.turn })
+    const wait = glowDelay(next.glow)
+    if (next.glow) add(shine, landing + glowTimes[next.glow] + 180, { glow: next.glow })
+    add(collect, 1600 + wait, { end: spot(taker, root), winner: next.turn, wait })
+    add(credit, 1800 + wait, { winner: next.turn, wait })
   }
   add(settle, 340, { places })
 }

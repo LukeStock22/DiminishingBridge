@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { familyDecks, roundOrders, tableDecks } from './public/rules.js'
+import { familyDecks, glowDelay, roundOrders, tableDecks } from './public/rules.js'
 import { practiceLevels } from './public/quick-start.js'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -10,6 +10,7 @@ import { cpuProfiles, resolveProfile, revealedCPU } from './public/opponents.js'
 import { cpuName } from './cpu-names.js'
 import { playerIcons } from './public/avatars.js'
 import { botMove, cardSims } from './public/model.js'
+import { withoutTrump } from './secret-trump.js'
 import { SearchStats } from './search-stats.js'
 import { DeckImages } from './deck-images.js'
 import { Referee, bustedSeat, movesMade } from './reactions.js'
@@ -265,12 +266,17 @@ async function save(room) {
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const validIcon = (value) => Number.isInteger(value) && value >= 0 && value < playerIcons.length
 const levels = Object.keys(cpuProfiles)
+// Live analysis assumes spades are trump, so hidden trump tables play without it.
+function hideTrump(room, on) {
+  room.hiddenTrump = on
+  if (on) for (const p of room.players) p.analysis = p.allHands = false
+}
 function startGame(room) {
   for (const p of room.players) {
     p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
     p.coach = true
   }
-  room.game = new Game(room.players.length, undefined, room.order)
+  room.game = new Game(room.players.length, undefined, room.order, room.hiddenTrump)
   room.gameId = randomUUID()
   room.gameOwners = room.players.map((p) => p.userId || null)
   room.gameOwnerCutoffs = room.players.map(() => null)
@@ -359,7 +365,7 @@ const handleBotReply = ({ id, value, error, search }) => {
     if (!valid || !room.players.some((p) => p.ws)) return
     if (error) {
       console.warn('CPU search failed, using the strategic policy')
-      value = botMove(job.view, job.view.calls.map(() => 'Medium'))
+      value = withoutTrump(job.view, (view) => botMove(view, view.calls.map(() => 'Medium')))
     }
     if (job.calling) submitCall(room, seat, value)
     else game.play(seat, value)
@@ -414,6 +420,8 @@ function markAssisted(room) {
     if (live(p) || room.extra) room.game?.assist(seat)
   })
 }
+// Which suit was trump in a finished round stays secret until the game ends.
+const publicResults = (game) => (game?.secret && game.phase !== 'over' ? game.results.map(({ trump, ...result }) => result) : game?.results)
 function playerView(game, seat, p, extra) {
   const view = game?.view(game.active.indexOf(seat), live(p) && p.allHands)
   if (!view || live(p) || game.phase === 'over') return view
@@ -449,9 +457,10 @@ function sendTable(room, p) {
     withoutAnalysis: Boolean(game && p.analysis === false),
     view: playerView(game, seat, p, room.extra),
     extra: Boolean(room.extra),
+    hiddenTrump: Boolean(room.hiddenTrump),
     order: room.order ?? 'down',
     scores: game?.scores,
-    results: game?.results,
+    results: publicResults(game),
     finalists: game?.finalists,
     bidReveal: room.bidReveal && {
       round: room.bidReveal.round,
@@ -491,7 +500,7 @@ async function update(room, cosmetic = false) {
       if (room.game !== game || game.phase !== 'trick') return
       game.collect()
       await update(room)
-    }), 1500)
+    }), 1500 + glowDelay(game.glow))
     return
   }
   const calling = game.phase === 'call'
@@ -509,7 +518,8 @@ async function update(room, cosmetic = false) {
       if (room.game !== game || !players.some((p) => p.ws) ||
           (calling ? game.phase !== 'call' || game.calls[seat] !== null : game.phase !== 'play' || game.turn !== seat)) return
       const view = game.view(seat)
-      const value = botMove(view, bots)
+      const move = (view) => botMove(view, bots)
+      const value = bots[seat] === 'Random' ? move(view) : withoutTrump(view, move)
       if (calling) submitCall(room, seat, value)
       else game.play(seat, value)
       await update(room)
@@ -523,6 +533,8 @@ async function update(room, cosmetic = false) {
 const bidding = (room) => room.game.phase === 'call' || Boolean(room.bidReveal)
 function react(room, { round, seat, move, kind }) {
   const { game } = room
+  // Bids and cards are judged with spades as trump. Busted bids need no judging.
+  if (game.secret && kind !== 'bust') return
   if (!room.extra || !['call', 'play', 'trick'].includes(game.phase) || round !== game.results.length + 1) return
   room.referee ??= new Referee()
   room.referee.start(round)
@@ -582,7 +594,7 @@ sockets.on('connection', (ws, request) => {
   ws.on('message', (bytes) => enqueue(async () => {
     ws.used = Date.now()
     try {
-      const { type, name, code, token, value, version, coach, cpus, extra, deck, icon } = JSON.parse(bytes)
+      const { type, name, code, token, value, version, coach, cpus, extra, hiddenTrump, deck, icon } = JSON.parse(bytes)
       const user = identity ? await identity.user(request).catch(() => undefined) : null
       if (identity && user === undefined) return send(ws, { error: 'Sign-in is temporarily unavailable. Please reconnect.' })
       if (['create', 'join', 'practice', 'resume'].includes(type)) {
@@ -622,6 +634,7 @@ sockets.on('connection', (ws, request) => {
             member.analysis = coach === true
             next.extra = extra === true
             member.allHands = member.analysis && isCreator(user)
+            hideTrump(next, hiddenTrump === true)
             for (const level of practiceLevels(cpus, levels)) add(next, null, null, level)
             startGame(next)
           }
@@ -682,7 +695,8 @@ sockets.on('connection', (ws, request) => {
         !game &&
         Number.isInteger(value) &&
         players[value] &&
-        !players[value].level
+        !players[value].level &&
+        !room.hiddenTrump
       ) {
         players[value].analysis = !players[value].analysis
         if (!players[value].analysis) players[value].allHands = false
@@ -697,6 +711,8 @@ sockets.on('connection', (ws, request) => {
         players[value].allHands = !players[value].allHands
       } else if (type === 'extra' && !game && typeof value === 'boolean') {
         room.extra = value
+      } else if (type === 'hiddenTrump' && !game && typeof value === 'boolean') {
+        hideTrump(room, value)
       } else if (type === 'order' && !game && typeof value === 'string' && Object.hasOwn(roundOrders, value)) {
         room.order = value
       } else if (type === 'deck' && !game && mayUse(player, value)) {

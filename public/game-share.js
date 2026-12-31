@@ -22,5 +22,5 @@ export function gameShareText({ players, scores, results, seat, view }, url) {
   const rivals = players.filter((_, i) => i !== seat)
   const cpus = rivals.filter((p) => p.level).length
   const against = cpus === rivals.length ? `${cpus} ${cpus === 1 ? 'CPU' : 'CPUs'}` : `${rivals.length} ${rivals.length === 1 ? 'player' : 'players'}`
-  return `Diminishing Bridge\n${ordinal(place)} of ${players.length} against ${against} · ${own.score} points${order === 'down' ? '' : '\n' + roundOrders[order] + ' rounds'}\nExact calls: ${exact} of ${rounds}\n${squares.join('')}\n${url}`
+  return `Diminishing Bridge\n${ordinal(place)} of ${players.length} against ${against} · ${own.score} points${order === 'down' ? '' : '\n' + roundOrders[order] + ' rounds'}${view?.secret ? '\nHidden trump' : ''}\nExact calls: ${exact} of ${rounds}\n${squares.join('')}\n${url}`
 }

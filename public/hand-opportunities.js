@@ -1,3 +1,4 @@
+import { asSpades } from './alias.js'
 import { file, label } from './rules.js'
 
 export const opportunityTrials = 1024
@@ -6,7 +7,7 @@ const pct = (value) => (100 * value).toFixed(1) + '%'
 export function opportunityHands(history) {
   return history.flatMap(({ before }, index) => {
     if (before.phase !== 'call') return []
-    const { active, me, round, rounds, size, hand } = before
+    const { active, me, round, rounds, size, hand, trump } = before
     return [{
       index,
       player: active[me],
@@ -15,6 +16,7 @@ export function opportunityHands(history) {
       count: active.length,
       size,
       hand: [...hand],
+      ...(trump === undefined ? {} : { trump }),
     }]
   })
 }
@@ -71,7 +73,7 @@ function runAnalysis() {
     failed = true
     redraw?.()
   }
-  active.postMessage({ hands: pending, count: opportunityTrials })
+  active.postMessage({ hands: pending.map((item) => asSpades({ trick: [], played: [], ...item })), count: opportunityTrials })
 }
 
 export function syncOpportunities(data) {

@@ -24,6 +24,7 @@ export function roomSnapshot(room) {
     game: room.game ? JSON.parse(JSON.stringify(room.game)) : null,
     bidReveal: room.bidReveal ?? null,
     extra: Boolean(room.extra),
+    hiddenTrump: Boolean(room.hiddenTrump),
     order: room.order ?? 'down',
     deck: room.deck ?? null,
   }
@@ -46,6 +47,7 @@ export function restoreRoom(snapshot) {
     game: snapshot.game ? Game.restore(snapshot.game) : null,
     bidReveal: snapshot.bidReveal && snapshot.bidReveal.endsAt > Date.now() ? snapshot.bidReveal : null,
     extra: Boolean(snapshot.extra),
+    hiddenTrump: Boolean(snapshot.hiddenTrump),
     order: snapshot.order ?? 'down',
     deck: snapshot.deck ?? null,
   }

@@ -2,6 +2,7 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { Game } from './game.js'
 import { cardSearch, hardSearch, liveDecision, seeded } from './public/model.js'
 import { laterSizes } from './public/rules.js'
+import { withoutTrump } from './secret-trump.js'
 
 // Future deals are independent of the hands currently at this table.
 let pool = [],
@@ -31,9 +32,16 @@ function next() {
       pool = []
       futureRandom = seeded(4928347)
     }
-    const { action, trials, target } = god
-      ? liveDecision(view, { objective, futures: pool, futureRandom, until })
-      : cardSearch(view, strategy, { futures: pool, until })
+    let trials = 0, target = 0
+    const action = withoutTrump(view, (view, left) => {
+      const end = Date.now() + (until - Date.now()) / left
+      const result = god
+        ? liveDecision(view, { objective, futures: pool, futureRandom, until: end })
+        : cardSearch(view, strategy, { futures: pool, until: end })
+      trials += result.trials
+      target += result.target
+      return result.action
+    })
     parentPort.postMessage({ id, value: action, search: { trials, target, ms: Date.now() - start, waited: start - at,
       limit: Number.isFinite(limit) ? limit : 0 } })
   } catch (error) {

@@ -41,13 +41,21 @@ export function legal(hand, trick) {
   return matching.length ? matching : hand
 }
 
-export function beats(card, best) {
-  return suit(card) === suit(best) ? card > best : suit(card) === 3
+export function beats(card, best, trump = 3) {
+  return suit(card) === suit(best) ? card > best : suit(card) === trump
 }
 
-export function winner(trick) {
-  return trick.reduce((best, play) => (beats(play.card, best.card) ? play : best))
+// Hidden trump games pass their own suit, or null while no trump has shown itself yet.
+export function winner(trick, trump = 3) {
+  return trick.reduce((best, play) => (beats(play.card, best.card, trump) ? play : best))
 }
+
+// When a trump beats the suit led in a hidden trump game its outline glows, longer the first time each round.
+// The trick stays on the table until the glow ends. Times are in milliseconds.
+export const glowTimes = { first: 3000, again: 1500 }
+export const landing = 460
+const clearing = 1010
+export const glowDelay = (glow) => (glow ? landing + glowTimes[glow] - clearing : 0)
 
 export function leader(calls, random = Math.random) {
   const high = Math.max(...calls)

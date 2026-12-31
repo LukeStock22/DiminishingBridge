@@ -1,3 +1,4 @@
+import { asSpades, realPrediction, tradeAction } from './alias.js'
 import { liveScores } from './standings.js'
 import { playRanks, trickOutcomes } from './trick-outcomes.js'
 import { tableEvidence } from './insights.js'
@@ -32,8 +33,8 @@ export function changeView() {
 
 worker.onmessage = ({ data }) => {
   if (id !== data.id) return
-  prediction = data
-  if (state.review && !(open && state.view.known)) state.onGrade?.(data, state.choice)
+  prediction = realPrediction(data, state.view)
+  if (state.review && !(open && state.view.known)) state.onGrade?.(prediction, state.choice)
   refresh()
 }
 
@@ -134,10 +135,10 @@ export function coachPanel(context, onUpdate) {
     key = nextKey
     prediction = null
     worker.postMessage({
-      view: full ? view : { ...view, known: undefined },
+      view: asSpades(full ? view : { ...view, known: undefined }),
       open: full,
       id: ++id,
-      played: review ? choice : undefined,
+      played: review ? tradeAction(choice, view) : undefined,
     })
   }
   const scope = known
@@ -199,7 +200,7 @@ function outlook(row, view, names) {
       pile.push({ seat, card })
       seat = (seat + 1) % names.length
       if (pile.length === names.length) {
-        seat = winner(pile).seat
+        seat = winner(pile, view.trump).seat
         sequence.push(
           `<div>${pile.map((p) => `<span class="${p.seat === seat ? 'highlight' : ''}">${names[p.seat]} <b>${label(p.card)}</b></span>`).join('')}</div>`,
         )
@@ -218,7 +219,7 @@ function outlook(row, view, names) {
     `<h3>Where the tricks come from</h3>
     <div class="card-odds"><div><span>Card</span><span>Wins</span><span>Trumped</span></div>
     ${cards.map((c) => `<div><b>${label(c.card)}</b><div><i style="width:${pct(c.win)}"></i></div><span>${pct(c.win)}</span><span>${pct(c.trumped)}</span></div>`).join('')}</div>
-    <p>Trumped means a spade beat your card while you followed the led suit. Other losses include discards.</p>`
+    <p>Trumped means a trump beat your card while you followed the led suit. Other losses include discards.</p>`
   )
 }
 
@@ -287,7 +288,7 @@ export function comparison(names, section = 'choices') {
     view.hand.length > 1 &&
     view.hand.filter((c) => suit(c) === suit(selected.action)).length === 1
   ) {
-    reason += `<p>Playing ${format(selected)} leaves you void in ${['diamonds', 'clubs', 'hearts', 'spades'][suit(selected.action)]}. ${suit(selected.action) !== 3 && view.hand.some((c) => suit(c) === 3) ? 'You could trump or discard the next time that suit is led.' : ''}</p>`
+    reason += `<p>Playing ${format(selected)} leaves you void in ${['diamonds', 'clubs', 'hearts', 'spades'][suit(selected.action)]}. ${suit(selected.action) !== (view.trump ?? 3) && view.hand.some((c) => suit(c) === (view.trump ?? 3)) ? 'You could trump or discard the next time that suit is led.' : ''}</p>`
   }
   const effects = names
     .map((name, i) => {
