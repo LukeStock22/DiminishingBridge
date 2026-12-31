@@ -78,8 +78,8 @@ export async function openRecords(dialog, escape) {
   }
 
   function whichCount() {
-    if (view === 'together') return 'Finished collaborative games with at least one signed-in player. Games with hidden trump or extra animations don’t count. Everyone at the table shares the result.'
-    if (view === 'hidden') return 'Finished hidden trump games by signed-in players. Collaborative games and games with extra animations don’t count, and neither does a game where a CPU replaced the player. These games never count toward the other records.'
+    if (view === 'together') return 'Finished collaborative games with at least one signed-in player. Games with extra animations don’t count. Everyone at the table shares the result.'
+    if (view === 'hidden') return 'Finished hidden trump games by signed-in players. Games with extra animations don’t count, and neither does a game where a CPU replaced the player. These games never count toward the other records.'
     return `Finished games by signed-in players who had live analysis off in every round, at a table without extra animations. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' && careerWay === 'all' ? '' : ' for the chosen filters'}.` : ''}`
   }
 

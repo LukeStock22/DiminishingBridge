@@ -64,7 +64,7 @@ export function deckChoice(deck, family) {
 const option = (id, action, name, note, on) => `<div class="analysis-choice"><span><b id="${id}">${name}</b><small>${note}</small></span><button type="button" role="switch" aria-labelledby="${id}" aria-checked="${Boolean(on)}" data-do="${action}"><i></i></button></div>`
 export const advanced = ({ extra, hiddenTrump, team }, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
     ${more}
-    ${option('hidden-choice', 'hidden-trump', 'Hidden trump', 'A random secret trump suit every round. A trump glows when it beats another suit. No live analysis, and these games have their own section in the record book.', hiddenTrump)}
+    ${team ? '' : option('hidden-choice', 'hidden-trump', 'Hidden trump', 'A random secret trump suit every round. A trump glows when it beats another suit. No live analysis, and these games have their own section in the record book.', hiddenTrump)}
     ${option('extra-choice', 'extra', 'Extra animations', (team ? 'Reacts to bids, close calls and how each round ends.' : 'Reacts to good and bad plays.') + ' May hint at hidden cards, so these games stay out of the record book.', extra)}</details>`
 
 export function cpuChoices(profiles, analysis, { extra, hiddenTrump }, family) {

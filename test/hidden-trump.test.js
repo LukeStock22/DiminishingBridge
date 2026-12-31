@@ -179,3 +179,17 @@ test('a host can hide trump, which turns live analysis off and keeps finished ro
   assert.equal(states.at(-1).results.length, 1)
   assert.ok(!('trump' in states.at(-1).results[0]))
 })
+
+test('hidden trump and collaborative are separate modes', { timeout: 60000 }, async (t) => {
+  const setup = [['hiddenTrump', true], ['team', true]]
+  const states = await table(t, { type: 'create', name: 'Test' }, (state, send) => {
+    if (setup.length) send(...setup.shift())
+    return state.team
+  })
+  assert.deepEqual(states.map((s) => [s.hiddenTrump, s.team]), [[false, false], [true, false], [false, true]])
+  await assert.rejects(table(t, { type: 'create', name: 'Test' }, (state, send) => {
+    send(...(state.team ? ['hiddenTrump', true] : ['team', true]))
+  }))
+  const saved = { code: 'ABCDEF', players: [], version: 1, updated: 1, hiddenTrump: true, team: true, game: null }
+  assert.deepEqual([restoreRoom(roomSnapshot(saved)).hiddenTrump, restoreRoom(roomSnapshot(saved)).team], [false, true])
+})

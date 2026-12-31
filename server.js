@@ -276,11 +276,13 @@ function hideTrump(room, on) {
   room.hiddenTrump = on
   stopAnalysis(room)
 }
-// Collaborative tables are for people only, so any CPUs already added leave.
+// Collaborative tables are for people only, so any CPUs already added leave. Hidden trump is a separate mode.
 function playTogether(room, on) {
   room.team = on
   stopAnalysis(room)
-  if (on) room.players = room.players.filter((p) => !p.level)
+  if (!on) return
+  room.hiddenTrump = false
+  room.players = room.players.filter((p) => !p.level)
 }
 function startGame(room) {
   for (const p of room.players) {
@@ -757,7 +759,7 @@ sockets.on('connection', (ws, request) => {
         players[value].allHands = !players[value].allHands
       } else if (type === 'extra' && !game && typeof value === 'boolean') {
         room.extra = value
-      } else if (type === 'hiddenTrump' && !game && typeof value === 'boolean') {
+      } else if (type === 'hiddenTrump' && !game && !room.team && typeof value === 'boolean') {
         hideTrump(room, value)
       } else if (type === 'team' && !game && typeof value === 'boolean') {
         playTogether(room, value)

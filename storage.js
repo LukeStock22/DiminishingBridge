@@ -48,7 +48,8 @@ export function restoreRoom(snapshot) {
     game: snapshot.game ? Game.restore(snapshot.game) : null,
     bidReveal: snapshot.bidReveal && snapshot.bidReveal.endsAt > Date.now() ? snapshot.bidReveal : null,
     extra: Boolean(snapshot.extra),
-    hiddenTrump: Boolean(snapshot.hiddenTrump),
+    // Tables saved while the two modes could still be combined stay collaborative.
+    hiddenTrump: Boolean(snapshot.hiddenTrump && !snapshot.team),
     team: Boolean(snapshot.team),
     order: snapshot.order ?? 'down',
     deck: snapshot.deck ?? null,
