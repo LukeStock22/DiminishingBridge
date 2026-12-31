@@ -27,7 +27,7 @@ export class Game {
     return game
   }
 
-  constructor(count, rng = random, order = 'down', secret = false) {
+  constructor(count, rng = random, order = 'down', secret = false, team = false) {
     this.random = rng
     if (!Number.isInteger(count) || count < 2 || count > 10) throw Error('Choose 2–10 players.')
     this.active = Array.from({ length: count }, (_, i) => i)
@@ -40,6 +40,9 @@ export class Game {
     this.history = []
     // Hidden trump: every round draws its trump suit at random, and nobody is told which.
     if (secret) this.secret = true
+    // Collaborative: bids go around the table in the open and add up to the tricks, and
+    // the whole table scores one point if everyone makes theirs.
+    if (team) this.team = true
     this.phase = 'round'
     this.nextRound()
   }
@@ -57,6 +60,7 @@ export class Game {
     this.played = []
     this.assisted = Array(this.count).fill(false)
     this.phase = 'call'
+    if (this.team) this.turn = Math.floor(this.random() * this.count)
     if (this.secret) {
       this.trump = Math.floor(this.random() * 4)
       this.found = false
@@ -70,6 +74,11 @@ export class Game {
     const seat = this.active.indexOf(player)
     if (this.assisted && seat >= 0 && ['call', 'play', 'trick'].includes(this.phase))
       this.assisted[seat] = true
+  }
+
+  // Tricks nobody has bid for yet in this round.
+  unclaimed() {
+    return this.size - this.calls.reduce((total, call) => total + (call ?? 0), 0)
   }
 
   // The only game data a client or bot receives before the game ends.
@@ -89,11 +98,12 @@ export class Game {
       won: [...this.won],
       hand: [...(this.hands[me] || [])],
       called: this.calls.map((c) => c !== null),
-      calls: this.calls.map((c, i) => (this.phase !== 'call' || i === me ? c : null)),
+      calls: this.calls.map((c, i) => (this.team || this.phase !== 'call' || i === me ? c : null)),
       trick: [...this.trick],
       played: [...this.played],
       // The suit itself stays here until a trump beats another suit, which everyone sees.
       ...(this.secret ? { secret: true, trump: this.found ? this.trump : null, glow: this.glow } : {}),
+      ...(this.team ? { team: true } : {}),
     }
   }
 
@@ -103,11 +113,22 @@ export class Game {
       this.calls[me] !== null ||
       !Number.isInteger(value) ||
       value < 0 ||
-      value > this.size
+      value > (this.team ? this.unclaimed() : this.size)
     )
       throw Error('Invalid call.')
+    if (this.team && me !== this.turn) throw Error('Wait for your turn to bid.')
     this.history.push({ before: this.view(me, true), action: value })
     this.calls[me] = value
+    if (this.team) {
+      // The last player takes whatever is left. Once nothing is left, everyone else bids zero.
+      while (this.calls.includes(null)) {
+        this.turn = (this.turn + 1) % this.count
+        const left = this.unclaimed()
+        if (left && this.calls.filter((c) => c === null).length > 1) break
+        this.history.push({ before: this.view(this.turn, true), action: left, given: true })
+        this.calls[this.turn] = left
+      }
+    }
     if (this.calls.every((c) => c !== null)) {
       this.turn = leader(this.calls, this.random)
       this.phase = 'play'
@@ -143,21 +164,26 @@ export class Game {
     this.played.push(...this.trick)
     this.trick = []
     if (this.secret) this.glow = null
-    if (this.hands[0].length) {
+    // The bids add up to the tricks, so one player over means another must fall short.
+    const lost = this.team && this.won.some((w, i) => w > this.calls[i])
+    if (this.hands[0].length && !lost) {
       this.phase = 'play'
       return
     }
-    const earned = this.won.map((w, i) => points(this.calls[i], w))
-    this.active.forEach((seat, i) =>
+    const earned = this.won.map((w, i) => (this.team ? Number(!lost) : points(this.calls[i], w)))
+    // A lost round stops early, so its counts say little about how anyone plays.
+    if (!this.team) this.active.forEach((seat, i) =>
       recordRound(this.profiles[seat], this.calls[i], this.won[i], this.count, this.size),
     )
-    const timing = this.secret ? null : trickTiming(this.played, this.count)
+    const timing = this.secret || this.team ? null : trickTiming(this.played, this.count)
     this.results.push({ active: this.active, calls: this.calls, won: this.won, earned, timing, assisted: this.assisted, ...(this.secret ? { trump: this.trump } : {}) })
     earned.forEach((value, i) => {
       this.scores[this.active[i]] += value
     })
     this.phase = 'round'
-    if (this.results.length >= this.rounds) {
+    if (this.team) {
+      if (this.results.length >= this.rounds) this.phase = 'over'
+    } else if (this.results.length >= this.rounds) {
       const high = Math.max(...this.scores)
       this.finalists = this.active.filter((i) => this.scores[i] === high)
       if (this.finalists.length === 1) this.phase = 'over'

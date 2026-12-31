@@ -13,6 +13,8 @@ export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
   const rounds = game.results.filter((round) => round.active.includes(seat))
   const own = (round, key) => round[key]?.[round.active.indexOf(seat)]
   return {
+    // Collaborative games have their own section. Hidden trump stays out of the book there too.
+    team: Boolean(game.team && !game.secret),
     seatName: players[seat].name,
     players: players.length,
     cpus: players.filter((player) => player.level).length,
@@ -20,8 +22,8 @@ export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
     exact: rounds.filter((round) => own(round, 'calls') === own(round, 'won')).length,
     rounds: rounds.length,
     twoWay: twoWay(orderOf(game.sizes)),
-    // A CPU finished the game for a replaced player. Hidden trump is a different game.
-    clean: !game.secret && rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) &&
+    // A CPU finished the game for a replaced player. Hidden trump and collaborative are different games.
+    clean: !game.secret && !game.team && rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) &&
       rounds.every((round) => own(round, 'assisted') === false),
   }
 }
@@ -81,6 +83,7 @@ export class RecordBook {
     )`)
     // Every game before round orders existed went one way.
     await pool.query('ALTER TABLE bridge_game_records ADD COLUMN IF NOT EXISTS two_way boolean NOT NULL DEFAULT false')
+    await pool.query('ALTER TABLE bridge_game_records ADD COLUMN IF NOT EXISTS team boolean NOT NULL DEFAULT false')
   }
 
   async remember(playerId, name) {
@@ -108,10 +111,10 @@ export class RecordBook {
         for (const { player_id, seat } of owners.rows) {
           const record = gameRecord(saved, seat)
           await this.pool.query(`INSERT INTO bridge_game_records
-            (game_id, player_id, seat, seat_name, players, cpus, points, exact, rounds, clean, finished_at, two_way)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (game_id, player_id) DO NOTHING`,
+            (game_id, player_id, seat, seat_name, players, cpus, points, exact, rounds, clean, finished_at, two_way, team)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (game_id, player_id) DO NOTHING`,
           [row.game_id, player_id, seat, record.seatName, record.players, record.cpus, record.points,
-            record.exact, record.rounds, record.clean, row.finished_at, record.twoWay])
+            record.exact, record.rounds, record.clean, row.finished_at, record.twoWay, record.team])
         }
       }
       if (rows.length < 10) return
@@ -140,6 +143,26 @@ export class RecordBook {
     }
     return { games: rows.length, counted: counted.length, analyzed: counted.filter((row) => row.result).length,
       bidding: average('call'), cardPlay: average('play') }
+  }
+
+  // A collaborative table shares its score, so each game is one line with everyone's name.
+  // Guests without an account are only counted.
+  async together(viewer) {
+    const names = `FROM bridge_game_records r LEFT JOIN bridge_player_names n ON n.player_id = r.player_id
+      LEFT JOIN bridge_player_profiles u ON u.player_id = r.player_id WHERE r.team`
+    const games = await this.pool.query(`SELECT * FROM (
+        SELECT *, rank() OVER (PARTITION BY two_way, players ORDER BY value DESC)::int AS rank,
+          row_number() OVER (PARTITION BY two_way, players ORDER BY value DESC, finished, game_id)::int AS position
+        FROM (SELECT r.game_id, r.two_way, r.players, max(r.points) AS value, max(r.rounds) AS rounds, max(r.finished_at) AS finished,
+            array_agg(coalesce(u.username, n.name, r.seat_name) ORDER BY r.seat) AS names, bool_or(r.player_id = $1) AS you
+          ${names} GROUP BY r.game_id, r.two_way, r.players) games
+      ) ranked WHERE position <= $2 ORDER BY position`, [viewer, recordLimit])
+    const careers = await this.pool.query(`SELECT r.player_id, max(coalesce(u.username, n.name, r.seat_name)) AS name, count(*)::int AS games,
+        sum(r.points)::int AS made, sum(r.rounds)::int AS rounds ${names} GROUP BY r.player_id`)
+    const { minimum, games: played, calls } = careerBoards(careers.rows.map((row) => ({ ...row, exact: row.made })), viewer)
+    const board = (twoWay) => Object.groupBy(games.rows.filter((row) => row.two_way === twoWay).map(({ rank, names, value, rounds, players, finished, you }) =>
+      ({ rank, names, guests: players - names.length, value, rounds, players, finished, you })), (row) => row.players)
+    return { oneWay: board(false), twoWay: board(true), career: { minimum, games: played, made: calls } }
   }
 
   async top(viewer, includeCpus) {
@@ -184,6 +207,7 @@ export class RecordBook {
       return { ...careerBoards(total, viewer),
         sizes: Object.fromEntries(Object.entries(bySize).map(([size, rows]) => [size, careerBoards(rows, viewer)])) }
     }
+    result.together = await this.together(viewer)
     result.career = { ...career(null), oneWay: career(false), twoWay: career(true) }
     return result
   }

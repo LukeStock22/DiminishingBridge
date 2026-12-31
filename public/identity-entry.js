@@ -110,11 +110,15 @@ function savedGame(row) {
   const link = element('a', 'account-game')
   link.href = '/?history=' + encodeURIComponent(row.game_id)
   const known = Number.isInteger(row.place)
-  link.append(element('b', 'account-place' + (row.place === 1 ? ' won' : ''), known ? ordinal(row.place) : '–'))
+  if (row.team) {
+    const badge = element('b', 'account-place')
+    badge.innerHTML = icon('group')
+    link.append(badge)
+  } else link.append(element('b', 'account-place' + (row.place === 1 ? ' won' : ''), known ? ordinal(row.place) : '–'))
   const detail = element('span')
   detail.append(
-    element('strong', '', known ? `${row.points} points` : 'Table ' + row.room_code),
-    element('small', '', (known ? `${row.players} players · ` : '') + new Date(row.finished_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })),
+    element('strong', '', row.team ? `${row.made} of ${row.rounds} rounds made` : known ? `${row.points} points` : 'Table ' + row.room_code),
+    element('small', '', (known || row.team ? `${row.players} players · ` : '') + new Date(row.finished_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })),
   )
   link.append(detail)
   link.insertAdjacentHTML('beforeend', icon('right'))

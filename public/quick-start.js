@@ -62,10 +62,10 @@ export function deckChoice(deck, family) {
 
 // Less common choices stay folded away. The same block serves the options here and the lobby.
 const option = (id, action, name, note, on) => `<div class="analysis-choice"><span><b id="${id}">${name}</b><small>${note}</small></span><button type="button" role="switch" aria-labelledby="${id}" aria-checked="${Boolean(on)}" data-do="${action}"><i></i></button></div>`
-export const advanced = ({ extra, hiddenTrump }, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
+export const advanced = ({ extra, hiddenTrump, team }, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
     ${more}
     ${option('hidden-choice', 'hidden-trump', 'Hidden trump', 'A random secret trump suit every round. A trump glows when it beats another suit. No live analysis, and these games stay out of the record book.', hiddenTrump)}
-    ${option('extra-choice', 'extra', 'Extra animations', 'Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.', extra)}</details>`
+    ${team ? '' : option('extra-choice', 'extra', 'Extra animations', 'Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.', extra)}</details>`
 
 export function cpuChoices(profiles, analysis, { extra, hiddenTrump }, family) {
   const id = quickDeck()

@@ -49,6 +49,7 @@ import {
   changeView,
   comparisonNote,
 } from './coach.js'
+import { roundMade, roundMarks, teamRules, unclaimed } from './team.js'
 import { findIcons, iconFor, iconGroups, iconTaken, playerIcons } from './avatars.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -319,7 +320,8 @@ function restoreReview() {
   if (place && !place.open) return
   mobilePanel = 'recap'
   setCoach(true)
-  if (!place || place.overall) overall = true
+  if (data.view.team && !place) review = playerMoves(data.history, data.seat)[0].index
+  else if (!place || place.overall) overall = true
   else {
     review = place.index
     section = place.section
@@ -433,6 +435,8 @@ function analyzeGame() {
   // The end of a hidden trump game tells which suit each round had. Its review uses it throughout.
   if (data.view?.secret && data.history)
     for (const { before } of data.history) before.trump = data.results[before.round - 1].trump
+  // The models assume everyone plays to win alone, so a collaborative review only replays the moves.
+  if (data.view?.team && data.view.phase === 'over') return
   syncOpportunities(data)
   syncAnalysis(data)
 }
@@ -455,7 +459,7 @@ function receive(next) {
   const before = next.code === data?.code ? data.view : undefined
   if (review < 0) playSound(soundFor(before, next.view, next.scores, next.seat))
   const ended = before && next.view?.phase === 'over' && before.phase !== 'over'
-  const exact = before && next.view?.phase === 'round' && before.phase !== 'round' && next.view.me >= 0 && next.view.calls[next.view.me] === next.view.won[next.view.me]
+  const exact = before && next.view?.phase === 'round' && before.phase !== 'round' && next.view.me >= 0 && (next.view.team ? roundMade(next.view) : next.view.calls[next.view.me] === next.view.won[next.view.me])
   judgeOwn(before, next)
   if (['round', 'over'].includes(next.view?.phase) || next.code !== data?.code) stopReactions()
   data = next
@@ -481,7 +485,7 @@ function receive(next) {
     render()
     // Another player's icon or analysis switch should not clear a card chosen on a phone.
     if (smallScreen.matches && chosen !== undefined && isTurn()) selectCard(chosen)
-    if (ended) burst($('.winner'), { count: 110 })
+    if (ended && (!data.view.team || data.scores[0])) burst($('.winner'), { count: 110 })
     else if (exact) burst($('.exact-stamp'), { count: 26, duration: 1500, power: 0.5 })
   }
   // A newer update can arrive before the transition draws. It uses the latest data.
@@ -500,7 +504,7 @@ const tricksDone = (v) => (v.hidden ?? 0) + v.played.length / v.active.length
 const isTurn = () => review < 0 && !data.bidReveal && !lesson?.state.waiting && view.phase === 'play' && view.turn === view.me
 // Someone who left a finished game is not offline in its review or in a saved game.
 const isAway = (p) => !p.level && !p.online && !data.archive && review < 0
-const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me]
+const isCalling = () => view.phase === 'call' && view.me >= 0 && !view.called[view.me] && (!view.team || view.turn === view.me)
 
 // Decreasing games are the usual kind, so only the others point out where the next round goes.
 function direction({ sizes, round, size }) {
@@ -512,8 +516,9 @@ function tableInfo() {
   return `<div class="tableinfo">
     <strong>${title(view)} ${view.round <= view.rounds ? `<span>of ${view.rounds}${direction(view)}</span>` : ''}</strong>
     <span class="divider"></span>
-    <span>${icon('cards')}${countText(view.size, 'card')} each</span>
+    <span>${icon('cards')}${countText(view.size, 'card')}${view.team ? '' : ' each'}</span>
     <span class="trump">${view.secret ? icon('lock') + 'Trump hidden' : icon('spade') + 'Spades trump'}</span>
+    ${view.team && data.results.length ? `<span class="team-score">${icon('check')}${view.scores[0]}/${view.round - Number(!['round', 'over'].includes(view.phase))} made</span>` : ''}
   </div>`
 }
 function fan(count) {
@@ -552,9 +557,10 @@ function badge(i) {
       : phase === 'call'
         ? called[i] || made !== null
           ? `<span class="ready">Called ${made ?? icon('check')}</span>`
-          : 'Calling…'
+          : tableView.team && tableView.turn !== i ? 'Waiting' : 'Calling…'
+        : tableView.team && won[i] === calls[i] ? `<span class="ready">${won[i]} / ${calls[i]}<span class="unit"> tricks</span></span>`
         : won[i] + ' / ' + calls[i] + '<span class="unit"> tricks</span>'
-  return `${avatar(player(i))}<div><strong>${selfName(i)}</strong><small>${status}</small></div><span class="points"><b>${liveScores(tableView)[i]}</b><small>pts</small></span>`
+  return `${avatar(player(i))}<div><strong>${selfName(i)}</strong><small>${status}</small></div>${tableView.team ? '' : `<span class="points"><b>${liveScores(tableView)[i]}</b><small>pts</small></span>`}`
 }
 function seat(i, pos, phone) {
   const p = player(i)
@@ -676,23 +682,30 @@ const shownTrump = () => (review >= 0 && view.secret ? ' · Trump ' + '♦♣♥
 function center() {
   const { phase, me, calls, turn, trick, won, size } = tableView
   if (phase === 'call') {
+    const left = unclaimed(tableView)
+    const open = `<p class="unclaimed">${left} of ${countText(size, 'trick')} unclaimed</p>`
+    if (review >= 0 && view.team)
+      return `<div class="call"><h2>${selfName(me)} ${data.history[review].given ? 'got the remaining' : 'called'} ${data.history[review].action}</h2>${open}${view.secret ? `<p>${title(view)}${shownTrump()}</p>` : ''}</div>`
+    if (view.team && !isCalling())
+      return `<div class="call"><h2>${selfName(turn)} is calling</h2>${open}</div>`
+    const most = view.team ? left : size
     if (review >= 0)
       return `<div class="call"><h2>${selfName(me)} called ${data.history[review].action}</h2>${view.secret ? `<p>${title(view)}${shownTrump()}</p>` : ''}</div>`
     if (isCalling())
       return `<div class="call">
       <div class="flourish">◆</div>
-      <h2>Make your call</h2><p>How many tricks will you win?</p>
+      <h2>Make your call</h2>${view.team ? open : '<p>How many tricks will you win?</p>'}
       <div class="actions"><div class="stepper">
         <button data-do="minus" aria-label="Decrease call" ${bid === 0 ? 'disabled' : ''}>${icon('minus')}</button>
         <output>${bid}</output>
-        <button data-do="plus" aria-label="Increase call" ${bid === size ? 'disabled' : ''}>${icon('plus')}</button>
+        <button data-do="plus" aria-label="Increase call" ${bid === most ? 'disabled' : ''}>${icon('plus')}</button>
       </div><button class="gold" data-do="lock">${icon('lock')}Lock call</button></div>
     </div>`
     return `<div class="call"><h2>${me < 0 ? 'Playoff' : 'You called ' + calls[me]}</h2><p>Waiting for calls…</p></div>`
   }
   const status =
     phase === 'trick'
-      ? selfName(turn) + ' won the trick'
+      ? view.team && won[turn] > calls[turn] ? selfName(turn) + ' went over' : selfName(turn) + ' won the trick'
       : isTurn()
         ? trick.length && view.hand.some((c) => suit(c) === suit(trick[0].card))
           ? 'Follow ' + ['diamonds', 'clubs', 'hearts', 'spades'][suit(trick[0].card)]
@@ -731,6 +744,14 @@ function panelPicker() {
 
 function board() {
   const { active, phase, calls, won, called } = tableView
+  if (view.team)
+    return `<section class="panel board">
+    <div class="paneltitle"><h2>${icon('group')}Table</h2><button class="plain" aria-label="Every round" data-do="scores">${icon('expand')}</button></div>
+    <table><thead><tr><th>Player</th><th>Call</th><th>Won</th></tr></thead><tbody>${active.map((_, i) => {
+      const p = player(i)
+      return `<tr class="${i === view.me ? 'you' : ''}"><td><button class="identity player-link" data-do="profile" data-id="${i}" aria-label="View ${view.active[i] === data.seat ? 'your' : selfName(i)} rounds">${avatar(p)}<span><strong>${selfName(i)}</strong><small>${isAway(p) ? 'Offline' : phase === 'call' && tableView.turn === i ? 'Calling…' : 'Human'}</small></span></button></td>
+      <td>${calls[i] ?? '–'}</td><td>${phase === 'call' ? '–' : won[i]}</td></tr>`
+    }).join('')}</tbody></table></section>`
   const scores = liveScores(tableView)
   if (review < 0 && (phase === 'over' || active.length < data.players.length)) {
     const rows = data.players.map((p, seat) => ({ p, seat, i: active.indexOf(seat) }))
@@ -865,6 +886,7 @@ function render() {
   // Live analysis has nothing to say between rounds, so a phone goes straight to the scores.
   const resting = review < 0 && finished
   const others = view.active.length - (view.me < 0 ? 0 : 1)
+  const graded = nav && !view.team
   root.innerHTML = `${nav ? reviewTabs(data, nav.seat, { avatar, escape }) : ''}<div class="layout ${lesson ? 'solo' : ''}"><div class="game">
     ${nav ? reviewTools(nav) : lesson ? lessonStrip() : tableInfo()}
     <section class="stage ${isTurn() || isCalling() ? 'my-turn' : ''} ${view.active.length > 4 ? 'crowd' : ''} ${view.active.length > 5 ? 'many' : ''} ${view.hand.length > 14 ? 'deep' : ''} ${review >= 0 ? 'reviewing' : ''} ${others % 2 && others > 1 ? 'narrow-seats' : ''} ${others > 7 ? 'packed' : ''} ${view.active.length > 7 ? 'two-rows' : ''}" style="--rows:${others === 9 ? 3 : Math.floor(others / 2)};--levels:${Math.ceil(others / 2)};--lines:${view.active.length > 5 ? 2 : 1};--across:${view.active.length > 5 ? Math.ceil(view.active.length / 2) : view.active.length}">
@@ -882,12 +904,12 @@ function render() {
           </div>`
           : `<span><i class="dot"></i>${review >= 0 ? 'Game review' : lesson ? 'Practice hand' : practice ? 'Practice table' : 'Table ' + data.code}${review < 0 && view.known && !practice ? ' · All Hands' : ''}</span>`
       }
-      ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
+      ${away >= 0 && data.host && review < 0 && !view.team ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
       ${review < 0 ? `<button class="plain sound-toggle" data-do="sound" aria-label="Sound and vibration" title="Sound and vibration" aria-pressed="${soundOn()}">${icon(soundOn() ? 'sound' : 'mute')}</button>` : ''}
       ${fixedColors() ? '' : `<button class="plain deck-toggle" data-do="deck" aria-label="Four-color deck" title="Four-color deck" aria-pressed="${deckStyle() === 'four'}"><i>♦</i><i>♣</i><i>♥</i><i>♠</i></button>`}
     </div>
-  </div>${lesson ? '' : `<aside data-panel="${plain || resting ? 'board' : mobilePanel}">${plain || resting ? '' : panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}${plain ? '' : '<section class="panel" id="coach"></section>'}${review >= 0 ? board() : ''}</aside>`}</div>`
+  </div>${lesson ? '' : `<aside data-panel="${plain || resting || view.team ? 'board' : mobilePanel}">${plain || resting || view.team ? '' : panelPicker()}${graded ? '<section id="recap" class="panel"></section>' : board()}${plain || view.team ? '' : '<section class="panel" id="coach"></section>'}${graded ? board() : ''}</aside>`}</div>`
   if (nav) {
     const tabs = $('.review-tab-list')
     const tab = tabs.querySelector('[aria-current="page"]')
@@ -932,7 +954,8 @@ function lobby() {
     <h2>Table lobby</h2>
     <button class="outline copy" data-do="copy">Table ${code} ${canShare() ? icon('share') + ' Share invite' : icon('copy') + ' Copy invite link'}</button>
     <div class="lobby-tools"><button class="outline" data-do="icons">Change icon</button>
-    ${host ? `<button class="outline" data-do="access" ${data.hiddenTrump ? 'disabled' : ''}>Live analysis · ${allowed ? allowed + ' on' : 'Off'}</button>` : `<span>${!analysis ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
+    ${host ? `<button class="outline" data-do="access" ${data.hiddenTrump || data.team ? 'disabled' : ''}>Live analysis · ${allowed ? allowed + ' on' : 'Off'}</button>` : `<span>${!analysis ? 'Live analysis off' : allHands ? 'Live analysis and All Hands on' : 'Live analysis on'}</span>`}</div>
+    ${host || data.team ? `<div class="team-choice">${host ? `<div class="review-sections" role="group" aria-label="Game mode"><button data-do="team" data-id="0" aria-pressed="${!data.team}">Competitive</button><button data-do="team" data-id="1" aria-pressed="${data.team}">Collaborative</button></div>` : '<b>Collaborative</b>'}<button class="plain" data-do="team-rules" aria-label="About collaborative games">${icon('info')}</button></div>` : ''}
     ${players
       .map(
         (p, i) => `<div class="member">${avatar(p)}<strong>${escape(p.name)}</strong>
@@ -942,12 +965,12 @@ function lobby() {
       .join('')}
     ${
       host
-        ? `<div class="addcpu"><select id="difficulty" aria-label="CPU difficulty">
+        ? `${data.team ? '' : `<div class="addcpu"><select id="difficulty" aria-label="CPU difficulty">
     ${Object.keys(cpuProfiles)
       .map((level) => `<option value="${level}" ${level === 'Medium' ? 'selected' : ''}>${level === 'God' ? 'God mode ⚠' : level === 'Greedy' ? 'Greedy ⚠' : level}</option>`)
       .join('')}
     </select><button class="outline" data-do="cpu" ${players.length === 10 ? 'disabled' : ''}>${icon('plus')}Add CPU</button></div>
-    <p class="profile-hint" id="profile-hint">${cpuProfiles.Medium}</p>
+    <p class="profile-hint" id="profile-hint">${cpuProfiles.Medium}</p>`}
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
@@ -963,7 +986,25 @@ function moveMark({ place, moved }) {
 }
 const placeHead = '<th class="place" aria-label="Place"></th>'
 
+// The whole table shares one result, so there are no places or points for each player.
+function teamResults() {
+  const { results, scores, players } = data
+  const over = view.phase === 'over'
+  const made = roundMade(view)
+  const slip = view.won.findIndex((w, i) => w > view.calls[i])
+  const latest = `<p class="${made ? 'exact-stamp' : 'team-lost'}">${made ? icon('check') + 'Everyone made it <b>+1</b>' : selfName(slip) + ' went over'}</p>`
+  const table = `<table><thead><tr><th>Player</th><th>Call</th><th>Won</th></tr></thead><tbody>${view.active.map((seat, i) =>
+    `<tr class="${seat === data.seat ? 'you' : ''}"><td>${selfName(i)}</td><td>${view.calls[i]}</td><td class="${i === slip ? 'over' : ''}">${view.won[i]}</td></tr>`).join('')}</tbody></table>`
+  if (over)
+    return `<div class="results team-results"><div class="winner"><div class="team-faces">${players.map(avatar).join('')}</div><h2>${scores[0]} of ${view.rounds} rounds made</h2></div>
+      ${roundMarks(results, view.rounds)}
+      <div class="result-actions"><button class="gold" data-do="review">Review game</button>${data.host ? '<button class="outline" data-do="rematch">Play again</button>' : ''}<button class="outline" data-do="share-result">Share result</button></div></div>`
+  return `<div class="results round-results team-results"><h2>${title(view)} ${made ? 'made' : 'lost'}</h2>${latest}
+    ${data.host ? `<button class="gold" data-do="next">Next round ${icon('right')}</button>` : 'Waiting for the host…'}
+    ${roundMarks(results, view.rounds)}<div class="results-table">${table}</div></div>`
+}
 function results() {
+  if (view.team) return teamResults()
   const over = view.phase === 'over'
   const latest = data.results.at(-1)
   const moves = movement(data.scores, data.results)
@@ -1109,6 +1150,12 @@ function showJoin(code = '') {
   roomForm(code)
 }
 function showProfile(i) {
+  if (view.team) {
+    const rounds = (review < 0 ? data.results : data.results.slice(0, view.round - 1)).map(({ calls, won }, j) =>
+      `<tr><td>${j + 1}</td><td>${calls[i]}</td><td>${won[i]}</td><td>${won[i] > calls[i] ? 'Went over' : won[i] === calls[i] ? 'Exact' : 'Cut short'}</td></tr>`)
+    return dialog(selfName(i) + ' · Rounds', `${view.active[i] === data.seat && review < 0 && !data.archive ? '<button class="outline full" data-do="icons">Change icon</button>' : ''}${
+      rounds.length ? `<table><thead><tr><th>Round</th><th>Call</th><th>Won</th><th>Result</th></tr></thead><tbody>${rounds.join('')}</tbody></table>` : '<p>Finished rounds will appear here.</p>'}`)
+  }
   if (!view.profiles?.[i])
     return dialog(selfName(i), '<p>Player history is available at new tables.</p>')
   dialog(
@@ -1147,6 +1194,11 @@ function profileDetails(i) {
 function showScores() {
   const { players } = data
   const results = review < 0 ? data.results : data.results.slice(0, view.round - 1)
+  if (view.team)
+    return dialog('Every round', `<div class="scroll" id="full-scores"><table><thead><tr><th>Round</th>${players.map((p, j) => `<th${j === data.seat ? ' class="you"' : ''}>${j === data.seat ? 'You' : escape(p.name)}</th>`).join('')}<th>Table</th></tr></thead><tbody>
+      ${results.map((r, i) => `<tr><td>${i + 1}</td>${r.calls.map((call, j) => `<td${j === data.seat ? ' class="you"' : ''}>${r.won[j]}/${call}</td>`).join('')}<td>${roundMade(r) ? '+1' : '–'}</td></tr>`).join('')}
+      <tr class="highlight"><td>Total</td><td colspan="${players.length}"></td><td>${results.filter(roundMade).length}</td></tr></tbody></table></div>`,
+      '<p>Tricks won out of tricks called. The table scores 1 when everyone matches.</p>')
   // The round being played counts its tricks so far, so the total matches the scoreboard.
   const playing = ['play', 'trick'].includes(tableView.phase)
   const rounds = playing ? [...results, { active: view.active, earned: tableView.won }] : results
@@ -1198,6 +1250,8 @@ const rules = `<h3>Goal</h3>
 <h3>Score and win</h3>
 <p>Earn one point for each trick won, plus 10 points if your trick total exactly matches your bid. For example, bid 2 and win 2 for 12 points. Bid 0 and win 0 for 10 points. Bid 2 and win 3 for 3 points.</p>
 <p>After the last round, the highest total wins. If players tie for the lead, only those players play one-card playoff rounds until one player leads.</p>
+<h3>Collaborative games</h3>
+${teamRules}
 <h3>Using live analysis</h3>
 <p>Live analysis estimates outcomes for your choices. On mobile, tap a card to select it, then tap it again, tap the middle of the board, or press Play to confirm. Open Details for more information. The numbers are estimates, so you can make a good decision and still miss your bid.</p>`
 
@@ -1324,6 +1378,10 @@ document.addEventListener('click', async (event) => {
       if (button.closest('.lobby')) return send('extra', on)
       return button.setAttribute('aria-checked', String(wantsExtra(on)))
     }
+    case 'team':
+      return send('team', Boolean(value))
+    case 'team-rules':
+      return dialog('Collaborative', teamRules)
     case 'hidden-trump': {
       const on = button.getAttribute('aria-checked') !== 'true'
       if (button.closest('.lobby')) return send('hiddenTrump', on)
@@ -1356,7 +1414,7 @@ document.addEventListener('click', async (event) => {
       return send('cpu', $('#difficulty').value)
     case 'minus':
     case 'plus':
-      bid = Math.min(view.size, Math.max(0, bid + (action === 'plus' ? 1 : -1)))
+      bid = Math.min(view.team ? unclaimed(view) : view.size, Math.max(0, bid + (action === 'plus' ? 1 : -1)))
       $('.call').outerHTML = center()
       ;($(`.stepper [data-do=${action}]:enabled`) ?? $('.stepper button:enabled'))?.focus({ preventScroll: true })
       return refreshCoach()
@@ -1449,6 +1507,10 @@ document.addEventListener('click', async (event) => {
       section = 'all'
       showCompleted = false
       review = -1
+      if (view.team) {
+        goToMove(playerMoves(data.history, data.seat)[0].index)
+        return scrollTo({ top: 0 })
+      }
     // falls through
     case 'overall':
       overall = true

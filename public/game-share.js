@@ -1,9 +1,11 @@
 import { ordinal } from './daily-share.js'
 import { orderOf, roundOrders, twoWay } from './rules.js'
 import { standings } from './standings.js'
+import { teamShareText } from './team.js'
 
 // One square per round in the same colors as the site. Other people's names are left out.
 export function gameShareText({ players, scores, results, seat, view }, url) {
+  if (view?.team) return teamShareText({ players, scores, results, view }, url)
   const order = orderOf(view?.sizes)
   // A game that goes both ways turns around on a new line.
   const turn = twoWay(order) ? (view.sizes.length + 1) / 2 : 0

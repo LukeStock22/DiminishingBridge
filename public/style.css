@@ -3939,3 +3939,23 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .trump-glow .glow-spark { opacity: 0; stroke: #fff; stroke-width: 6; stroke-dasharray: .02 .98; stroke-linecap: round; filter: blur(1.6px); }
 .played.trumped { z-index: 2; }
 .trumped small { color: #a9efff; }
+
+/* Collaborative games. */
+.team-choice { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 14px 0; }
+.team-choice .review-sections { flex: 1; margin: 0; }
+.team-choice .review-sections button { flex: 1; }
+.team-score { color: #75dab0; }
+.team-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 420px; margin: 12px auto; }
+.team-marks i { width: 12px; height: 12px; border: 1px solid var(--line); border-radius: 3px; }
+.team-marks .made { border-color: #75dab0; background: #75dab0; }
+.team-marks .lost { border-color: #ff9d92; background: #d9584c; }
+.team-faces { display: flex; }
+.team-results .winner { flex-direction: column; gap: 8px; }
+.team-results .winner .avatar { width: 40px; height: 40px; margin: 0 -5px; }
+.results .team-lost, .team-results .over { color: #ff9d92; font-weight: 700; }
+.team-score { white-space: nowrap; }
+@media (max-width: 400px) {
+  .tableinfo:has(.team-score) { gap: 6px; white-space: nowrap; }
+  .tableinfo:has(.team-score) .trump { padding: 4px 6px; }
+  .tableinfo:has(.team-score) .divider { display: none; }
+}

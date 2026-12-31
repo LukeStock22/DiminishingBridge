@@ -1,3 +1,5 @@
+import { roundMade } from './team.js'
+
 // Optional sounds and vibration. Off until the player turns them on.
 const key = 'bridge.sound'
 let context
@@ -49,14 +51,14 @@ export function soundFor(previous, next, scores, seat) {
   if (previous.round !== next.round && next.phase === 'call') return 'deal'
   const mine = next.me >= 0
   if (previous.phase !== next.phase && next.phase === 'over')
-    return scores?.[seat] === Math.max(...(scores ?? [])) ? 'win' : 'round'
+    return scores?.[seat] === Math.max(...(scores ?? [])) && scores?.[seat] > 0 ? 'win' : 'round'
   if (previous.phase !== next.phase && next.phase === 'round')
-    return mine && next.calls[next.me] === next.won[next.me] ? 'exact' : 'round'
+    return mine && (next.team ? roundMade(next) : next.calls[next.me] === next.won[next.me]) ? 'exact' : 'round'
   if (next.trick.length > previous.trick.length) {
     if (next.phase === 'trick') return mine && next.turn === next.me ? 'trick' : 'card'
     return mine && next.turn === next.me ? 'turn' : 'card'
   }
-  const waiting = (view) => view.phase === 'play' && view.turn === view.me
+  const waiting = (view) => (view.phase === 'play' || (view.team && view.phase === 'call')) && view.turn === view.me
   return mine && waiting(next) && !waiting(previous) ? 'turn' : null
 }
 

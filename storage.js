@@ -25,6 +25,7 @@ export function roomSnapshot(room) {
     bidReveal: room.bidReveal ?? null,
     extra: Boolean(room.extra),
     hiddenTrump: Boolean(room.hiddenTrump),
+    team: Boolean(room.team),
     order: room.order ?? 'down',
     deck: room.deck ?? null,
   }
@@ -48,6 +49,7 @@ export function restoreRoom(snapshot) {
     bidReveal: snapshot.bidReveal && snapshot.bidReveal.endsAt > Date.now() ? snapshot.bidReveal : null,
     extra: Boolean(snapshot.extra),
     hiddenTrump: Boolean(snapshot.hiddenTrump),
+    team: Boolean(snapshot.team),
     order: snapshot.order ?? 'down',
     deck: snapshot.deck ?? null,
   }
@@ -396,6 +398,7 @@ export class GameStore {
     const finals = await this.finalScores(result.rows.map((row) => row.game_id))
     return result.rows.map((row) => {
       const scores = finals.get(row.game_id)
+      if (scores?.team) return { ...row, ...scores }
       const points = scores?.[row.seat]
       if (!Number.isFinite(points)) return row
       return { ...row, points, players: scores.length, place: 1 + scores.filter((score) => score > points).length }
@@ -410,7 +413,9 @@ export class GameStore {
       const result = await this.pool.query('SELECT game_id, snapshot FROM bridge_game_archives WHERE game_id = ANY($1::uuid[])',
         [missing.slice(i, i + 10)])
       for (const row of result.rows) {
-        const scores = JSON.parse(await unzip(row.snapshot)).game?.scores ?? null
+        const game = JSON.parse(await unzip(row.snapshot)).game
+        // A collaborative table shares one score, so nobody has a place.
+        const scores = game?.team ? { team: true, made: game.scores[0], rounds: game.rounds, players: game.scores.length } : game?.scores ?? null
         found.set(row.game_id, scores)
         this.finals.set(row.game_id, scores)
         if (this.finals.size > 5000) this.finals.delete(this.finals.keys().next().value)

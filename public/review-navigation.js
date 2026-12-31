@@ -71,11 +71,11 @@ export function switchPlayer(history, index, seat, section = 'all') {
 }
 
 // Overall first, then you, then everyone else in seat order. seat is undefined on Overall.
-export function reviewTabs({ players, seat: own }, seat, { avatar, escape }) {
+export function reviewTabs({ players, seat: own, view }, seat, { avatar, escape }) {
   const order = [own, ...players.keys()].filter((id, i, all) => players[id] && all.indexOf(id) === i)
   const tab = (id) => `<button data-do="review-player" data-id="${id}" class="${id === own ? 'own' : ''}" aria-current="${id === seat ? 'page' : 'false'}">${avatar(players[id])}<span>${id === own ? 'You' : escape(players[id].name)}</span></button>`
   return `<nav class="review-tabs" aria-label="Game review">
-    <div class="review-tab-list"><button data-do="overall" aria-current="${seat === undefined ? 'page' : 'false'}">${icon('chart')}<span>Overall</span></button>${order.map(tab).join('')}</div>
+    <div class="review-tab-list">${view?.team ? '' : `<button data-do="overall" aria-current="${seat === undefined ? 'page' : 'false'}">${icon('chart')}<span>Overall</span></button>`}${order.map(tab).join('')}</div>
     <button class="plain" data-do="exit" aria-label="Exit review" title="Exit review">${icon('x')}<span>Exit review</span></button>
   </nav>`
 }

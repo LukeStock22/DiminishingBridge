@@ -43,3 +43,4 @@ dialog:has(#records) { width: min(760px, 95vw); }
   nav .plain, nav .daily-launch { width: 35px; }
   nav .gold { margin-left: 4px; }
 }
+.record-team .record-list strong { white-space: normal; }

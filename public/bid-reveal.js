@@ -13,7 +13,7 @@ export function bidReveal(view, players, seat, escape, timing) {
     : ''
   const elapsed = Math.max(0, timing.duration - timing.remaining)
   return `<section class="bid-reveal ${view.calls.length <= 5 ? 'reveal-few' : ''}" role="status" aria-live="polite" style="--elapsed:-${elapsed}ms">
-    <h2>Bids revealed</h2>
+    <h2>${view.team ? 'Bids are in' : 'Bids revealed'}</h2>
     <div class="reveal-bids">${view.calls.map((call, i) => `<div class="${call === high ? 'highest' : ''}"><span>${tied.length > 1 && call === high ? `<i style="background:${colors[tied.indexOf(i)]}">${tied.indexOf(i) + 1}</i> ` : ''}${name(i)}</span><b>${call}</b></div>`).join('')}</div>
     ${tied.length > 1 ? '<p>Highest bid tied · choosing the first leader</p>' + wheel : ''}
     <strong class="reveal-leader ${tied.length > 1 ? 'spinning' : ''}">${view.active[view.turn] === seat ? 'You lead' : name(view.turn) + ' leads'} the first trick</strong>

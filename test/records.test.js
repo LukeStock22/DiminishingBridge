@@ -25,7 +25,7 @@ function finished({ scores, results, cpus = [], cutoffs = null, prefix = 'user' 
 
 test('a game counts only when every round is known to have had live analysis off for that seat', () => {
   const clean = finished({ scores: [30, 20], results: [round(2, [false, true], [0]), round(2, [false, false], [0, 1])] })
-  assert.deepEqual(gameRecord(clean, 0), { seatName: 'Seat 0', players: 2, cpus: 0, points: 30, exact: 2, rounds: 2, twoWay: false, clean: true })
+  assert.deepEqual(gameRecord(clean, 0), { team: false, seatName: 'Seat 0', players: 2, cpus: 0, points: 30, exact: 2, rounds: 2, twoWay: false, clean: true })
   assert.equal(gameRecord(clean, 1).clean, false, 'one round with analysis rules the game out')
   const older = finished({ scores: [30, 20], results: [round(2, [false, false]), round(2, undefined)] })
   assert.equal(gameRecord(older, 0).clean, false, 'a round without the field is unknown')
@@ -157,4 +157,36 @@ test('career records need five games in each measure and share ranks on a tie', 
   assert.deepEqual(career.bidding.map((row) => row.name), ['ann', 'dan'], 'four analyzed games are not enough for an average')
   assert.equal(career.games, 4)
   assert.equal(JSON.stringify(career).includes('player_id'), false)
+})
+
+test('collaborative games have their own section, with one line per game', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const store = new GameStore({}, { query: (...args) => db.query(...args) })
+  await store.initialize()
+  await db.query(`CREATE TABLE bridge_game_analysis (game_id uuid NOT NULL, player_id text NOT NULL, version integer NOT NULL,
+    result jsonb NOT NULL, PRIMARY KEY (game_id, player_id, version))`)
+  const scheduled = []
+  const book = new RecordBook(store, { schedule: (...args) => scheduled.push(args) })
+  await book.initialize()
+  const { gzipSync } = await import('node:zlib')
+  async function archive(made, extra = {}) {
+    const id = randomUUID()
+    const saved = finished({ scores: [made, made, made], results: Array.from({ length: 17 }, () => round(3, [false, false, false])) })
+    Object.assign(saved.game, { team: true, rounds: 17, sizes: Array.from({ length: 17 }, (_, i) => 17 - i) }, extra)
+    await db.query('INSERT INTO bridge_game_archives (game_id, room_code, snapshot) VALUES ($1, $2, $3)', [id, 'ABC234', gzipSync(JSON.stringify(saved))])
+    for (const [seat, owner] of ['ann', 'bob'].entries()) await db.query('INSERT INTO bridge_game_players (game_id, player_id, seat) VALUES ($1, $2, $3)', [id, owner, seat])
+  }
+  for (const made of [3, 9, 9, 5, 4, 1]) await archive(made)
+  await archive(17, { secret: true })
+  await book.remember('ann', 'ann.smith')
+  const records = await book.top('ann', true)
+  assert.deepEqual([{ ...records.points }, records.career.games, records.pending, scheduled], [{}, 0, 0, []], 'the other boards ignore them')
+  const { oneWay, twoWay, career } = records.together
+  assert.deepEqual({ ...twoWay }, {})
+  assert.deepEqual(oneWay[3].map((row) => [row.rank, row.value, row.rounds]), [[1, 9, 17], [1, 9, 17], [3, 5, 17], [4, 4, 17], [5, 3, 17]])
+  assert.deepEqual([oneWay[3][0].names, oneWay[3][0].guests, oneWay[3][0].you], [['ann.smith', 'Seat 1'], 1, true])
+  assert.deepEqual(career.made.map((row) => [row.name, row.value, row.games]), [['ann.smith', 30.4, 6], ['Seat 1', 30.4, 6]])
+  assert.equal(JSON.stringify(records).includes('player_id'), false)
+  assert.deepEqual((await store.listArchives('ann')).map((row) => [row.team, row.made, row.rounds, row.players]).filter((row) => row[1] === 9)[0], [true, 9, 17, 3])
 })

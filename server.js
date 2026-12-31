@@ -266,17 +266,27 @@ async function save(room) {
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const validIcon = (value) => Number.isInteger(value) && value >= 0 && value < playerIcons.length
 const levels = Object.keys(cpuProfiles)
-// Live analysis assumes spades are trump, so hidden trump tables play without it.
+// Live analysis assumes spades are trump and everyone plays to win alone.
+const withoutAnalysis = (room) => Boolean(room.hiddenTrump || room.team)
+function stopAnalysis(room) {
+  if (withoutAnalysis(room)) for (const p of room.players) p.analysis = p.allHands = false
+}
 function hideTrump(room, on) {
   room.hiddenTrump = on
-  if (on) for (const p of room.players) p.analysis = p.allHands = false
+  stopAnalysis(room)
+}
+// Collaborative tables are for people only, so any CPUs already added leave.
+function playTogether(room, on) {
+  room.team = on
+  stopAnalysis(room)
+  if (on) room.players = room.players.filter((p) => !p.level)
 }
 function startGame(room) {
   for (const p of room.players) {
     p.strategy = resolveProfile(p.level, () => randomInt(2 ** 32) / 2 ** 32)
     p.coach = true
   }
-  room.game = new Game(room.players.length, undefined, room.order, room.hiddenTrump)
+  room.game = new Game(room.players.length, undefined, room.order, room.hiddenTrump, room.team)
   room.gameId = randomUUID()
   room.gameOwners = room.players.map((p) => p.userId || null)
   room.gameOwnerCutoffs = room.players.map(() => null)
@@ -456,8 +466,9 @@ function sendTable(room, p) {
     live: live(p),
     withoutAnalysis: Boolean(game && p.analysis === false),
     view: playerView(game, seat, p, room.extra),
-    extra: Boolean(room.extra),
+    extra: Boolean(room.extra && !room.team),
     hiddenTrump: Boolean(room.hiddenTrump),
+    team: Boolean(room.team),
     order: room.order ?? 'down',
     scores: game?.scores,
     results: publicResults(game),
@@ -535,6 +546,8 @@ function react(room, { round, seat, move, kind }) {
   const { game } = room
   // Bids and cards are judged with spades as trump. Busted bids need no judging.
   if (game.secret && kind !== 'bust') return
+  // Reactions tease single players, and a bust ends a collaborative round at once.
+  if (game.team) return
   if (!room.extra || !['call', 'play', 'trick'].includes(game.phase) || round !== game.results.length + 1) return
   room.referee ??= new Referee()
   room.referee.start(round)
@@ -696,7 +709,7 @@ sockets.on('connection', (ws, request) => {
         Number.isInteger(value) &&
         players[value] &&
         !players[value].level &&
-        !room.hiddenTrump
+        !withoutAnalysis(room)
       ) {
         players[value].analysis = !players[value].analysis
         if (!players[value].analysis) players[value].allHands = false
@@ -713,11 +726,13 @@ sockets.on('connection', (ws, request) => {
         room.extra = value
       } else if (type === 'hiddenTrump' && !game && typeof value === 'boolean') {
         hideTrump(room, value)
+      } else if (type === 'team' && !game && typeof value === 'boolean') {
+        playTogether(room, value)
       } else if (type === 'order' && !game && typeof value === 'string' && Object.hasOwn(roundOrders, value)) {
         room.order = value
       } else if (type === 'deck' && !game && mayUse(player, value)) {
         room.deck = value
-      } else if (type === 'cpu' && !game && levels.includes(value)) {
+      } else if (type === 'cpu' && !game && !room.team && levels.includes(value)) {
         add(room, null, null, value)
       } else if (
         type === 'remove' &&
@@ -728,7 +743,7 @@ sockets.on('connection', (ws, request) => {
       ) {
         const [removed] = players.splice(value, 1)
         removed.ws?.close(4002)
-      } else if (type === 'replace' && Number.isInteger(value) && players[value] && !players[value].ws && !players[value].level) {
+      } else if (type === 'replace' && !game?.team && Number.isInteger(value) && players[value] && !players[value].ws && !players[value].level) {
         if (game && room.gameOwnerCutoffs) room.gameOwnerCutoffs[value] = game.history.length
         players[value].level = players[value].strategy = 'Medium'
         delete players[value].userId
