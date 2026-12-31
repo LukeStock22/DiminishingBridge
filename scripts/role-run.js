@@ -12,6 +12,7 @@ export const shards = Array.from({ length: 6 }, (_, i) => 'fresh' + i)
 export const plans = {
   fit: [4 * count, 0, 104, 141000000],
   points: [120000, 48000, 20, 142000000],
+  must: [0, 48000, 10, 145000000],
   context: [36000, 12000, 10, 143000000],
   ...Object.fromEntries(shards.map((k, i) => [k, [0, 1152, 1, 144000000 + i * 1152]])),
 }
@@ -26,6 +27,10 @@ export function screen(k, r) {
       ['hitDelta', 'winDelta'],
       groups(['Medium', 'Easy', 'Learned', 'NoisyMedium', 'early', 'late']),
     )
+  if (k === 'must') {
+    assert.equal(r.all.logDelta.n, 48000)
+    return grade(r.must, 'logDelta', -1, r.must.logDelta.n, ['cardDelta'])
+  }
   if (k === 'context') return grade(r.all, 'logDelta', -1, 12000, ['cardDelta'], groups([3, 4, 5, 6]))
   assert.equal(k, 'fresh')
   const result = grade(
@@ -95,7 +100,13 @@ async function main(k) {
   let study
   if (k === 'fit') study = train(root)
   else if (k === 'points') study = points
-  else if (k === 'context') study = (await import('./role-context.js')).contextStudy()
+  else if (k === 'must') {
+    const state = read('context')
+    assert.deepEqual(state.config, plans.context)
+    assert.equal(state.done, 48000)
+    const studyContext = (await import('./role-context.js')).contextStudy()
+    study = { seats: studyContext.seats, step: (_, ...args) => studyContext.step(state.net, ...args) }
+  } else if (k === 'context') study = (await import('./role-context.js')).contextStudy()
   else {
     const fit = read('fit')
     assert.deepEqual(fit.config, plans.fit)

@@ -55,3 +55,12 @@ test('partial results cannot clear the points release screen', async () => {
   const { screen } = await import('../scripts/role-run.js')
   assert.throws(() => screen('points', { all: { pointsDelta: { n: 47999 } } }), assert.AssertionError)
 })
+
+test('the follow-up scores only the preselected must-win subset after all games', async () => {
+  const { screen } = await import('../scripts/role-run.js')
+  const r = JSON.parse(readFileSync(new URL('../research/role-v1/context-report.json', import.meta.url))).results
+  assert.equal(screen('context', r).screenPassed, false)
+  assert.throws(() => screen('must', r), assert.AssertionError)
+  r.all.logDelta.n = 48000
+  assert.equal(screen('must', r).gain, -r.must.logDelta.mean)
+})
