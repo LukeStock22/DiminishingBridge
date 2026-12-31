@@ -12,9 +12,13 @@ export const careerMinimum = 5
 export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
   const rounds = game.results.filter((round) => round.active.includes(seat))
   const own = (round, key) => round[key]?.[round.active.indexOf(seat)]
+  // A CPU finished the game for a replaced player.
+  const fair = rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) && rounds.every((round) => own(round, 'assisted') === false)
   return {
     // Collaborative games have their own section. Hidden trump and Extra animations keep a game out there too.
     team: Boolean(game.team && !game.secret && game.results.every((round) => round.assisted?.every((helped) => !helped))),
+    // So do hidden trump games.
+    hidden: Boolean(game.secret && !game.team && fair),
     seatName: players[seat].name,
     players: players.length,
     cpus: players.filter((player) => player.level).length,
@@ -22,9 +26,8 @@ export function gameRecord({ players, game, gameOwnerCutoffs }, seat) {
     exact: rounds.filter((round) => own(round, 'calls') === own(round, 'won')).length,
     rounds: rounds.length,
     twoWay: twoWay(orderOf(game.sizes)),
-    // A CPU finished the game for a replaced player. Hidden trump and collaborative are different games.
-    clean: !game.secret && !game.team && rounds.length > 0 && !Number.isInteger(gameOwnerCutoffs?.[seat]) &&
-      rounds.every((round) => own(round, 'assisted') === false),
+    // Hidden trump and collaborative are different games, so they never join the main records.
+    clean: !game.secret && !game.team && fair,
   }
 }
 
@@ -42,11 +45,12 @@ function accuracy(phase) {
 }
 // Every counted game. Both the single-game and career lists read from here, so a new
 // filter only has to be added once.
-const counted = `bridge_game_records r
+const from = (kind) => `bridge_game_records r
   LEFT JOIN bridge_player_names n ON n.player_id = r.player_id
   LEFT JOIN bridge_player_profiles u ON u.player_id = r.player_id
   LEFT JOIN bridge_game_analysis a ON a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1
-  WHERE r.clean AND (r.cpus = 0 OR $1::boolean)`
+  WHERE r.${kind} AND (r.cpus = 0 OR $1::boolean)`
+const counted = from('clean')
 
 // A player needs enough games in each measure. An average also needs that many scored games.
 export function careerBoards(players, viewer) {
@@ -84,6 +88,10 @@ export class RecordBook {
     // Every game before round orders existed went one way.
     await pool.query('ALTER TABLE bridge_game_records ADD COLUMN IF NOT EXISTS two_way boolean NOT NULL DEFAULT false')
     await pool.query('ALTER TABLE bridge_game_records ADD COLUMN IF NOT EXISTS team boolean NOT NULL DEFAULT false')
+    // Empty means the game was saved before this section existed, so its archive is read once more.
+    // Hidden trump came out at this time, so no earlier game can be one.
+    await pool.query('ALTER TABLE bridge_game_records ADD COLUMN IF NOT EXISTS hidden boolean')
+    await pool.query("UPDATE bridge_game_records SET hidden = false WHERE hidden IS NULL AND finished_at < '2026-12-31T20:00:00Z'")
   }
 
   async remember(playerId, name) {
@@ -103,7 +111,7 @@ export class RecordBook {
     for (;;) {
       const { rows } = await this.pool.query(`SELECT a.game_id, a.snapshot, a.finished_at FROM bridge_game_archives a
         WHERE EXISTS (SELECT 1 FROM bridge_game_players p WHERE p.game_id = a.game_id AND NOT EXISTS (
-          SELECT 1 FROM bridge_game_records r WHERE r.game_id = p.game_id AND r.player_id = p.player_id))
+          SELECT 1 FROM bridge_game_records r WHERE r.game_id = p.game_id AND r.player_id = p.player_id AND r.hidden IS NOT NULL))
         ORDER BY a.finished_at LIMIT 10`)
       for (const row of rows) {
         const saved = JSON.parse(await unzip(row.snapshot))
@@ -111,10 +119,11 @@ export class RecordBook {
         for (const { player_id, seat } of owners.rows) {
           const record = gameRecord(saved, seat)
           await this.pool.query(`INSERT INTO bridge_game_records
-            (game_id, player_id, seat, seat_name, players, cpus, points, exact, rounds, clean, finished_at, two_way, team)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (game_id, player_id) DO NOTHING`,
+            (game_id, player_id, seat, seat_name, players, cpus, points, exact, rounds, clean, finished_at, two_way, team, hidden)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            ON CONFLICT (game_id, player_id) DO UPDATE SET hidden = EXCLUDED.hidden`,
           [row.game_id, player_id, seat, record.seatName, record.players, record.cpus, record.points,
-            record.exact, record.rounds, record.clean, row.finished_at, record.twoWay, record.team])
+            record.exact, record.rounds, record.clean, row.finished_at, record.twoWay, record.team, record.hidden])
         }
       }
       if (rows.length < 10) return
@@ -165,33 +174,51 @@ export class RecordBook {
     return { oneWay: board(false), twoWay: board(true), career: { minimum, games: played, made: calls } }
   }
 
+  // The best single games of one kind. One way and two way games have different numbers of
+  // rounds, so their boards are separate.
+  async best({ value, bySize }, source, viewer, includeCpus) {
+    const group = 'PARTITION BY two_way' + (bySize ? ', players' : '')
+    const { rows } = await this.pool.query(`SELECT * FROM (
+        SELECT *, rank() OVER (${group} ORDER BY value DESC)::int AS rank,
+          row_number() OVER (${group} ORDER BY value DESC, finished_at, game_id, player_id)::int AS position
+        FROM (SELECT r.game_id, r.player_id, r.players, r.two_way, r.rounds, r.finished_at, ${value} AS value,
+            coalesce(u.username, n.name, r.seat_name) AS name, r.player_id = $2 AS you
+          FROM ${source}) games
+        WHERE value IS NOT NULL
+      ) ranked WHERE position <= $3 ORDER BY players, position`, [includeCpus, viewer, recordLimit])
+    // Account ids stay on the server.
+    const board = (twoWay) => {
+      const lines = rows.filter((row) => row.two_way === twoWay).map(({ rank, name, value, rounds, players, finished_at, you }) =>
+        ({ rank, name, value, rounds, players, finished: finished_at, you }))
+      return bySize ? Object.groupBy(lines, (line) => line.players)
+        : lines.sort((a, b) => a.rank - b.rank || new Date(a.finished) - new Date(b.finished))
+    }
+    return { oneWay: board(false), twoWay: board(true) }
+  }
+
+  // Hidden trump has no accuracy here: the review grades moves as if the player knew the suit.
+  async hiddenTrump(viewer, includeCpus) {
+    const source = from('hidden')
+    const points = await this.best(boards.points, source, viewer, includeCpus)
+    const calls = await this.best(boards.calls, source, viewer, includeCpus)
+    const { rows } = await this.pool.query(`SELECT r.player_id, max(coalesce(u.username, n.name, r.seat_name)) AS name, count(*)::int AS games,
+        sum(r.points)::int AS points, sum(r.exact)::int AS exact, sum(r.rounds)::int AS rounds FROM ${source} GROUP BY r.player_id`, [includeCpus])
+    const { minimum, games: played, points: total, calls: rate } = careerBoards(rows, viewer)
+    return { oneWay: { points: points.oneWay, calls: calls.oneWay }, twoWay: { points: points.twoWay, calls: calls.twoWay },
+      career: { minimum, games: played, points: total, calls: rate } }
+  }
+
   async top(viewer, includeCpus) {
     await this.sync()
     const missing = await this.pool.query(`SELECT r.game_id, r.player_id, r.seat FROM bridge_game_records r
       WHERE r.clean AND (r.cpus = 0 OR $1::boolean) AND NOT EXISTS (SELECT 1 FROM bridge_game_analysis a
         WHERE a.game_id = r.game_id AND a.player_id = r.player_id AND a.version = 1)`, [includeCpus])
     for (const row of missing.rows) this.analysis.schedule(row.game_id, row.player_id, row.seat)
-    // One way and two way games have different numbers of rounds, so their boards are separate.
     const result = { pending: missing.rows.length, twoWay: {} }
-    for (const [key, { value, bySize }] of Object.entries(boards)) {
-      const group = 'PARTITION BY two_way' + (bySize ? ', players' : '')
-      const { rows } = await this.pool.query(`SELECT * FROM (
-          SELECT *, rank() OVER (${group} ORDER BY value DESC)::int AS rank,
-            row_number() OVER (${group} ORDER BY value DESC, finished_at, game_id, player_id)::int AS position
-          FROM (SELECT r.game_id, r.player_id, r.players, r.two_way, r.rounds, r.finished_at, ${value} AS value,
-              coalesce(u.username, n.name, r.seat_name) AS name, r.player_id = $2 AS you
-            FROM ${counted}) games
-          WHERE value IS NOT NULL
-        ) ranked WHERE position <= $3 ORDER BY players, position`, [includeCpus, viewer, recordLimit])
-      // Account ids stay on the server.
-      const board = (twoWay) => {
-        const lines = rows.filter((row) => row.two_way === twoWay).map(({ rank, name, value, rounds, players, finished_at, you }) =>
-          ({ rank, name, value, rounds, players, finished: finished_at, you }))
-        return bySize ? Object.groupBy(lines, (line) => line.players)
-          : lines.sort((a, b) => a.rank - b.rank || new Date(a.finished) - new Date(b.finished))
-      }
-      result[key] = board(false)
-      result.twoWay[key] = board(true)
+    for (const [key, measure] of Object.entries(boards)) {
+      const { oneWay, twoWay } = await this.best(measure, counted, viewer, includeCpus)
+      result[key] = oneWay
+      result.twoWay[key] = twoWay
     }
     // One line per player for all table sizes together (size is null) and one for each
     // size. Each of those comes for all games together (two_way is null), one way and two way.
@@ -207,6 +234,7 @@ export class RecordBook {
       return { ...careerBoards(total, viewer),
         sizes: Object.fromEntries(Object.entries(bySize).map(([size, rows]) => [size, careerBoards(rows, viewer)])) }
     }
+    result.hiddenTrump = await this.hiddenTrump(viewer, includeCpus)
     result.together = await this.together(viewer)
     result.career = { ...career(null), oneWay: career(false), twoWay: career(true) }
     return result

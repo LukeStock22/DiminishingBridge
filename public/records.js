@@ -22,7 +22,7 @@ export function busiestSize(points) {
 export async function openRecords(dialog, escape) {
   dialog('Record book', '<div id="records"><p role="status">Loading records…</p></div>')
   const root = document.querySelector('#records')
-  let records, size, careerSize = 'all', way = 'oneWay', careerWay = 'all', teamWay = 'oneWay', teamSize, view = 'game', chosen = false, cpus = false, busy = false
+  let records, size, careerSize = 'all', way = 'oneWay', careerWay = 'all', teamWay = 'oneWay', teamSize, hiddenWay = 'oneWay', hiddenSize, view = 'game', chosen = false, hiddenChosen = false, cpus = false, busy = false
 
   const percent = (row) => percentText(row.value)
   const sizePicker = (choices, picked, filled) => `<div class="record-sizes" role="group" aria-label="Players in the game"><span>Players</span>${choices.map((n) =>
@@ -60,6 +60,29 @@ export async function openRecords(dialog, escape) {
       ${recordList('Career rounds made', career.made, percent, (row) => row.games + ' games', escape)}`
   }
 
+  function hiddenTrump() {
+    const { career } = records.hiddenTrump
+    const { points, calls } = records.hiddenTrump[hiddenWay]
+    return `${wayPicker(['oneWay', 'twoWay'], hiddenWay)}
+      ${sizePicker(sizes, hiddenSize, (n) => points[n])}
+      <div class="record-pair">
+        ${recordList('Points in a game', points[hiddenSize], (row) => row.value, (row) => day(row.finished), escape)}
+        ${recordList('Correct calls in a game', calls[hiddenSize], (row) => `${row.value}<small> / ${row.rounds}</small>`, (row) => day(row.finished), escape)}
+      </div>
+      <h4 class="record-all">All hidden trump games</h4>
+      ${career.games < career.minimum ? `<p class="record-progress">You have ${career.games} of the ${career.minimum} games needed</p>` : ''}
+      <div class="record-pair">
+        ${recordList('All-time points', career.points, (row) => row.value.toLocaleString('en-US'), (row) => `${row.games} games · ${(row.value / row.games).toFixed(1)} per game`, escape)}
+        ${recordList('Correct call rate', career.calls, percent, (row) => row.games + ' games', escape)}
+      </div>`
+  }
+
+  function whichCount() {
+    if (view === 'together') return 'Finished collaborative games with at least one signed-in player. Games with hidden trump or extra animations don’t count. Everyone at the table shares the result.'
+    if (view === 'hidden') return 'Finished hidden trump games by signed-in players. Collaborative games and games with extra animations don’t count, and neither does a game where a CPU replaced the player. These games never count toward the other records.'
+    return `Finished games by signed-in players who had live analysis off in every round, at a table without extra animations. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' && careerWay === 'all' ? '' : ' for the chosen filters'}.` : ''}`
+  }
+
   function careerView() {
     const { minimum } = records.career
     const total = careerWay === 'all' ? records.career : records.career[careerWay]
@@ -79,12 +102,12 @@ export async function openRecords(dialog, escape) {
 
   function draw() {
     root.innerHTML = `<div class="review-sections help-tabs" role="group" aria-label="Record type">
-        ${[['game', 'Single game'], ['career', 'Career'], ['together', 'Collaborative']].map(([id, title]) => `<button data-view="${id}" aria-pressed="${id === view}">${title}</button>`).join('')}</div>
+        ${[['game', 'Single game'], ['career', 'Career'], ['together', 'Collaborative'], ['hidden', 'Hidden trump']].map(([id, title]) => `<button data-view="${id}" aria-pressed="${id === view}">${title}</button>`).join('')}</div>
       ${view === 'together' ? '' : `<div class="record-filter"><span id="record-cpus">Include games with CPUs</span>
         <button role="switch" aria-labelledby="record-cpus" aria-checked="${cpus}"><i></i></button></div>`}
-      ${view === 'together' ? together() : view === 'career' ? careerView() : singleGame()}
-      ${records.pending && view !== 'together' ? `<p class="record-pending">Accuracy is still being worked out for ${records.pending === 1 ? '1 result' : records.pending + ' results'}.</p>` : ''}
-      <details><summary>${icon('info')}Which games count</summary><p>${view === 'together' ? 'Finished collaborative games with at least one signed-in player. Games with hidden trump or extra animations don’t count. Everyone at the table shares the result.' : `Finished games by signed-in players who had live analysis off in every round, at a table without extra animations. A game doesn’t count for a player who was replaced by a CPU.${view === 'career' ? ` Career records need at least ${records.career.minimum} of these games${careerSize === 'all' && careerWay === 'all' ? '' : ' for the chosen filters'}.` : ''}`}</p><p>One way games count cards down or up. Two way games do both.</p></details>`
+      ${view === 'together' ? together() : view === 'hidden' ? hiddenTrump() : view === 'career' ? careerView() : singleGame()}
+      ${records.pending && ['game', 'career'].includes(view) ? `<p class="record-pending">Accuracy is still being worked out for ${records.pending === 1 ? '1 result' : records.pending + ' results'}.</p>` : ''}
+      <details><summary>${icon('info')}Which games count</summary><p>${whichCount()}</p><p>One way games count cards down or up. Two way games do both.</p></details>`
   }
 
   async function load(next) {
@@ -103,6 +126,7 @@ export async function openRecords(dialog, escape) {
       cpus = next
       // Turning CPUs on can bring the first records, so stay on an empty size only if it was picked.
       if (!chosen) size = busiestSize(games().points)
+      if (!hiddenChosen) hiddenSize = busiestSize(records.hiddenTrump[hiddenWay].points)
       teamSize ??= busiestSize(records.together[teamWay])
       draw()
     } catch {
@@ -126,6 +150,10 @@ export async function openRecords(dialog, escape) {
     if (button.dataset.way) {
       if (view === 'career') careerWay = button.dataset.way
       else if (view === 'together') teamWay = button.dataset.way
+      else if (view === 'hidden') {
+        hiddenWay = button.dataset.way
+        if (!hiddenChosen) hiddenSize = busiestSize(records.hiddenTrump[hiddenWay].points)
+      }
       else {
         way = button.dataset.way
         if (!chosen) size = busiestSize(games().points)
@@ -137,6 +165,10 @@ export async function openRecords(dialog, escape) {
       const picked = button.dataset.size
       if (view === 'career') careerSize = picked === 'all' ? picked : Number(picked)
       else if (view === 'together') teamSize = Number(picked)
+      else if (view === 'hidden') {
+        hiddenSize = Number(picked)
+        hiddenChosen = true
+      }
       else {
         size = Number(picked)
         chosen = true

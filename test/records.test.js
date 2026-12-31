@@ -25,7 +25,7 @@ function finished({ scores, results, cpus = [], cutoffs = null, prefix = 'user' 
 
 test('a game counts only when every round is known to have had live analysis off for that seat', () => {
   const clean = finished({ scores: [30, 20], results: [round(2, [false, true], [0]), round(2, [false, false], [0, 1])] })
-  assert.deepEqual(gameRecord(clean, 0), { team: false, seatName: 'Seat 0', players: 2, cpus: 0, points: 30, exact: 2, rounds: 2, twoWay: false, clean: true })
+  assert.deepEqual(gameRecord(clean, 0), { team: false, hidden: false, seatName: 'Seat 0', players: 2, cpus: 0, points: 30, exact: 2, rounds: 2, twoWay: false, clean: true })
   assert.equal(gameRecord(clean, 1).clean, false, 'one round with analysis rules the game out')
   const older = finished({ scores: [30, 20], results: [round(2, [false, false]), round(2, undefined)] })
   assert.equal(gameRecord(older, 0).clean, false, 'a round without the field is unknown')
@@ -189,4 +189,55 @@ test('collaborative games have their own section, with one line per game', async
   assert.deepEqual(career.made.map((row) => [row.name, row.value, row.games]), [['ann.smith', 30.4, 6], ['Seat 1', 30.4, 6]])
   assert.equal(JSON.stringify(records).includes('player_id'), false)
   assert.deepEqual((await store.listArchives('ann')).map((row) => [row.team, row.made, row.rounds, row.players]).filter((row) => row[1] === 9)[0], [true, 9, 17, 3])
+})
+
+test('hidden trump games have their own section and never reach the other records', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  const store = new GameStore({}, { query: (...args) => db.query(...args) })
+  await store.initialize()
+  await db.query(`CREATE TABLE bridge_game_analysis (game_id uuid NOT NULL, player_id text NOT NULL, version integer NOT NULL,
+    result jsonb NOT NULL, PRIMARY KEY (game_id, player_id, version))`)
+  const scheduled = []
+  const book = new RecordBook(store, { schedule: (...args) => scheduled.push(args) })
+  await book.initialize()
+  const { gzipSync } = await import('node:zlib')
+  async function archive(points, { cpus = [], cutoffs, assisted = false, ...extra } = {}) {
+    const id = randomUUID()
+    const saved = finished({ scores: [points, 5, 5], cpus, cutoffs, results: [round(3, [assisted, assisted, assisted], [0]), round(3, [assisted, assisted, assisted])] })
+    Object.assign(saved.game, { secret: true }, extra)
+    await db.query('INSERT INTO bridge_game_archives (game_id, room_code, snapshot) VALUES ($1, $2, $3)', [id, 'ABC234', gzipSync(JSON.stringify(saved))])
+    await db.query('INSERT INTO bridge_game_players (game_id, player_id, seat) VALUES ($1, $2, 0)', [id, 'ann'])
+    return id
+  }
+  for (const points of [10, 20, 30, 40]) await archive(points)
+  const first = await archive(50, { cpus: [1, 2] })
+  await archive(60, { sizes: [2, 1, 2] })
+  await archive(900, { team: true })
+  await archive(901, { assisted: true })
+  await archive(902, { cutoffs: [4, null, null] })
+  await archive(7, { secret: false })
+
+  const people = await book.top('ann', false)
+  assert.deepEqual(people.hiddenTrump.oneWay.points[3].map((row) => [row.rank, row.value, row.you]), [[1, 40, true], [2, 30, true], [3, 20, true], [4, 10, true]])
+  assert.deepEqual(people.hiddenTrump.twoWay.points[3].map((row) => row.value), [60])
+  assert.deepEqual([people.hiddenTrump.oneWay.calls[3][0].value, people.hiddenTrump.oneWay.calls[3][0].rounds], [1, 2])
+  assert.deepEqual(people.hiddenTrump.career.points.map((row) => [row.value, row.games]), [[160, 5]])
+  const all = await book.top('ann', true)
+  assert.equal(all.hiddenTrump.oneWay.points[3][0].value, 50)
+  assert.deepEqual([all.hiddenTrump.career.points[0].value, all.hiddenTrump.career.calls[0].value], [210, 50])
+  // Only the normal game is in the main records, on Account and in line for analysis.
+  assert.deepEqual([all.points[3].map((row) => row.value), all.career.games, all.pending], [[7], 1, 1])
+  assert.equal((await book.account('ann')).counted, 1)
+  assert.equal(new Set(scheduled.map(([id]) => id)).size, 1)
+  assert.equal(JSON.stringify(all).includes('player_id'), false)
+
+  // A game saved by the version before this section is read once more. Older ones can't be hidden trump.
+  await db.query('UPDATE bridge_game_records SET hidden = NULL')
+  await db.query("UPDATE bridge_game_records SET finished_at = '2026-12-30' WHERE game_id <> $1", [first])
+  await book.initialize()
+  const { rows } = await db.query('SELECT game_id, hidden FROM bridge_game_records WHERE hidden IS DISTINCT FROM false')
+  assert.deepEqual(rows, [{ game_id: first, hidden: null }])
+  await book.sync()
+  assert.equal((await db.query('SELECT hidden FROM bridge_game_records WHERE game_id = $1', [first])).rows[0].hidden, true)
 })

@@ -30,6 +30,7 @@ dialog:has(#records) { width: min(760px, 95vw); }
 .help-tabs button { height: 40px; font-size: 13px; }
 @media (max-width: 600px) {
   .record-pair { grid-template-columns: 1fr; }
+  #records .help-tabs { display: grid; grid-template-columns: 1fr 1fr; }
   .record-sizes { flex-wrap: wrap; }
   .record-sizes span { width: 100%; padding: 5px 8px 0; }
 }
