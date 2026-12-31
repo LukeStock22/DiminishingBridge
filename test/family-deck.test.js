@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { PGlite } from '@electric-sql/pglite'
@@ -8,7 +9,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { WebSocket } from 'ws'
 import { DeckImages } from '../deck-images.js'
 import { deckChoice } from '../public/quick-start.js'
-import { backFile, deck, file, useArt } from '../public/rules.js'
+import { backFile, deck, file, tableDecks, useArt, useFourColors } from '../public/rules.js'
 
 const names = deck.map((c) => file(c).slice(7).replace(/\.\w+$/, '')).concat('navy', 'red')
 
@@ -36,11 +37,26 @@ test('an incomplete deck, a broken database or a missing secret hides the choice
 })
 
 test('cards and backs use the table deck only while it is set', () => {
-  useArt({ key: 'k', back: 'red' })
+  useArt({ key: 'k', id: 'red' })
   assert.deepEqual([file(0), file(51), backFile()], ['/deck/k/2D.webp', '/deck/k/AS.webp', '/deck/k/red.webp'])
   useArt()
   assert.deepEqual([file(51), backFile()], ['/cards/AS.svg', '/back.svg'])
-  assert.match(deckChoice({ back: 'red' }), /value="red" selected/)
+  assert.match(deckChoice({ id: 'red' }, true), /value="red" selected/)
+})
+
+test('every extra deck has a readable picture for each card and a back', () => {
+  for (const id of Object.keys(tableDecks))
+    for (const four of [false, true]) {
+      useArt({ id })
+      useFourColors(four)
+      const paths = [...deck.map((c) => file(c)), backFile()]
+      useFourColors(false)
+      useArt()
+      assert.equal(new Set(paths).size, 53)
+      for (const path of paths) assert.match(readFileSync('public' + path, 'utf8'), /^<svg [^]*<\/svg>\n$/, path)
+    }
+  assert.doesNotMatch(deckChoice({ id: 'deco' }), /Family/)
+  assert.match(deckChoice(undefined, true), /Family travel, navy back/)
 })
 
 test('only the creator can choose the family deck, and only its players get the pictures', { timeout: 60000 }, async (t) => {
@@ -79,20 +95,34 @@ test('only the creator can choose the family deck, and only its players get the 
   const get = async (path) => { const r = await fetch('http://' + host + path); return { status: r.status, cache: r.headers.get('cache-control'), body: await r.text() } }
 
   const other = await connect({ type: 'create', name: 'Other' }, 'friend@example.org')
-  assert.equal(other.state.allowDeck, false)
+  assert.equal(other.state.allowFamily, false)
   other.send('deck', 'navy')
   await other.until((c) => c.error)
   assert.equal(other.state.deck, undefined)
+  // Any host can choose the other decks, but only in the lobby and only for their own table.
+  other.send('deck', 'midnight')
+  await other.until((c) => c.state.deck)
+  assert.deepEqual(other.state.deck, { id: 'midnight' })
+  assert.match((await get('/cards/midnight/back.svg')).body, /^<svg/)
+  assert.equal((await get('/cards/midnight/../../server.js')).status, 404)
+  const quick = await connect({ type: 'practice', name: 'Quick', deck: 'large' })
+  assert.deepEqual(quick.state.deck, { id: 'large' })
+  const refused = await connect({ type: 'practice', name: 'Quick', deck: 'navy' })
+  assert.equal(refused.state.deck, undefined)
+  const plain = await connect({ type: 'practice', name: 'Quick', deck: ['deco'] })
+  assert.equal(plain.state.deck, undefined)
+  const mine = await connect({ type: 'practice', name: 'Luke', deck: 'navy' }, 'creator@example.org')
+  assert.equal(mine.state.deck.id, 'navy')
 
   const creator = await connect({ type: 'create', name: 'Luke' }, 'creator@example.org')
-  assert.equal(creator.state.allowDeck, true)
+  assert.equal(creator.state.allowFamily, true)
   creator.send('deck', 'constructor')
   await creator.until((c) => c.error)
   creator.send('deck', 'red')
   await creator.until((c) => c.state.deck)
   const guest = await connect({ type: 'join', code: creator.state.code, name: 'Guest' })
-  assert.equal(guest.state.allowDeck, false)
-  assert.equal(guest.state.deck.back, 'red')
+  assert.equal(guest.state.allowFamily, false)
+  assert.equal(guest.state.deck.id, 'red')
   const { key } = guest.state.deck
   const card = await get(`/deck/${key}/10H.webp`)
   assert.deepEqual([card.status, card.body], [200, '10H'])
@@ -103,7 +133,7 @@ test('only the creator can choose the family deck, and only its players get the 
   await creator.until((c) => c.state.players.length === 2)
   creator.send('start')
   await guest.until((c) => c.state.view)
-  assert.equal(guest.state.deck.back, 'red')
+  assert.equal(guest.state.deck.id, 'red')
   creator.send('deck', null)
   creator.error = undefined
   await creator.until((c) => c.error)
@@ -116,4 +146,7 @@ test('only the creator can choose the family deck, and only its players get the 
   lobby.ws.close()
   await next.until((c) => c.state.host)
   assert.equal(next.state.deck, undefined)
+  next.send('deck', 'deco')
+  await next.until((c) => c.state.deck)
+  assert.equal(next.state.deck.id, 'deco')
 })

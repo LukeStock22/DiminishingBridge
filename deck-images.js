@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { deckBacks } from './public/rules.js'
+import { familyDecks } from './public/rules.js'
 
 // The family deck's pictures are private. They live in the database, never in this repository, and
 // only open through a link that a table gives to the people sitting at it.
 const day = 86400000
-const names = [...'23456789JQKA', '10'].flatMap((face) => [...'DCHS'].map((suit) => face + suit)).concat(Object.keys(deckBacks))
+const names = [...'23456789JQKA', '10'].flatMap((face) => [...'DCHS'].map((suit) => face + suit)).concat(Object.keys(familyDecks))
 
 export class DeckImages {
   constructor(store, secret, now = Date.now) {

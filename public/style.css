@@ -3912,3 +3912,8 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .advanced .order-choice small { margin: 0; }
 .order-choice select { width: 100%; }
 .tableinfo .direction { color: var(--gold); font-style: normal; font-weight: 700; }
+.deck-preview { display: flex; gap: 6px; margin: -4px 0 16px; }
+.deck-preview:empty { display: none; }
+.deck-preview img { width: 44px; aspect-ratio: 5/7; border-radius: 5.1%; box-shadow: 0 1px 4px #0006; }
+/* Midnight's cards are dark already, so the ones that cannot be played fade further. */
+.dark-deck .held.illegal { filter: brightness(0.42) saturate(0.7); }

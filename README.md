@@ -186,5 +186,6 @@ To regenerate the stage adjustment, run `node scripts/grade-scale.js`. From tied
 ## Assets
 
 - Card faces from [Austin Gabriel’s public domain deck](https://github.com/AustinGabriel/Public-Domain-and-CC0-Playing-Cards), CC0.
+- The Midnight, Art deco, Large print and Color block decks are drawn by `scripts/make-decks.py`.
 - Avatars from [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji), [MIT](public/avatars/LICENSE). CPU icons combine them with pieces drawn to match.
 - Manrope and Source Serif 4 are served from local Fontsource packages under the SIL Open Font License. The game uses its own mark and card backs.

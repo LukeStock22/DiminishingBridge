@@ -1,4 +1,4 @@
-import { deckBacks, roundOrders, roundSizes } from './rules.js'
+import { backFile, familyDecks, file, roundOrders, roundSizes, tableDecks } from './rules.js'
 
 // Quick start deals at once against CPUs. The last setup is kept for next time.
 const key = 'bridge.quickStart'
@@ -30,15 +30,28 @@ export function wantsExtra(on) {
 export const orderChoice = (order, players) => `<label class="order-choice"><b>Round order<small>${roundSizes(order, Math.max(2, players)).length} rounds</small></b><select id="round-order">${
   Object.entries(roundOrders).map(([id, name]) => `<option value="${id}" ${id === order ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
 
-// Only the site's creator is offered this one.
-export const deckChoice = (deck) => `<label class="order-choice"><b>Card deck</b><select id="card-deck"><option value="">Standard</option>${
-  Object.entries(deckBacks).map(([id, name]) => `<option value="${id}" ${id === deck?.back ? 'selected' : ''}>Family travel, ${name}</option>`).join('')}</select></label>`
+const deckKey = 'bridge.tableDeck'
+export function quickDeck(id) {
+  if (id !== undefined) localStorage.setItem(deckKey, id)
+  const saved = localStorage.getItem(deckKey)
+  return Object.hasOwn(tableDecks, saved ?? '') || Object.hasOwn(familyDecks, saved ?? '') ? saved : null
+}
+// Four cards and the back. The family deck only has pictures once a table has given it a link.
+const shown = [51, 36, 9, 18]
+export const deckPreview = (deck) => (Object.hasOwn(familyDecks, deck?.id ?? '') && !deck.key ? ''
+  : [backFile(deck ?? null), ...shown.map((card) => file(card, deck ?? null))].map((src) => `<img src="${src}" alt="">`).join(''))
+// Only the site's creator is offered the family deck.
+export const deckChoice = (deck, family) => `<label class="order-choice"><b>Card deck</b><select id="card-deck"><option value="">Standard</option>${
+  Object.entries({ ...tableDecks, ...(family ? familyDecks : {}) }).map(([id, name]) => `<option value="${id}" ${id === deck?.id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+    <div class="deck-preview" aria-hidden="true">${deckPreview(deck)}</div>`
 
 // Less common choices stay folded away. The same block serves the options here and the lobby.
 export const advanced = (extra, open, more = '') => `<details class="advanced" ${open ? 'open' : ''}><summary>Advanced settings</summary>
     ${more}    <div class="analysis-choice"><span><b id="extra-choice">Extra animations</b><small>Reacts to good and bad plays. May hint at hidden cards, so these games stay out of the record book.</small></span><button type="button" role="switch" aria-labelledby="extra-choice" aria-checked="${Boolean(extra)}" data-do="extra"><i></i></button></div></details>`
 
-export function cpuChoices(profiles, analysis, extra) {
+export function cpuChoices(profiles, analysis, extra, family) {
+  const id = quickDeck()
+  const deck = id && (family || Object.hasOwn(tableDecks, id)) ? { id } : null
   const { count, level } = cpuSetup()
   const levels = [standard.level, ...Object.keys(profiles)]
   return `<form id="quick-setup">
@@ -46,7 +59,7 @@ export function cpuChoices(profiles, analysis, extra) {
     <fieldset class="chips"><legend>Playing style</legend>${levels.map((name) => `<label><input type="radio" name="level" value="${name}" ${name === level ? 'checked' : ''}><span>${name}</span></label>`).join('')}</fieldset>
     <p id="quick-hint">${profiles[level] ?? 'Medium, Hard and Easy in turn.'}</p>
     <div class="analysis-choice"><b id="analysis-choice">Live analysis</b><button type="button" role="switch" aria-labelledby="analysis-choice" aria-checked="${analysis}" data-do="setup-analysis"><i></i></button></div>
-    ${advanced(extra, extra)}
+    ${advanced(extra, Boolean(extra || deck), deckChoice(deck, family))}
     <button type="button" class="gold full" data-do="setup-start">Deal</button>
   </form>`
 }

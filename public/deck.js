@@ -5,10 +5,11 @@ const key = 'bridge.deck'
 export const deckStyle = () => (localStorage.getItem(key) === 'four' ? 'four' : 'two')
 let art
 function apply() {
-  // The family deck only comes in two colors, so the lists beside it match.
-  const four = deckStyle() === 'four' && !art
+  // The family deck only comes in two colors and Color block in four, so the lists beside them match.
+  const four = art?.id === 'block' || (deckStyle() === 'four' && !art?.key)
   useFourColors(four)
   document.documentElement.classList.toggle('four-colors', four)
+  document.documentElement.classList.toggle('dark-deck', art?.id === 'midnight')
 }
 export function setDeck(style) {
   localStorage.setItem(key, style)
@@ -18,12 +19,14 @@ apply()
 
 // The table's own deck, or none. Its pictures load ahead so that no card turns over blank.
 export function setArt(deck) {
-  if (art?.key === deck?.key && art?.back === deck?.back) return
+  if (art?.key === deck?.key && art?.id === deck?.id) return
   art = deck
   useArt(deck)
   apply()
-  if (deck) for (const src of [...cards.map(file), backFile()]) new Image().src = src
+  if (deck) for (const src of [...cards.map((card) => file(card)), backFile()]) new Image().src = src
 }
+// Decks with a fixed set of colors leave nothing for the four-color button to change.
+export const fixedColors = () => Boolean(art?.key || art?.id === 'block')
 // A picture that cannot load must never hide a card, so the standard one takes its place.
 document.addEventListener('error', ({ target }) => {
   const name = target.tagName === 'IMG' && /\/deck\/[^/]+\/(\w+)\.webp$/.exec(target.src)?.[1]
