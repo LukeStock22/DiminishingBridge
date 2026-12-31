@@ -2,6 +2,8 @@
 // timed effects, and playMotion() picks each one up where it was after every render.
 // Every effect measures first and returns a function that starts it, so that all the
 // measuring happens in one layout pass.
+import { backFile } from './rules.js'
+
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 let running = []
 
@@ -35,7 +37,7 @@ function run(element, frames, elapsed, duration, delay = 0, fill = 'both', easin
 // A card turns over by narrowing to its edge, so no 3D context is needed.
 function back(card) {
   const image = new Image()
-  image.src = '/back.svg'
+  image.src = backFile()
   image.alt = ''
   image.className = 'turning'
   card.after(image)

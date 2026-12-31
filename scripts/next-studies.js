@@ -21,13 +21,13 @@ export const plans = {
   six: [0, 2400, 1, 123000000],
   strategic: [108000, 36000, 20, 124000000],
 }
-function metrics(key, p, base, y) {
+function metrics(key, p, base, y, me = 0) {
   assert(Math.abs(p.reduce((a, b) => a + b) - 1) < 1e-8 && p.every((q) => q >= 0 && q <= 1))
   return {
     [key + 'Brier']: brier(p, y),
     [key + 'Delta']: brier(p, y) - brier(base, y),
     [key + 'LossDelta']: loss(p, y) - loss(base, y),
-    [key + 'ActorDelta']: (p[0] - +(y === 0)) ** 2 - (base[0] - +(y === 0)) ** 2,
+    [key + 'ActorDelta']: (p[me] - +(y === me)) ** 2 - (base[me] - +(y === me)) ** 2,
   }
 }
 
@@ -47,7 +47,7 @@ export function mix(state, key, x, sources, y, rate) {
     })
   return p
 }
-function forecasts(state, v, a, seed, trials, y, rate, six) {
+export function forecasts(state, v, a, seed, trials, y, rate, six, audit) {
   let out
   const { live, alt } = predict(
     v,
@@ -61,7 +61,7 @@ function forecasts(state, v, a, seed, trials, y, rate, six) {
         raw = row.equity
       const n = raw.length
       assert(v2.every((q, j) => Math.abs(raw[j] + row.forecast.alpha * (q - raw[j]) - base[j]) < 1e-8))
-      out = { live: brier(base, y), ...metrics('raw', raw, base, y) }
+      out = { live: brier(base, y), ...metrics('raw', raw, base, y, v.me) }
       if (six) return
       const x = signals({
         equity: raw,
@@ -101,15 +101,17 @@ function forecasts(state, v, a, seed, trials, y, rate, six) {
         rate * 0.25,
         y,
       )
+      audit?.(joint, undefined, xs, base)
       Object.assign(
         out,
-        metrics('tuned', tuned, base, y),
-        metrics('three', three, base, y),
-        metrics('joint', joint, base, y),
+        metrics('tuned', tuned, base, y, v.me),
+        metrics('three', three, base, y, v.me),
+        metrics('joint', joint, base, y, v.me),
       )
     },
   )
-  return { ...out, ...metrics('fixed', alt, live, y) }
+  audit?.(live, alt)
+  return { ...out, ...metrics('fixed', alt, live, y, v.me) }
 }
 
 // Infer tendencies only from past public moves. Never use actual hidden options.
@@ -167,7 +169,7 @@ function replies(v, a, history, seed, trials, result) {
 
 // A paired treatment changes one sealed call. Subsequent cards and playoff
 // results are allowed to change. Four regression outputs learn the differences.
-function bidVector(v, call, ref) {
+export function bidVector(v, call, ref) {
   const n = v.calls.length,
     guess = estimateCall(v.hand, n),
     others = v.scores.slice(1)
@@ -180,7 +182,7 @@ function bidVector(v, call, ref) {
     1 / v.size,
   ]
 }
-function outputs(state, x, rate = 0, target) {
+export function outputs(state, x, rate = 0, target) {
   const rng = seeded(123817),
     d = x.length
   const w = (state.input ??= Array.from({ length: 24 }, () =>

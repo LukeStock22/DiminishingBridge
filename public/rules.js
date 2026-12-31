@@ -7,7 +7,13 @@ export const label = (card) => face(card) + '♦♣♥♠'[suit(card)]
 // With four colors, diamonds are blue and clubs are green.
 let four = false
 export const useFourColors = (on) => { four = on }
-export const file = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + (four && suit(card) < 2 ? '-4' : '') + (/[JQK]/.test(face(card)) ? '.webp' : '.svg')
+// The family deck's pictures come from a private link that the table provides.
+export const deckBacks = { navy: 'navy back', red: 'red back' }
+let art = null
+export const useArt = (deck) => { art = deck?.key ? deck : null }
+export const backFile = () => (art ? `/deck/${art.key}/${art.back}.webp` : '/back.svg')
+export const file = (card) => (art ? `/deck/${art.key}/${face(card)}${'DCHS'[suit(card)]}.webp` : plainFile(card))
+export const plainFile = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + (four && suit(card) < 2 ? '-4' : '') + (/[JQK]/.test(face(card)) ? '.webp' : '.svg')
 export const points = (call, won) => won + (call === won ? 10 : 0)
 
 export function shuffle(cards, random = Math.random) {

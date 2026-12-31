@@ -10,7 +10,7 @@ import { openGuide } from './guide.js'
 import { openRecords } from './records.js'
 import { openRetry, retryList } from './retry.js'
 import { shownExample, whyNote, whyPanel } from './why.js'
-import { deckStyle, setDeck } from './deck.js'
+import { deckStyle, setArt, setDeck } from './deck.js'
 import { motionLeft, playMotion, queueMotion } from './motion.js'
 import {
   completedTrick,
@@ -35,8 +35,8 @@ import { gameShareText } from './game-share.js'
 import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
-import { advanced, cpuChoices, cpuSetup, orderChoice, setupText, wantsExtra } from './quick-start.js'
-import { file, label, legal, orderOf, roundOrders, suit, winner } from './rules.js'
+import { advanced, cpuChoices, cpuSetup, deckChoice, orderChoice, setupText, wantsExtra } from './quick-start.js'
+import { backFile, file, label, legal, orderOf, roundOrders, suit, winner } from './rules.js'
 import {
   markCards,
   coachPanel,
@@ -123,6 +123,7 @@ function startLesson() {
   if (!history.state?.lesson) history.pushState({ lesson: true }, '')
   if (modal.open) modal.close()
   lesson = createLesson()
+  setArt()
   overall = false
   bid = 0
   preview = undefined
@@ -380,6 +381,7 @@ function connect() {
         showWaiting()
         if (localStorage.getItem(recentRoomKey) === getCode()) localStorage.removeItem(recentRoomKey)
         data = null
+        setArt()
         history.replaceState(null, '', '/')
         modal.close()
         home()
@@ -447,6 +449,7 @@ function receive(next) {
   judgeOwn(before, next)
   if (['round', 'over'].includes(next.view?.phase) || next.code !== data?.code) stopReactions()
   data = next
+  setArt(data.deck)
   if (data.view?.phase !== 'over') setCoach(data.live)
   else if (!before) restoreReview()
   restored = true
@@ -508,7 +511,7 @@ function fan(count) {
   const n = Math.min(7, count)
   return `<div class="fan" role="img" aria-label="${count} cards">${Array.from({ length: n }, (_, i) => {
     const r = i - (n - 1) / 2
-    return `<img alt="" src="/back.svg" style="--i:${r};--dy:${r * r * 0.85}px">`
+    return `<img alt="" src="${backFile()}" style="--i:${r};--dy:${r * r * 0.85}px">`
   }).join('')}</div>`
 }
 // On phones a full table sits in rows above the cards: two columns for an even number of
@@ -867,7 +870,7 @@ function render() {
       ${away >= 0 && data.host && review < 0 ? `<button class="plain" data-do="replace" data-id="${away}">Replace offline player with CPU</button>` : ''}
       <button class="plain" data-do="history">${icon('history')}Trick history</button>
       ${review < 0 ? `<button class="plain sound-toggle" data-do="sound" aria-label="Sound and vibration" title="Sound and vibration" aria-pressed="${soundOn()}">${icon(soundOn() ? 'sound' : 'mute')}</button>` : ''}
-      <button class="plain deck-toggle" data-do="deck" aria-label="Four-color deck" title="Four-color deck" aria-pressed="${deckStyle() === 'four'}"><i>♦</i><i>♣</i><i>♥</i><i>♠</i></button>
+      ${data.deck ? '' : `<button class="plain deck-toggle" data-do="deck" aria-label="Four-color deck" title="Four-color deck" aria-pressed="${deckStyle() === 'four'}"><i>♦</i><i>♣</i><i>♥</i><i>♠</i></button>`}
     </div>
   </div>${lesson ? '' : `<aside data-panel="${plain || resting ? 'board' : mobilePanel}">${plain || resting ? '' : panelPicker()}${review >= 0 ? '<section id="recap" class="panel"></section>' : board()}${plain ? '' : '<section class="panel" id="coach"></section>'}${review >= 0 ? board() : ''}</aside>`}</div>`
   if (nav) {
@@ -933,8 +936,8 @@ function lobby() {
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
-    ${host ? advanced(data.extra, advancedOpen, orderChoice(data.order, players.length))
-      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
+    ${host ? advanced(data.extra, advancedOpen, orderChoice(data.order, players.length) + (data.allowDeck ? deckChoice(data.deck) : ''))
+      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.deck && 'Family travel deck', data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
   </section>`
 }
 
@@ -1469,6 +1472,7 @@ document.addEventListener('change', (event) => {
     if (!data) home()
   }
   if (event.target.id === 'round-order') send('order', event.target.value)
+  if (event.target.id === 'card-deck') send('deck', event.target.value || null)
   if (event.target.id === 'difficulty') $('#profile-hint').textContent = cpuProfiles[event.target.value]
   if (event.target.id === 'review-round')
     goToMove(Number(event.target.value), '.round-moves [aria-current="step"]')
@@ -1502,6 +1506,7 @@ if (params.has('history')) {
     const response = await wakeFetch('/api/games/' + encodeURIComponent(params.get('history')))
     if (!response.ok) throw Error()
     data = await response.json()
+    setArt(data.deck)
     syncOpportunities(data)
     syncAnalysis(data)
     restoreReview()
