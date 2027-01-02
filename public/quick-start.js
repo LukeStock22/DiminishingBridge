@@ -1,4 +1,4 @@
-import { backFile, familyDecks, file, roundOrders, roundSizes, tableDecks } from './rules.js'
+import { backFile, file, privateDecks, roundOrders, roundSizes, tableDecks } from './rules.js'
 
 // Quick start deals at once against CPUs. The last setup is kept for next time.
 const key = 'bridge.quickStart'
@@ -39,24 +39,24 @@ const deckKey = 'bridge.tableDeck'
 export function quickDeck(id) {
   if (id !== undefined) localStorage.setItem(deckKey, id)
   const saved = localStorage.getItem(deckKey)
-  return Object.hasOwn(tableDecks, saved ?? '') || Object.hasOwn(familyDecks, saved ?? '') ? saved : null
+  return Object.hasOwn(tableDecks, saved ?? '') || Object.hasOwn(privateDecks, saved ?? '') ? saved : null
 }
-// The family deck only has pictures once the server has given its creator a link.
-let familyKey
-export const setFamilyKey = (key) => { familyKey = key }
+// The private decks only have pictures once the server has given the creator their links.
+let keys = {}
+export const setDeckKeys = (links) => { keys = links ?? {} }
 // What the picture helpers need for a deck: nothing for the standard one, undefined if it cannot be shown yet.
-export const previewDeck = (id) => (!id ? null : !Object.hasOwn(familyDecks, id) ? { id } : familyKey ? { id, key: familyKey } : undefined)
+export const previewDeck = (id) => (!id ? null : !Object.hasOwn(privateDecks, id) ? { id } : keys[id] ? { id, key: keys[id] } : undefined)
 // Four cards and the back.
 const shown = [51, 36, 9, 18]
 export function deckPreview(id) {
   const deck = previewDeck(id)
   return deck === undefined ? '' : [backFile(deck), ...shown.map((card) => file(card, deck))].map((src) => `<img src="${src}" alt="">`).join('')
 }
-// Only the site's creator is offered the family deck.
-export function deckChoice(deck, family) {
-  if (deck?.key) familyKey = deck.key
+// Only the site's creator is offered any private decks.
+export function deckChoice(deck, own = []) {
+  if (deck?.key) keys[deck.id] = deck.key
   return `<label class="order-choice"><b>Card deck</b><select id="card-deck"><option value="">Standard</option>${
-    Object.entries({ ...tableDecks, ...(family ? familyDecks : {}) }).map(([id, name]) => `<option value="${id}" ${id === deck?.id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+    Object.entries({ ...tableDecks, ...Object.fromEntries(own.map((id) => [id, privateDecks[id]])) }).map(([id, name]) => `<option value="${id}" ${id === deck?.id ? 'selected' : ''}>${name.replace('&', '&amp;')}</option>`).join('')}</select></label>
     <button type="button" class="deck-preview" data-do="gallery" aria-label="See every card">${deckPreview(deck?.id)}</button>`
 }
 
@@ -67,9 +67,9 @@ export const advanced = ({ extra, hiddenTrump, team }, open, more = '') => `<det
     ${team ? '' : option('hidden-choice', 'hidden-trump', 'Hidden trump', 'A random secret trump suit every round. A trump glows when it beats another suit. No live analysis, and these games have their own section in the record book.', hiddenTrump)}
     ${option('extra-choice', 'extra', 'Extra animations', (team ? 'Reacts to bids, close calls and how each round ends.' : 'Reacts to good and bad plays.') + ' May hint at hidden cards, so these games stay out of the record book.', extra)}</details>`
 
-export function cpuChoices(profiles, analysis, { extra, hiddenTrump }, family) {
+export function cpuChoices(profiles, analysis, { extra, hiddenTrump }, own = []) {
   const id = quickDeck()
-  const deck = id && (family || Object.hasOwn(tableDecks, id)) ? { id } : null
+  const deck = id && (own.includes(id) || Object.hasOwn(tableDecks, id)) ? { id } : null
   const { count, level } = cpuSetup()
   const levels = [standard.level, ...Object.keys(profiles)]
   return `<form id="quick-setup">
@@ -77,7 +77,7 @@ export function cpuChoices(profiles, analysis, { extra, hiddenTrump }, family) {
     <fieldset class="chips"><legend>Playing style</legend>${levels.map((name) => `<label><input type="radio" name="level" value="${name}" ${name === level ? 'checked' : ''}><span>${name}</span></label>`).join('')}</fieldset>
     <p id="quick-hint">${profiles[level] ?? 'Medium, Hard and Easy in turn.'}</p>
     <div class="analysis-choice"><b id="analysis-choice">Live analysis</b><button type="button" role="switch" aria-labelledby="analysis-choice" aria-checked="${analysis}" data-do="setup-analysis" ${hiddenTrump ? 'disabled' : ''}><i></i></button></div>
-    ${advanced({ extra, hiddenTrump }, Boolean(extra || hiddenTrump || deck), deckChoice(deck, family))}
+    ${advanced({ extra, hiddenTrump }, Boolean(extra || hiddenTrump || deck), deckChoice(deck, own))}
     <button type="button" class="gold full" data-do="setup-start">Deal</button>
   </form>`
 }

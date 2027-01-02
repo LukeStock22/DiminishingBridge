@@ -8,15 +8,17 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { WebSocket } from 'ws'
 import { DeckImages } from '../deck-images.js'
-import { deckChoice, deckPreview, setFamilyKey } from '../public/quick-start.js'
+import { deckChoice, deckPreview, setDeckKeys } from '../public/quick-start.js'
 import { backFile, deck, file, tableDecks, useArt, useFourColors } from '../public/rules.js'
 
-const names = deck.map((c) => file(c).slice(7).replace(/\.\w+$/, '')).concat('navy', 'red')
+const faces = deck.map((c) => file(c).slice(7).replace(/\.\w+$/, ''))
+const names = [...faces, 'navy', 'red']
+const disney = [...faces.map((name) => 'disney-' + name), 'disney']
 
 test('a picture link stops working after two days and cannot be made up', async () => {
   let now = 20000 * 86400000
   const images = new DeckImages({ deckImages: async () => new Map(names.map((name) => [name, Buffer.from(name)])) }, 'secret', () => now)
-  const key = images.key()
+  const key = images.key('navy')
   assert.equal(String(await images.image(key, 'AS')), 'AS')
   assert.equal(await images.image(key, 'constructor'), undefined)
   const [expires, signature] = key.split('.')
@@ -29,19 +31,23 @@ test('a picture link stops working after two days and cannot be made up', async 
 test('an incomplete deck, a broken database or a missing secret hides the choice', async () => {
   const full = new Map(names.map((name) => [name, Buffer.from(name)]))
   const some = new Map([...full].slice(1))
-  assert.equal(await new DeckImages({ deckImages: async () => full }, 's').ready(), true)
-  assert.equal(await new DeckImages({ deckImages: async () => some }, 's').ready(), false)
-  assert.equal(await new DeckImages({ deckImages: async () => { throw Error() } }, 's').ready(), false)
-  assert.equal(await new DeckImages({ deckImages: async () => full }, undefined).ready(), false)
-  assert.equal(await new DeckImages(undefined, 's').ready(), false)
+  assert.deepEqual(await new DeckImages({ deckImages: async () => full }, 's').ready(), ['navy', 'red'])
+  assert.deepEqual(await new DeckImages({ deckImages: async () => new Map([...full, ...disney.map((name) => [name, Buffer.from(name)])]) }, 's').ready(), ['navy', 'red', 'disney'])
+  assert.deepEqual(await new DeckImages({ deckImages: async () => some }, 's').ready(), [])
+  assert.deepEqual(await new DeckImages({ deckImages: async () => { throw Error() } }, 's').ready(), [])
+  assert.deepEqual(await new DeckImages({ deckImages: async () => full }, undefined).ready(), [])
+  assert.deepEqual(await new DeckImages(undefined, 's').ready(), [])
 })
 
 test('cards and backs use the table deck only while it is set', () => {
   useArt({ key: 'k', id: 'red' })
   assert.deepEqual([file(0), file(51), backFile()], ['/deck/k/2D.webp', '/deck/k/AS.webp', '/deck/k/red.webp'])
   useArt()
+  useArt({ key: 'k', id: 'disney' })
+  assert.deepEqual([file(51), backFile()], ['/deck/k/disney-AS.webp', '/deck/k/disney.webp'])
+  useArt()
   assert.deepEqual([file(51), backFile()], ['/cards/AS.svg', '/back.svg'])
-  assert.match(deckChoice({ id: 'red' }, true), /value="red" selected/)
+  assert.match(deckChoice({ id: 'red' }, ['navy', 'red']), /value="red" selected/)
 })
 
 test('every extra deck has a readable picture for each card and a back', () => {
@@ -56,16 +62,16 @@ test('every extra deck has a readable picture for each card and a back', () => {
       for (const path of paths) assert.match(readFileSync('public' + path, 'latin1'), path.endsWith('.webp') ? /^RIFF[^]{4}WEBP/ : /^<svg [^]*<\/svg>\n$/, path)
     }
   assert.doesNotMatch(deckChoice({ id: 'deco' }), /Family/)
-  assert.match(deckChoice(undefined, true), /Family travel, navy back/)
+  assert.match(deckChoice(undefined, ['navy', 'red']), /Family travel, navy back/)
 })
 
 test('every deck has a preview, and the family deck gets one once its link arrives', () => {
   for (const id of ['', ...Object.keys(tableDecks)]) assert.equal(deckPreview(id).match(/<img/g).length, 5, id)
-  setFamilyKey()
+  setDeckKeys()
   assert.equal(deckPreview('navy'), '')
-  setFamilyKey('k')
+  setDeckKeys({ navy: 'k' })
   assert.match(deckPreview('navy'), /deck\/k\/navy\.webp/)
-  setFamilyKey()
+  setDeckKeys()
 })
 
 test('only the creator can choose the family deck, and only its players get the pictures', { timeout: 60000 }, async (t) => {
@@ -78,7 +84,7 @@ test('only the creator can choose the family deck, and only its players get the 
   await once(service, 'listening')
   const db = await PGlite.create()
   await db.exec('CREATE TABLE bridge_deck_images (name text PRIMARY KEY, image bytea NOT NULL)')
-  for (const name of names) await db.query('INSERT INTO bridge_deck_images VALUES ($1, $2)', [name, Buffer.from(name)])
+  for (const name of [...names, ...disney]) await db.query('INSERT INTO bridge_deck_images VALUES ($1, $2)', [name, Buffer.from(name)])
   const postgres = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 0 })
   await postgres.start()
   const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1',
@@ -104,14 +110,17 @@ test('only the creator can choose the family deck, and only its players get the 
   const get = async (path) => { const r = await fetch('http://' + host + path); return { status: r.status, cache: r.headers.get('cache-control'), body: await r.text() } }
 
   const other = await connect({ type: 'create', name: 'Other' }, 'friend@example.org')
-  assert.equal(other.state.allowFamily, false)
+  assert.deepEqual(other.state.ownDecks, [])
   other.send('deck', 'navy')
   await other.until((c) => c.error)
   assert.equal(other.state.deck, undefined)
   const ask = async (email) => fetch(`http://${host}/api/deck-key`, { headers: email ? { cookie: '__Secure-neon-auth.session_token=' + email } : {} })
   assert.deepEqual([(await ask()).status, (await ask('friend@example.org')).status], [404, 404])
   const own = await (await ask('creator@example.org')).json()
-  assert.equal((await get(`/deck/${own.key}/AS.webp`)).body, 'AS')
+  assert.equal((await get(`/deck/${own.keys.navy}/AS.webp`)).body, 'AS')
+  assert.equal((await get(`/deck/${own.keys.disney}/disney-AS.webp`)).body, 'disney-AS')
+  // A link to one private deck does not open the other.
+  for (const path of [`${own.keys.disney}/AS`, `${own.keys.navy}/disney-AS`, `${own.keys.disney}/navy`]) assert.equal((await get(`/deck/${path}.webp`)).status, 404)
   // Any host can choose the other decks, but only in the lobby and only for their own table.
   other.send('deck', 'midnight')
   await other.until((c) => c.state.deck)
@@ -126,15 +135,17 @@ test('only the creator can choose the family deck, and only its players get the 
   assert.equal(plain.state.deck, undefined)
   const mine = await connect({ type: 'practice', name: 'Luke', deck: 'navy' }, 'creator@example.org')
   assert.equal(mine.state.deck.id, 'navy')
+  for (const [email, id] of [['creator@example.org', 'disney'], ['friend@example.org', undefined]])
+    assert.equal((await connect({ type: 'practice', name: 'Player', deck: 'disney' }, email)).state.deck?.id, id)
 
   const creator = await connect({ type: 'create', name: 'Luke' }, 'creator@example.org')
-  assert.equal(creator.state.allowFamily, true)
+  assert.deepEqual(creator.state.ownDecks, ['navy', 'red', 'disney'])
   creator.send('deck', 'constructor')
   await creator.until((c) => c.error)
   creator.send('deck', 'red')
   await creator.until((c) => c.state.deck)
   const guest = await connect({ type: 'join', code: creator.state.code, name: 'Guest' })
-  assert.equal(guest.state.allowFamily, false)
+  assert.deepEqual(guest.state.ownDecks, [])
   assert.equal(guest.state.deck.id, 'red')
   const { key } = guest.state.deck
   const card = await get(`/deck/${key}/10H.webp`)

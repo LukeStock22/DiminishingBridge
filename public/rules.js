@@ -8,19 +8,23 @@ export const label = (card) => face(card) + '♦♣♥♠'[suit(card)]
 let four = false
 export const useFourColors = (on) => { four = on }
 // Other decks a host can choose for the table. Each has its own folder of pictures.
-export const tableDecks = { midnight: 'Midnight', deco: 'Art deco', large: 'Large print', block: 'Color block', courses: 'Golf courses', holes: 'Famous golf holes', neon: 'Neon', blueprint: 'Blueprint', glass: 'Stained glass', pixel: 'Pixel', botanical: 'Botanical' }
-// The family deck's pictures come from a private link that the table provides.
+export const tableDecks = { midnight: 'Midnight', deco: 'Art deco', large: 'Large print', block: 'Color block', courses: 'Golf courses', holes: 'Famous golf holes', neon: 'Neon', blueprint: 'Blueprint', glass: 'Stained glass', pixel: 'Pixel', botanical: 'Botanical',
+  states: 'US states', parks: 'National parks', landmarks: 'World landmarks', cities: 'World cities', wonders: 'Wonders of the world', copenhagen: 'Copenhagen', venues: 'Sports venues', animals: 'Animals', leaders: 'World leaders', minds: 'Great minds', myths: 'Mythology', stocks: 'S&P 500', space: 'Space' }
+// Decks drawn with photos as references. Their photographers are named on the credits page.
+export const photoDecks = ['states', 'parks', 'landmarks', 'cities', 'wonders', 'copenhagen', 'venues', 'animals', 'leaders', 'minds', 'myths', 'stocks', 'space', 'disney']
+// Only the site's creator can choose these. Their pictures come from a private link that the table provides.
 export const familyDecks = { navy: 'Family travel, navy back', red: 'Family travel, red back' }
+export const privateDecks = { ...familyDecks, disney: 'Disney World' }
 let art = null
-// The famous holes are drawings with a pencil texture, which only suits a picture format.
-const type = (deck) => (deck.id === 'holes' ? '.webp' : '.svg')
+// Textured drawings only suit a picture format.
+const type = (deck) => (deck.id === 'holes' || photoDecks.includes(deck.id) ? '.webp' : '.svg')
 export const useArt = (deck) => { art = deck ?? null }
 export const backFile = (deck = art) => (!deck ? '/back.svg' : deck.key ? `/deck/${deck.key}/${deck.id}.webp` : `/cards/${deck.id}/back${type(deck)}`)
 export const file = (card, deck = art) => {
   if (!deck) return plainFile(card)
   const name = face(card) + 'DCHS'[suit(card)]
   // Color block already gives each suit its own color.
-  return deck.key ? `/deck/${deck.key}/${name}.webp` : `/cards/${deck.id}/${name}${four && suit(card) < 2 && deck.id !== 'block' ? '-4' : ''}${type(deck)}`
+  return deck.key ? `/deck/${deck.key}/${deck.id === 'disney' ? 'disney-' : ''}${name}.webp` : `/cards/${deck.id}/${name}${four && suit(card) < 2 && deck.id !== 'block' ? '-4' : ''}${type(deck)}`
 }
 export const plainFile = (card) => '/cards/' + face(card) + 'DCHS'[suit(card)] + (four && suit(card) < 2 ? '-4' : '') + (/[JQK]/.test(face(card)) ? '.webp' : '.svg')
 export const points = (call, won) => won + (call === won ? 10 : 0)

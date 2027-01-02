@@ -5,11 +5,11 @@ const key = 'bridge.deck'
 export const deckStyle = () => (localStorage.getItem(key) === 'four' ? 'four' : 'two')
 let art
 function apply() {
-  // The family deck only comes in two colors and Color block in four, so the lists beside them match.
+  // The private decks only come in two colors and Color block in four, so the lists beside them match.
   const four = art?.id === 'block' || (deckStyle() === 'four' && !art?.key)
   useFourColors(four)
   document.documentElement.classList.toggle('four-colors', four)
-  document.documentElement.classList.toggle('dark-deck', ['midnight', 'neon'].includes(art?.id))
+  document.documentElement.classList.toggle('dark-deck', ['midnight', 'neon', 'cities', 'minds', 'space'].includes(art?.id))
 }
 export function setDeck(style) {
   localStorage.setItem(key, style)
@@ -29,7 +29,7 @@ export function setArt(deck) {
 export const fixedColors = () => Boolean(art?.key || art?.id === 'block')
 // A picture that cannot load must never hide a card, so the standard one takes its place.
 document.addEventListener('error', ({ target }) => {
-  const name = target.tagName === 'IMG' && /\/deck\/[^/]+\/(\w+)\.webp$/.exec(target.src)?.[1]
+  const name = target.tagName === 'IMG' && /\/deck\/[^/]+\/(?:disney-)?(\w+)\.webp$/.exec(target.src)?.[1]
   if (!name) return
   const card = cards.find((c) => face(c) + 'DCHS'[suit(c)] === name)
   target.src = card === undefined ? '/back.svg' : plainFile(card)

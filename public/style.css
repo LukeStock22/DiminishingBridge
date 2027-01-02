@@ -3925,6 +3925,7 @@ body:has(#next-game:not(:empty)) main { padding-bottom: 80px; }
 .gallery-cards button { height: auto; min-height: 0; padding: 0; border: 0; background: none; }
 .gallery-cards img { display: block; width: 100%; aspect-ratio: 5/7; border-radius: 5.1%; }
 #deck-gallery .full { position: sticky; bottom: 0; margin-top: 14px; }
+.gallery-credits { display: block; margin-top: 12px; color: inherit; font-size: 13px; text-align: center; opacity: .75; }
 .gallery-large { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: #030b0be0; }
 .gallery-large img { width: min(80vw, 60dvh); aspect-ratio: 5/7; border-radius: 5.1%; }
 /* Midnight's and Neon's cards are dark already, so the ones that cannot be played fade further. */

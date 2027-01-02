@@ -186,6 +186,7 @@ To regenerate the stage adjustment, run `node scripts/grade-scale.js`. From tied
 ## Assets
 
 - Card faces from [Austin Gabriel’s public domain deck](https://github.com/AustinGabriel/Public-Domain-and-CC0-Playing-Cards), CC0.
-- The extra card decks are original artwork drawn by `scripts/make-decks.py`. The golf holes are impressions, not surveyed maps, and no course is affiliated with this site.
+- The extra card decks are original artwork drawn by `scripts/make-decks.py`. The famous holes follow OpenStreetMap data from Overture Maps (© OpenStreetMap contributors, ODbL; outlines in `scripts/real_holes.json`), simplified for a card, and no course is affiliated with this site.
+- The thirteen themed decks (states, parks, landmarks and the rest) were drawn for the game, with Wikimedia Commons photos and artworks as references, each credited in `public/credits.html`. A drawing that follows a CC BY-SA photo is shared under that license. None of the places, companies or people shown are affiliated with this site.
 - Avatars from [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji), [MIT](public/avatars/LICENSE). CPU icons combine them with pieces drawn to match.
 - Manrope and Source Serif 4 are served from local Fontsource packages under the SIL Open Font License. The game uses its own mark and card backs.

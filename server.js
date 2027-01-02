@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { familyDecks, glowDelay, roundOrders, tableDecks } from './public/rules.js'
+import { glowDelay, privateDecks, roundOrders, tableDecks } from './public/rules.js'
 import { practiceLevels } from './public/quick-start.js'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -50,11 +50,11 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return res.end(JSON.stringify({ user, creator: isCreator(user) }))
     }
-    // Lets the creator see the family deck before choosing it.
+    // Lets the creator see the private decks before choosing one.
     if (path === '/api/deck-key') {
-      const allowed = isCreator(identity ? await identity.user(req) : null) && await deckImages.ready()
-      res.writeHead(allowed ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-      return res.end(JSON.stringify(allowed ? { key: deckImages.key() } : {}))
+      const own = isCreator(identity ? await identity.user(req) : null) ? await deckImages.ready() : []
+      res.writeHead(own.length ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(JSON.stringify(own.length ? { keys: Object.fromEntries(own.map((id) => [id, deckImages.key(id)])) } : {}))
     }
     if (path === '/api/config') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -170,7 +170,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(response.status, headers)
       return res.end(Buffer.from(await response.arrayBuffer()))
     }
-    const picture = /^\/deck\/([\w.-]+)\/(\w+)\.webp$/.exec(path)
+    const picture = /^\/deck\/([\w.-]+)\/([\w-]+)\.webp$/.exec(path)
     if (picture) {
       const image = await deckImages.image(picture[1], picture[2])
       return image ? sendFile(req, res, image, 'image/webp', 'private, max-age=172800, immutable') : res.writeHead(404, { 'Cache-Control': 'no-store' }).end()
@@ -225,13 +225,13 @@ if (process.env.DATABASE_URL) {
     process.exit(1)
   }
 }
-// The secret already exists for sign-in, and only the creator, who signs in, can choose the deck.
+// The secret already exists for sign-in, and only the creator, who signs in, can choose these decks.
 const deckImages = new DeckImages(store, process.env.NEON_AUTH_COOKIE_SECRET)
-const isFamily = (deck) => Object.hasOwn(familyDecks, deck ?? '')
-const deckView = ({ deck }) => (deck ? { id: deck, ...(isFamily(deck) ? { key: deckImages.key() } : {}) } : undefined)
-// Any host can choose a deck, but only the creator can choose the family one.
+const isPrivate = (deck) => Object.hasOwn(privateDecks, deck ?? '')
+const deckView = ({ deck }) => (deck ? { id: deck, ...(isPrivate(deck) ? { key: deckImages.key(deck) } : {}) } : undefined)
+// Any host can choose a deck, but only the creator can choose a private one.
 const mayUse = (player, deck) => deck === null || (typeof deck === 'string' &&
-  (Object.hasOwn(tableDecks, deck) || (isFamily(deck) && Boolean(player.creator && player.deckReady))))
+  (Object.hasOwn(tableDecks, deck) || Boolean(isPrivate(deck) && player.creator && player.ownDecks?.includes(deck))))
 // Longest time Hard, Bold or Cautious may think about a card, in milliseconds. 0 removes the limit.
 const hardLimit = Number(process.env.HARD_LIMIT_MS ?? 3000)
 const hardStats = new SearchStats(store?.pool, hardLimit)
@@ -463,7 +463,7 @@ function sendTable(room, p) {
     })),
     host: room.host === p,
     allowAllHands: room.host === p && Boolean(p.creator),
-    allowFamily: room.host === p && Boolean(p.creator && p.deckReady),
+    ownDecks: room.host === p && p.creator ? p.ownDecks : [],
     deck: deckView(room),
     creator: Boolean(p.creator),
     version: room.version,
@@ -492,10 +492,10 @@ async function update(room, cosmetic = false) {
   if (room.bidReveal && room.bidReveal.endsAt <= Date.now()) room.bidReveal = null
   room.updated = Date.now()
   if (!cosmetic) room.version++
-  // If the creator hands over a lobby, All Hands and the family deck go with them.
+  // If the creator hands over a lobby, All Hands and any private deck go with them.
   if (!game && !room.host?.creator) {
     for (const p of players) p.allHands = false
-    if (isFamily(room.deck)) room.deck = null
+    if (isPrivate(room.deck)) room.deck = null
   }
   markAssisted(room)
   await save(room)
@@ -688,7 +688,7 @@ sockets.on('connection', (ws, request) => {
         }
         if (room && room !== next) await leave(room, player, ws)
         member.creator = isCreator(user)
-        member.deckReady = member.creator && await deckImages.ready()
+        member.ownDecks = member.creator ? await deckImages.ready() : []
         if (type === 'practice' && mayUse(member, deck ?? null)) next.deck = deck
         room = next
         player = member

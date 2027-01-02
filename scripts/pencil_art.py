@@ -1,5 +1,6 @@
 """The famous holes deck as colored pencil and ink on white paper, like the family deck.
-Reads the layouts in golf_art.py. Also needs: pip install numpy scipy pillow skia-python"""
+The outlines are the real ones, in real_holes.json. Also needs: pip install numpy scipy pillow skia-python"""
+import json
 import re
 import tempfile
 from multiprocessing import Pool
@@ -12,6 +13,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filt
 from deck_art import SUITS, H, W, Path, TTFont, cos, instantiateVariableFont, out, pi, sin
 import golf_art as golf
 
+HOLES = json.loads((Path(__file__).parent / 'real_holes.json').read_text())
 S = 4                       # drawn at four pixels a unit, saved at two
 OX, OY = 32, 24             # where a layout's top left lands on the card
 WW, HH = W * S, H * S
@@ -140,7 +142,7 @@ class Sheet:
         self.pencil(m * lip * (gy > 0), box, '#c08a52', 55, .75, .85)
         self.pencil(m * lip * (gy > 0), box, '#8f7fc0', 28, .3, .6)
         dots = self.r.random(m.shape) > .9985
-        self.img[box] *= 1 - (gaussian_filter(dots.astype(np.float32), 1.0) * 5 * m * (d > 5)).clip(0, .7)[..., None] * (1 - rgb('#8a6237'))
+        self.img[box] *= 1 - (gaussian_filter(dots.astype(np.float32), 1.0) * 5 * m * self.inked[box] * (d > 5)).clip(0, .7)[..., None] * (1 - rgb('#8a6237'))
         self.ink(d, box, 1.05)
     def solid_fill(self, path, color, line=.85, angle=28, wobble=.6, density=.85):
         got = self.mask(path, wobble)
@@ -187,29 +189,23 @@ def svg_path(d):
         def _endPath(self): pass
     parse_path(d, Pen(None))
     return p
+def smooth(points):
+    """A smooth line through the points, to a tenth of a unit."""
+    at = lambda i: points[max(0, min(len(points) - 1, i))]
+    d = f'M{points[0][0]:.1f} {points[0][1]:.1f}'
+    for i in range(len(points) - 1):
+        a, b, c, e = at(i - 1), at(i), at(i + 1), at(i + 2)
+        d += f'C{b[0] + (c[0] - a[0]) / 6:.1f} {b[1] + (c[1] - a[1]) / 6:.1f} {c[0] - (e[0] - b[0]) / 6:.1f} {c[1] - (e[1] - b[1]) / 6:.1f} {c[0]:.1f} {c[1]:.1f}'
+    return d
 def wide(path, width):
     filled = skia.Path()
     skia.Paint(Style=skia.Paint.kStroke_Style, StrokeWidth=width, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join).getFillPath(path, filled, None, 8)
     return filled
-def elements(svg):
-    """The shapes in a layout's own drawing: (path, fill, stroke, stroke width)."""
-    for tag, body in re.findall(r'<(path|ellipse|rect) ([^>]*?)/>', svg):
-        at = dict(re.findall(r'([\w-]+)="([^"]*)"', body))
-        f = lambda k, o=0: float(at.get(k, o))
-        if tag == 'path': p = svg_path(at['d'])
-        elif tag == 'ellipse': p = circle(f('cx'), f('cy'), f('rx'), f('ry'))
-        else:
-            p = skia.Path()
-            p.addRoundRect(skia.Rect.MakeXYWH(f('x'), f('y'), f('width'), f('height')), f('rx'), f('rx'))
-        yield p, at.get('fill', 'none'), at.get('stroke'), f('stroke-width', 1), 'stroke-dasharray' in at
-
 GREENS = {  # rough: light, mid, dark
     'park': ('#cfe8a8', '#7fbf6a', '#3f8a58'), 'links': ('#ece2a4', '#c9c268', '#93a552'), 'sand': ('#f6e3b4', '#dcbd7a', '#a9a35c'),
     'pine': ('#c4e2ae', '#74b27a', '#387a62'), 'dune': ('#dfe3a2', '#aabb62', '#7a9850'), 'desert': ('#f8d9b2', '#e0a56c', '#b9784a'), 'rock': ('#d3e2ae', '#93b878', '#5f8a62'),
 }
 FAIRWAY, GREEN = ('#c3ec93', '#7fce6c', '#3f9a58'), ('#e9fb9c', '#c0ec5a', '#69b84e')
-FLOWERS = {c: c for c in golf.GORSE + golf.AZALEA}
-SCRUB = {'#4c7044', '#6d8a4c', '#a68b52'}
 
 def tuft(sheet, x, y, color, k=1):
     sheet.stroke(svg_path(f'M{x:.1f} {y:.1f}q{-.4 * k} {-2 * k} {-2 * k} {-3.4 * k}M{x + k:.1f} {y:.1f}q0 {-2.4 * k} {.4 * k} {-4.4 * k}M{x + 2 * k:.1f} {y:.1f}q{.4 * k} {-2 * k} {2.2 * k} {-3.2 * k}'), .55, color, .85)
@@ -249,105 +245,146 @@ def tree(sheet, x, y, q, pine):
             a, b = x + r.uniform(-.5, .4) * q, y - q * (1.25 + r.uniform(-.4, .4))
             ink(f'M{a:.1f} {b:.1f}q{q * .16:.1f} {q * .16:.1f} {q * .32:.1f} 0', .5)
 
-def bush(sheet, p, color, x, y, q):
-    p = union([circle(x + q * .6 * cos(a), y + q * .32 * sin(a), q * .5) for a in np.arange(5) * 2 * pi / 5])
-    got = sheet.mask(p, .4)
-    if not got: return
-    m, box = got
-    sheet.clean(m, box)
-    sheet.pencil(m, box, '#7fb765' if color not in SCRUB else color, 55, .75, .8)
-    sheet.ink(sheet.distance(m), box, .6, strength=.75)
-    if color not in SCRUB and color != '#6b7a34':
-        for _ in range(5):
-            a, b = x + sheet.r.uniform(-.8, .8) * q, y + sheet.r.uniform(-.5, .5) * q
-            sheet.solid_fill(circle(a, b, q * .34), '#f7a8c4' if color == '#fff' else color, 0, wobble=0, density=1)
+def ornament(sheet, kind, d):
+    """Ground the map does not show: a dune or gully covered in rough grass, an old quarry, or grandstands."""
+    p = svg_path(d)
+    b = p.getBounds()
+    if kind == 'scrub':
+        sheet.grass(p, ('#d5dc98', '#a3b15a', '#6f8a4a'), 28)
+        for _ in range(int(b.width() * b.height() / 130)):
+            u, v = sheet.r.uniform(b.left(), b.right()), sheet.r.uniform(b.top(), b.bottom())
+            if p.contains(u - 3, v) and p.contains(u + 4, v - 4): tuft(sheet, u, v, rgb('#5c6b34'), 1.5)
+    elif kind == 'quarry': sheet.rock(p)
+    elif kind == 'lawn': sheet.grass(p, GREENS['park'])
+    elif kind == 'stands':
+        sheet.solid_fill(p, '#b9c3cf', 1, 55, density=.7)
+        for _ in range(900):
+            u, v = sheet.r.uniform(b.left(), b.right()), sheet.r.uniform(b.top(), b.bottom())
+            if all(p.contains(u + i, v + j) for i, j in ((-2, 0), (2, 0), (0, -2), (0, 2))):
+                sheet.solid_fill(circle(u, v, 1.5), str(sheet.r.choice(['#e4572e', '#f5c13d', '#3f7fc1', '#d6336c', '#ffffff', '#4a8a5a'])), 0, wobble=0, density=1)
 
-def ornament(sheet, svg, land):
-    """Draws a layout's own shapes in pencil, choosing the material from the flat color."""
-    list_ = list(elements(svg))
-    for i, (p, fill, stroke, width, dashed) in enumerate(list_):
-        b = p.getBounds()
-        cx, cy, q = b.centerX() if callable(getattr(b, 'centerX', None)) else (b.left() + b.right()) / 2, (b.top() + b.bottom()) / 2, b.width() / 2
-        if fill == 'none':
-            if stroke == golf.WATER: sheet.water(wide(p, width + 1.5), False)
-            elif stroke == '#fff' and width < 2: sheet.stroke(p, .7)
-            elif width < 4: sheet.stroke(p, min(width, 1.1) * .8)
-            elif stroke in ('#57a85b',): sheet.grass(wide(p, width), FAIRWAY)
-            else: sheet.solid_fill(wide(p, width), stroke, .9)
-        elif fill == golf.WATER:
-            if stroke == '#eaf6f2': continue
-            if width > 5: sheet.rock(wide(p, width + 4))
-            sheet.water(p)
-        elif fill == golf.SAND: sheet.sand(p)
-        elif fill in ('#8f8371', '#7d8577'): sheet.rock(p)
-        elif fill in ('#8f9fae', '#66788f'): sheet.solid_fill(p, '#9db4dc', 1, 55, density=.7)
-        elif (fill in FLOWERS or fill in SCRUB) and q < 9 and stroke is None and b.height() < b.width(): bush(sheet, p, fill, cx, cy, q)
-        elif q < 3.2 and stroke is None and fill not in ('#fff',): sheet.solid_fill(p, fill, .4, wobble=0, density=1)
-        elif fill in ('#6e7a3e', '#7d7a3c', '#5f6b3a', '#454f2b', '#7f8443', '#a89c5c', '#8c9450'):
-            sheet.grass(p, ('#d5dc98', '#a3b15a', '#6f8a4a'), 28)
-            for _ in range(int(b.width() * b.height() / 130)):
-                u, v = sheet.r.uniform(b.left(), b.right()), sheet.r.uniform(b.top(), b.bottom())
-                if p.contains(u - 3, v) and p.contains(u + 4, v - 4): tuft(sheet, u, v, rgb('#5c6b34'), 1.5)
-        elif fill in ('#a9b166', '#5aa85c', '#5ea35a', '#2d7048', '#7ea657'): sheet.grass(p, FAIRWAY)
-        else: sheet.solid_fill(p, fill, .9)
-
+def outline(rings):
+    p = skia.Path()
+    for ring in rings:
+        p.moveTo(*ring[0])
+        for q in ring[1:]: p.lineTo(*q)
+        p.close()
+    p.setFillType(skia.PathFillType.kEvenOdd)
+    return p
+def road(sheet, points):
+    """A paved road with a low stone wall along its far side."""
+    sheet.solid_fill(wide(svg_path(smooth([tuple(p) for p in points])), 6), '#c9c6c0', .8, wobble=.2, density=.8)
+    wall = [(x + 7, y - 2) for x, y in points]
+    sheet.solid_fill(wide(svg_path(smooth(wall)), 2.2), '#8d867c', .6, wobble=.2, density=1)
+def lighthouse(sheet, x, y, h, band):
+    """A white tower with one painted band, its foot at x, y."""
+    w, top = h * .17, h * .1
+    body = svg_path(f'M{x - w} {y}L{x - top} {y - h * .78}H{x + top}L{x + w} {y}Z')
+    sheet.solid_fill(body, '#fffdf6', .9, wobble=.2, density=.5)
+    if band == 'black':  # Old Head of Kinsale: a black tower with two white bands.
+        edge = lambda t: w + (top - w) * t / .78
+        for a, b in ((0, .2), (.32, .5), (.62, .78)):
+            u, v = edge(a), edge(b)
+            sheet.solid_fill(svg_path(f'M{x - u} {y - h * a}L{x - v} {y - h * b}H{x + v}L{x + u} {y - h * a}Z'), '#2f363b', .8, wobble=.2, density=1)
+    elif band:
+        u, v = (w * .62 + top * .38), (w * .3 + top * .7)
+        sheet.solid_fill(svg_path(f'M{x - u} {y - h * .3}L{x - v} {y - h * .55}H{x + v}L{x + u} {y - h * .3}Z'), band, .8, wobble=.2, density=1)
+    sheet.solid_fill(svg_path(f'M{x - top * 1.5} {y - h * .78}H{x + top * 1.5}V{y - h * .81}H{x - top * 1.5}Z'), '#3a4247', .6, wobble=0, density=1)
+    sheet.solid_fill(svg_path(f'M{x - top * .8} {y - h * .81}H{x + top * .8}V{y - h * .92}H{x - top * .8}Z'), '#ffe08a', .7, wobble=0, density=1)
+    sheet.solid_fill(svg_path(f'M{x - top * 1.1} {y - h * .92}L{x} {y - h}L{x + top * 1.1} {y - h * .92}Z'), '#3a4247', .6, wobble=0, density=1)
+def bridge(sheet, x, y, length, turn):
+    """A small stone footbridge from bank to bank, its middle at x, y."""
+    p = skia.Path(); p.addRoundRect(skia.Rect.MakeXYWH(-length / 2, -3, length, 6), 1, 1)
+    p.transform(skia.Matrix().setRotate(turn).postTranslate(x, y))
+    sheet.solid_fill(p, '#d9ceb6', .9, wobble=.2)
+    for side in (-1.7, 1.7):
+        q = skia.Path(); q.moveTo(-length / 2, side); q.lineTo(length / 2, side)
+        q.transform(skia.Matrix().setRotate(turn).postTranslate(x, y))
+        sheet.stroke(q, .5)
+def house(sheet, x, y, w, h, wall, roof, gable):
+    """A building seen from the front, its foot centered at x, y."""
+    box = lambda a, b, c, d: svg_path(f'M{a} {b}H{c}V{d}H{a}Z')
+    sheet.solid_fill(box(x - w / 2, y - h, x + w / 2, y), wall, .9, wobble=.2)
+    sheet.solid_fill(svg_path(f'M{x - w / 2 - 2} {y - h}L{x - w / 2 + 5} {y - h * 1.65}H{x + w / 2 - 5}L{x + w / 2 + 2} {y - h}Z'), roof, .9, wobble=.2)
+    if gable:
+        sheet.solid_fill(box(x - 6, y - h * 1.1, x + 6, y), wall, .8, wobble=.1)
+        sheet.solid_fill(svg_path(f'M{x - 8} {y - h * 1.1}L{x} {y - h * 1.9}L{x + 8} {y - h * 1.1}Z'), roof, .8, wobble=.1)
+    n = max(4, int(w / 9) // 2 * 2)
+    for i in range(n):
+        a = x - w / 2 + w * (i + .5) / n
+        if gable and abs(a - x) < 8: continue
+        sheet.solid_fill(box(a - 1.3, y - h * .72, a + 1.3, y - h * .32), '#5f7f8c', .4, wobble=0, density=1)
+    sheet.solid_fill(box(x - 1.8, y - h * .5, x + 1.8, y), '#7b5236', .5, wobble=0, density=1)
 def draw(job):
+    """One hole, from its real outline in real_holes.json."""
     key, target = job
-    title, number, par, nick, spec = golf.HOLES[key]
+    title, number, par, nick, land = golf.HOLES[key]
+    hole = HOLES[key]
     sheet = Sheet(title + str(number))
     everywhere = (np.ones((HH, WW), np.float32), (slice(0, HH), slice(0, WW)))
-    light, mid, dark = GREENS[spec['land']]
+    light, mid, dark = GREENS[hole.get('ground', land)]
     patch = sheet.tex(T['patch'])
     sheet.pencil(*everywhere, light, 28, .85, .62)
     sheet.pencil(patch, everywhere[1], mid, 28, .42, .55)
     sheet.pencil(np.clip(patch * 3 - 1.8, 0, 1), everywhere[1], dark, 55, .3, .45)
     r = sheet.r
-    x, y, a, b, turn = spec['green']
-    keep = [(x, y, a + 9, b + 9)]
-    tufts = [(r.uniform(8, 178), r.uniform(6, 248)) for _ in range(34)]
-    for tx, ty in tufts: tuft(sheet, tx, ty, rgb(dark) * .75)
-    ornament(sheet, spec.get('under', ''), spec['land'])
-    for w in spec.get('water', []): sheet.water(svg_path(golf.curve(w)))
-    turned = lambda grow: (lambda p: (p.transform(skia.Matrix().setRotate(turn, x, y)), p)[1])(circle(x, y, a + grow, b + grow))
-    ways = [wide(svg_path(golf.curve(points, False)), width) for *points, width in spec.get('fairway', [])]
-    collar = [turned(7)] if spec.get('collar', True) else []
-    ornament(sheet, spec.get('mid', ''), spec['land'])
-    if ways or collar: sheet.grass(union(ways + collar), FAIRWAY, stripes=13)
-    sheet.grass(turned(0), GREEN, 28, line=.9)
-    for bx, by, bw, bh in spec.get('bunkers', []):
-        sheet.sand(svg_path(golf.curve([(bx + bw * cos(q) * r.uniform(.8, 1.2), by + bh * sin(q) * r.uniform(.8, 1.2)) for q in (j * 2 * pi / 7 for j in range(7))])))
-    ornament(sheet, spec.get('over', ''), spec['land'])
-    # Trees stand up from the map, back row first, and never on the hole itself.
-    hole = union(ways + [turned(10)] + [wide(svg_path(golf.curve(w)), 4) for w in spec.get('water', [])] + [svg_path(golf.curve(w)) for w in spec.get('water', [])] + [circle(*spec['tee'], 13)])
-    spots = []
-    for tx, ty, tw, th, n in spec.get('trees', []):
-        for _ in range(n * 3):
-            if len(spots) and n <= 0: break
-            px, py, q = r.uniform(tx - 4, tx + tw + 4), r.uniform(ty + 8, ty + th + 12), r.uniform(7, 10)
-            clear = not any(hole.contains(px + i * q, py - j * q) for i in (-1, 0, 1) for j in (0, 1.2, 2.2))
-            cy, cx = int((py - q + OY) * S), int((px + OX) * S)
-            if 0 <= cy < HH and 0 <= cx < WW and sheet.inked[cy, cx] < .95: continue
-            if clear and all(np.hypot(px - u, (py - v) * 1.5) > 9.5 for u, v, _ in spots):
-                spots.append((px, py, q)); n -= 1
-            if n <= 0: break
-    pines = {'pine': .8, 'park': .3, 'rock': .4, 'sand': .75, 'links': .35, 'dune': .3, 'desert': 0}[spec['land']]
-    for px, py, q in sorted(spots, key=lambda s: s[1]): tree(sheet, px, py, q, r.random() < pines)
-    ornament(sheet, spec.get('stand', ''), spec['land'])
+    water, greens = [outline(w) for w in hole['water']], [outline(g) for g in hole['green']]
+    if water:
+        sea = union(water)
+        if hole['cliff']: sheet.rock(union([sea, wide(sea, hole['cliff'] * 2)]))
+    for b in hole['bluff']: sheet.rock(outline(b))
+    for b in hole['beach']: sheet.sand(outline(b))
+    wet = lambda a, b: any(w.contains(a + i, b + j) for w in water for i, j in ((0, 0), (-4, 0), (4, 0), (0, -5)))
+    for _ in range(34):
+        a, b = r.uniform(8, 178), r.uniform(6, 248)
+        if not wet(a, b): tuft(sheet, a, b, rgb(dark) * .75)
+    if water: sheet.water(sea)
+    for p in hole['rocks']: sheet.rock(outline(p))
+    for kind, d in hole['extra']: ornament(sheet, kind, d)
+    if hole['fairway']: sheet.grass(union([outline(f) for f in hole['fairway']]), FAIRWAY, stripes=13)
+    if hole.get('burn'): sheet.water(union([outline(w) for w in hole['burn']]))
+    if hole.get('road'): road(sheet, hole['road'])
+    for g in greens + [outline(g) for g in hole['others']]: sheet.grass(g, GREEN, 28, line=.9)
+    for b in hole['bunkers']: sheet.sand(outline(b))
+    for a, b, c, e in hole.get('ridges', []): sheet.grass(wide(svg_path(f'M{a} {b}L{c} {e}'), 2.6), GREENS['park'], line=.6)
+    for b in hole.get('pits', []):
+        sheet.sand(outline(b))
+        box = outline(b).getBounds()
+        sheet.solid_fill(circle(box.centerX(), box.centerY(), box.width() * .3, box.height() * .28), '#8a6a45', .5, density=.9)
+    marks = [(y, 'mark', (kind, x, y)) for kind, x, y in hole['marks']]
+    for b in hole['bridges']: bridge(sheet, *b)
+    pines = {'pine': .85, 'park': .3, 'rock': .4, 'sand': .8, 'links': .35, 'dune': .5, 'desert': 0}[land]
+    for y, kind, at in sorted([(y, 'tree', (x, y)) for x, y in hole['trees']] + marks, key=lambda t: t[0]):
+        if kind == 'tree':
+            x, y = at
+            cy, cx = int((y - 8 + OY) * S), int((x + OX) * S)
+            if 0 <= cy < HH and 0 <= cx < WW and sheet.inked[cy, cx] > .9: tree(sheet, x, y, r.uniform(6, 8), r.random() < pines)
+        else:
+            name, x, y = at
+            if name == 'red light': lighthouse(sheet, x, y, 38, '#d8323c')
+            elif name == 'white light': lighthouse(sheet, x, y, 42, '')
+            elif name == 'black light': lighthouse(sheet, x, y, 44, 'black')
+            elif name == 'hotel': house(sheet, x, y, 64, 15, '#f6ecd2', '#8f9db0', True)
+            elif name == 'brick hotel': house(sheet, x, y, 46, 15, '#f3e2bd', '#a8604a', True)
+            elif name == 'clubhouse': house(sheet, x, y, 54, 12, '#d9bd93', '#7d6a62', True)
     # The tee, the line of play and the flag.
-    qx, qy = spec['tee']
-    box = skia.Path(); box.addRoundRect(skia.Rect.MakeXYWH(qx - 9, qy - 6, 18, 12), 2, 2)
-    sheet.grass(box, GREEN, 28)
+    (qx, qy), (x, y) = hole['tee'], hole['pin']
+    for w in ((17, 11),):
+        box = skia.Path(); box.addRoundRect(skia.Rect.MakeXYWH(qx - w[0] / 2, qy - w[1] / 2, *w), 2, 2)
+        sheet.grass(box, GREEN, 28)
     for side in (-4, 4): sheet.solid_fill(circle(qx + side, qy, 1.3), '#e23b44', .5, wobble=0, density=1)
-    measure = skia.PathMeasure(svg_path(golf.curve([(qx, qy - 9), *spec.get('line', []), (x, y + 4)], False)), False)
+    way = [tuple(p) for p in hole['line']]
+    way[0], way[-1] = (qx, qy - 9), (x, y + 3)
+    measure = skia.PathMeasure(svg_path(smooth(way)), False)
     at = 0
     while at < measure.getLength():
         got = measure.getPosTan(at)
         point = got[0] if isinstance(got, tuple) else got
         sheet.solid_fill(circle(point.x(), point.y(), 1.05), '#ffffff', .75, wobble=0)
         at += 7
-    sheet.solid_fill(circle(x, y, 2.4, 1), '#33322f', 0, wobble=0, density=1)
-    sheet.stroke(svg_path(f'M{x} {y}V{y - 27}'), 1.2)
-    sheet.solid_fill(svg_path(f'M{x} {y - 27}q6 -2 9 1t8 2q-4 3 -8 4t-9 3Z'), '#ea3b45', .9, wobble=0, density=1)
+    sheet.solid_fill(circle(x, y, 2.2, .9), '#33322f', 0, wobble=0, density=1)
+    sheet.stroke(svg_path(f'M{x} {y}V{y - 24}'), 1.2)
+    sheet.solid_fill(svg_path(f'M{x} {y - 24}q5 -2 8 1t7 2q-4 3 -7 3.500t-8 2.500Z'), '#ea3b45', .9, wobble=0, density=1)
 
     page = Image.fromarray((np.clip(sheet.img, 0, 1) * 255).astype(np.uint8))
     label = f'{nick}, hole {number}, par {par}' if nick and '19' not in nick else f'{nick}, par {par}' if nick else f'Hole {number}, par {par}'
@@ -357,7 +394,7 @@ def draw(job):
         font = ImageFont.truetype(FONTS[1], int(size))
         while font.getlength(text) > 136 * S: size -= 1; font = ImageFont.truetype(FONTS[1], int(size))
         pen.text((WW / 2, y * S), text, font=font, fill=fill, anchor='ms')
-    words(title.replace('|', ', ' if 'Teeth' in title or 'Brabazon' in title or 'Albatros' in title else ' '), 15, 311, '#262522')
+    words(title, 15, 311, '#262522')
     words(label, 11.5, 327, '#5c5a55')
     rank, s = key[:-1], key[-1]
     for four in (False, True) if s in 'DC' else (False,):

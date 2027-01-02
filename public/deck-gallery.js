@@ -1,6 +1,6 @@
 import { icon } from './icons.js'
-import { deckPreview, previewDeck, setFamilyKey } from './quick-start.js'
-import { backFile, deck as cards, face, familyDecks, file, label, suit, tableDecks } from './rules.js'
+import { deckPreview, previewDeck, setDeckKeys } from './quick-start.js'
+import { backFile, deck as cards, face, file, label, photoDecks, privateDecks, suit, tableDecks } from './rules.js'
 
 // Every card of every deck, opened from the small preview beside the deck choice.
 const box = document.createElement('dialog')
@@ -14,13 +14,13 @@ function show(step = 0) {
   at = (at + step + ids.length) % ids.length
   const id = ids[at], deck = previewDeck(id)
   const picture = (src, name) => `<button type="button" data-card="${src}" aria-label="${name}"><img src="${src}" alt=""></button>`
-  box.innerHTML = `<div class="paneltitle"><button type="button" class="plain" data-step="-1" aria-label="Previous deck">${icon('left')}</button><h2 id="gallery-title" tabindex="-1" autofocus>${{ ...tableDecks, ...familyDecks }[id] ?? 'Standard'}</h2><button type="button" class="plain" data-step="1" aria-label="Next deck">${icon('right')}</button><button type="button" class="plain" data-shut aria-label="Close">${icon('x')}</button></div>
-    <div class="gallery-cards">${picture(backFile(deck), 'Card back')}${order.map((card) => picture(file(card, deck), label(card))).join('')}</div>
+  box.innerHTML = `<div class="paneltitle"><button type="button" class="plain" data-step="-1" aria-label="Previous deck">${icon('left')}</button><h2 id="gallery-title" tabindex="-1" autofocus>${({ ...tableDecks, ...privateDecks }[id] ?? 'Standard').replace('&', '&amp;')}</h2><button type="button" class="plain" data-step="1" aria-label="Next deck">${icon('right')}</button><button type="button" class="plain" data-shut aria-label="Close">${icon('x')}</button></div>
+    <div class="gallery-cards">${picture(backFile(deck), 'Card back')}${order.map((card) => picture(file(card, deck), label(card))).join('')}</div>${photoDecks.includes(id) ? `<a class="gallery-credits" href="/credits.html#${id}" target="_blank">Photo credits</a>` : ''}
     <button type="button" class="gold full" data-use>${choice.value === id ? 'Keep this deck' : 'Use this deck'}</button>`
   box.scrollTop = 0
 }
 export async function openGallery(select) {
-  if ([...select.options].some(({ value }) => previewDeck(value) === undefined)) await loadFamily()
+  if ([...select.options].some(({ value }) => previewDeck(value) === undefined)) await loadPrivate()
   if (box.open || !select.isConnected) return
   choice = select
   ids = [...select.options].map((option) => option.value).filter((id) => previewDeck(id) !== undefined)
@@ -28,13 +28,13 @@ export async function openGallery(select) {
   show()
   box.showModal()
 }
-// The creator's family deck needs a link before its pictures can be shown.
-export async function loadFamily() {
+// The creator's private decks need links before their pictures can be shown.
+export async function loadPrivate() {
   const response = await fetch('/api/deck-key').catch(() => null)
   if (!response?.ok) return
-  setFamilyKey((await response.json()).key)
+  setDeckKeys((await response.json()).keys)
   const select = document.querySelector('#card-deck')
-  if (select && Object.hasOwn(familyDecks, select.value)) document.querySelector('.deck-preview').innerHTML = deckPreview(select.value)
+  if (select && Object.hasOwn(privateDecks, select.value)) document.querySelector('.deck-preview').innerHTML = deckPreview(select.value)
 }
 
 box.addEventListener('click', ({ target }) => {

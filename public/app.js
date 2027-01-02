@@ -35,9 +35,9 @@ import { gameShareText } from './game-share.js'
 import { shareDaily } from './daily-share.js'
 import { readPlace, reviewId, savePlace } from './review-place.js'
 import { createLesson, lessonNote, lessonResult } from './first-hand.js'
-import { loadFamily, openGallery } from './deck-gallery.js'
+import { loadPrivate, openGallery } from './deck-gallery.js'
 import { advanced, cpuChoices, cpuSetup, deckChoice, deckPreview, orderChoice, quickDeck, setupText, wantsExtra, wantsHiddenTrump } from './quick-start.js'
-import { backFile, file, glowTimes, label, landing, legal, orderOf, roundOrders, suit, tableDecks, winner } from './rules.js'
+import { backFile, file, glowTimes, label, landing, legal, orderOf, privateDecks, roundOrders, suit, tableDecks, winner } from './rules.js'
 import {
   markCards,
   coachPanel,
@@ -982,8 +982,8 @@ function lobby() {
     <button class="gold full" data-do="start" ${players.length < 2 || players.some((p) => !p.online && !p.level) ? 'disabled' : ''}>Start game · ${players.length}/10 players</button>`
         : '<p>Waiting for the host to start…</p>'
     }
-    ${host ? advanced(data, advancedOpen, orderChoice(data.order, players.length) + deckChoice(data.deck, data.allowFamily))
-      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.deck && (data.deck.key ? 'Family travel deck' : tableDecks[data.deck.id] + ' deck'), data.hiddenTrump && 'Hidden trump on', data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
+    ${host ? advanced(data, advancedOpen, orderChoice(data.order, players.length) + deckChoice(data.deck, data.ownDecks))
+      : [data.order && data.order !== 'down' && 'Round order: ' + roundOrders[data.order].toLowerCase(), data.deck && (data.deck.key ? (data.deck.id === 'disney' ? 'Disney World deck' : 'Family travel deck') : tableDecks[data.deck.id] + ' deck'), data.hiddenTrump && 'Hidden trump on', data.extra && 'Extra animations on'].filter(Boolean).map((line) => `<p>${line}</p>`).join('')}
   </section>`
 }
 
@@ -1373,8 +1373,8 @@ document.addEventListener('click', async (event) => {
       return leave?.()
     case 'setup':
       name = $('input[name=name]')?.value.trim() || name
-      if (isCreator()) void loadFamily()
-      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), { extra: wantsExtra(), hiddenTrump: wantsHiddenTrump() }, isCreator()),
+      if (isCreator()) void loadPrivate()
+      return dialog('Quick start', cpuChoices(cpuProfiles, wantsAnalysis(), { extra: wantsExtra(), hiddenTrump: wantsHiddenTrump() }, isCreator() ? Object.keys(privateDecks) : []),
         '<p>With live analysis off, it stays out of the whole game. When you are signed in, finished games without it count toward your accuracy and the record book. You can still review every move afterwards.</p>')
     case 'setup-analysis':
       localStorage.coach = wantsAnalysis() ? 'off' : 'on'
